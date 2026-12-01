@@ -21,7 +21,8 @@
 # Exit codes: 0 done · 10 base changed (another writer published first) · 11 operation already
 # applied · 12 bad arguments · 13 candidate does not match its meta · 14 folder busy ·
 # 15 backup name taken by a different file · 16 check after publishing failed ·
-# 17 protocol mismatch · 18 journal chain broken (show the person).
+# 17 protocol mismatch · 18 journal chain broken (show the person) · 19 the folder cannot be written
+# by this process (an app sandbox; the lock cannot be made although nobody holds it).
 
 set -u
 umask 077
@@ -107,8 +108,9 @@ take_stale() { # 0 = a dead owner's lock was parked; the caller retries mkdir
     return $took
 }
 
-acquire() {
+acquire() { # 0 = locked · 1 = busy for FP_LOCK_WAIT seconds · 2 = the folder cannot be written here
     i=0
+    absent=0
     while :; do
         if mkdir "$LOCK" 2>/dev/null; then
             OWN=1
@@ -116,11 +118,25 @@ acquire() {
                 mv "$LOCK/owner.tmp" "$LOCK/owner"
             return 0
         fi
+        if [ ! -e "$LOCK" ]; then
+            # nothing holds the lock, yet it cannot be made: this process may not write in the folder
+            # (an app sandbox such as ChatGPT's). Retry at once: the holder may have released it in between.
+            absent=$((absent + 1))
+            [ "$absent" -ge 3 ] && return 2
+            continue
+        fi
+        absent=0
         take_stale && continue
         i=$((i + 1))
         [ "$i" -ge "${FP_LOCK_WAIT:-60}" ] && return 1
         sleep 1
     done
+}
+
+lock_or_fail() {
+    acquire && return 0
+    [ $? -eq 2 ] && fail 19 "this folder cannot be written from here: the app running the AI may not write in it. Keep the ledger in a folder it may write to (in the ChatGPT desktop app, the folder opened in the app)"
+    fail 14 "the folder is busy"
 }
 
 has_commit() { # the ledger's commits list carries this operation id (JSON escapes quotes inside strings,
@@ -202,7 +218,7 @@ release-guard)
     ;;
 check)
     OP=check
-    acquire || fail 14 "the folder is busy"
+    lock_or_fail
     recover
     check_chain || exit 18
     say "RESULT=checked"
@@ -225,7 +241,7 @@ commit)
     [ "$(val "$W.meta" hash)" = "$CH" ] || fail 13 "meta hash differs"
     mkdir -p "$DIR/journal" "$DIR/backups" "$DIR/locks"
 
-    acquire || fail 14 "the folder is busy"
+    lock_or_fail
     recover
 
     if [ "$BH" = none ]; then
