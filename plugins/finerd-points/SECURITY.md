@@ -19,5 +19,4 @@ not in public issues. We answer within five working days.
   member's privacy withdrawal, previewed).
 - External writes carry deterministic operation ids and are confirmed only after a read-back.
 - Main is protected; changes to skill instructions, connector write rules, the runner, host
-  allowlists and build settings need a code owner's approval; releases are signed tags with a
-  SHA-256 manifest of every file.
+  allowlists and build settings need a code owner's approval.

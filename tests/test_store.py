@@ -310,6 +310,27 @@ class Locks(unittest.TestCase):
             self.assertEqual((res["result"], res["code"]), ("refused", "14"))
             self.assertTrue(lock.exists())  # never broken while its owner runs
 
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root writes in read-only folders")
+    def test_folder_that_cannot_be_written_is_refused_at_once(self):
+        # an app sandbox (ChatGPT's) lets the script read the folder but not make its lock there
+        with Folder() as root:
+            first_ledger(root)
+            led, bh, bv = st.read(root)
+            mode = root.stat().st_mode
+            root.chmod(0o555)
+            try:
+                t = time.time()
+                checked = st.check(root)
+                published = st.publish(root, led, bh, bv)
+                took = time.time() - t
+            finally:
+                root.chmod(mode)
+            for res in (checked, published):
+                self.assertEqual((res["result"], res["code"]), ("refused", "19"), res)
+                self.assertIn("cannot be written", res["reason"])
+            self.assertLess(took, 10)  # no 60-second wait for a lock nobody holds
+            self.assertEqual(st.read(root)[1], bh)  # the ledger is unchanged
+
     def test_nothing_is_deleted_by_the_script(self):
         with Folder() as root:
             first_ledger(root)
