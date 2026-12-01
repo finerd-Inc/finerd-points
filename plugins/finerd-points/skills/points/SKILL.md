@@ -45,8 +45,8 @@ Not in this version: status forecasts, «keep or cancel this card», unattended 
 1. Check where you run and whether you can reach a folder on the person's computer. In a few
    sentences give the first-run notice (`references/first-run.md`).
 2. Ask for one dedicated folder (default `~/finerd points`, outside iCloud, Google Drive, Dropbox or
-   OneDrive) and never a wider one. In the ChatGPT desktop app you can write only inside the folder
-   opened in the app: propose that folder, not `~/finerd points`. Choosing it approves creating it and
+   OneDrive) and never a wider one. In the ChatGPT desktop app you can usually write only inside the
+   folder opened in the app: propose that folder, not `~/finerd points`. Choosing it approves creating it and
    an empty ledger there:
    `ledger.py setup --folder <folder> --name <first name> --timezone <tz> --currency <cur>`.
    In a chat: ask for access to that folder, create `bin/`, `work/`, `journal/`, `backups/`, `locks/` and

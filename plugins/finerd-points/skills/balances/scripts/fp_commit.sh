@@ -110,22 +110,16 @@ take_stale() { # 0 = a dead owner's lock was parked; the caller retries mkdir
 
 acquire() { # 0 = locked · 1 = busy for FP_LOCK_WAIT seconds · 2 = the folder cannot be written here
     i=0
-    absent=0
     while :; do
-        if mkdir "$LOCK" 2>/dev/null; then
+        if err=$(LC_ALL=C mkdir "$LOCK" 2>&1); then
             OWN=1
             printf 'host=%s\npid=%s\nop_id=%s\nepoch=%s\n' "$(host)" "$$" "$OP" "$(epoch)" > "$LOCK/owner.tmp" &&
                 mv "$LOCK/owner.tmp" "$LOCK/owner"
             return 0
         fi
-        if [ ! -e "$LOCK" ]; then
-            # nothing holds the lock, yet it cannot be made: this process may not write in the folder
-            # (an app sandbox such as ChatGPT's). Retry at once: the holder may have released it in between.
-            absent=$((absent + 1))
-            [ "$absent" -ge 3 ] && return 2
-            continue
-        fi
-        absent=0
+        # only «exists» means another writer holds the lock; any other refusal (permission denied,
+        # operation not permitted in an app sandbox such as ChatGPT's, read-only disk) will not pass by waiting
+        case "$err" in *[Ee]xists*) ;; *) return 2;; esac
         take_stale && continue
         i=$((i + 1))
         [ "$i" -ge "${FP_LOCK_WAIT:-60}" ] && return 1

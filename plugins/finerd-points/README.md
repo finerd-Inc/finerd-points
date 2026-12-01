@@ -21,8 +21,8 @@ codex plugin marketplace add finerd-Inc/finerd-points
 codex plugin add finerd-points@finerd
 ```
 
-Then open a folder for your ledger in the app (File → Open Folder…) and start a chat in it. ChatGPT
-writes only inside the folder you opened, so that folder is your ledger folder. ChatGPT on the web and
+Then open a folder for your ledger in the app (File → Open Folder…) and start a chat in it. By
+default ChatGPT writes only inside the folder you opened, so make that folder your ledger folder. ChatGPT on the web and
 on a phone cannot reach a folder on your computer.
 
 Start with «Set up finerd points». You need no history and no account anywhere. The skill asks for
