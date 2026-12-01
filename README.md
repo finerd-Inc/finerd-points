@@ -4,6 +4,10 @@ Open, crowdsourced skills for AI assistants that collect your points, miles, car
 from whatever you open, keep them in a ledger on your own computer, and show you a report. No server,
 no sign-up.
 
+finerd points is a community project: anyone can add or correct a card, a loyalty program, a
+credit or a way to read a site with a pull request, and the finerd team checks every change before
+it ships ([CONTRIBUTING.md](CONTRIBUTING.md)).
+
 - **The plugin:** [`plugins/finerd-points`](plugins/finerd-points/README.md) — what it does, what it
   runs, reads, sends and stores.
 - **Install in Claude Code:** `/plugin marketplace add finerd-Inc/finerd-points`, then

@@ -4,13 +4,13 @@
     "name": "finerd",
     "url": "https://github.com/finerd-Inc"
   },
-  "description": "finerd's open-source skills for AI assistants.",
+  "description": "Open, community-built skills for AI assistants; the finerd team reviews every change.",
   "plugins": [
     {
       "name": "finerd-points",
       "source": "./plugins/finerd-points",
       "description": "Collects your points, miles and card credits from whatever you open into a ledger on your computer, and shows the report.",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "category": "productivity",
       "homepage": "https://github.com/finerd-Inc/finerd-points"
     }

@@ -6,6 +6,10 @@ program site in any country, AwardWallet, a spreadsheet, a statement — keep th
 own computer, and show you a report. Built on the finerd points-accounting method («Points Are Not
 Just Points», paper in preparation).
 
+finerd points is a community project: anyone can add or correct a card, a loyalty program, a
+credit or a way to read a site with a pull request, and the finerd team checks every change before
+it ships ([how to contribute](https://github.com/finerd-Inc/finerd-points/blob/main/CONTRIBUTING.md)).
+
 Install in Claude Code:
 
 ```
