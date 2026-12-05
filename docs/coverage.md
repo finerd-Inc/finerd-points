@@ -26,5 +26,5 @@ asks the person about them and records the answer with its source.
 |---|---|---|---|---|
 | Claude Code | Tested | Tested | Folder (tested) | Tested |
 | Claude app / claude.ai | Pending probe | Pending probe | File (expected) | Pending probe |
-| ChatGPT desktop app (macOS) | Tested (1 Dec 2026: install from GitHub, setup, one program read to a complete ledger) | Tested | Folder opened in the app (tested) | Pending probe |
+| ChatGPT desktop app (macOS) | Tested (1 Dec 2026: install from GitHub, setup, one program read to a complete ledger; 5 Dec 2026: install from the app's Plugins page with no Terminal; a chat cannot install it) | Tested | Folder opened in the app (tested) | Pending probe |
 | ChatGPT web and phone | Pending probe | Pending probe | No folder access | Pending probe |
