@@ -12,10 +12,14 @@ it ships ([CONTRIBUTING.md](CONTRIBUTING.md)).
   runs, reads, sends and stores.
 - **Install in Claude Code:** `/plugin marketplace add finerd-Inc/finerd-points`, then
   `/plugin install finerd-points@finerd`.
-- **Install in ChatGPT (desktop app):** with the Codex command-line tool, run
-  `codex plugin marketplace add finerd-Inc/finerd-points`, then `codex plugin add finerd-points@finerd`.
-  In the app, open a folder for your ledger (File → Open Folder…) and chat there: by default ChatGPT
-  writes only inside the folder you opened. ChatGPT on the web and on a phone cannot reach that folder.
+- **Install in ChatGPT (desktop app), no Terminal:** in the app open **Plugins**, press **Add** →
+  **Add a marketplace**, type `finerd-Inc/finerd-points` in **Source** and press **Add marketplace**;
+  then open **finerd-points** in the plugin list and press **Install**. A ChatGPT chat cannot install
+  it for you: its sandbox stops it, so these buttons are the way. Then open a folder for your ledger
+  (File → Open Folder…) and chat there: by default ChatGPT writes only inside the folder you opened.
+  ChatGPT on the web and on a phone cannot reach that folder. If you use the Codex command-line tool,
+  `codex plugin marketplace add finerd-Inc/finerd-points`, then `codex plugin add finerd-points@finerd`
+  does the same.
 - **Contribute** a card, a program, a finance-app skill, a program sender or a short path:
   [CONTRIBUTING.md](CONTRIBUTING.md). The finerd team reviews and merges every change.
 

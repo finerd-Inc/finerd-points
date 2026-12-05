@@ -17,13 +17,15 @@ Install in Claude Code:
 /plugin install finerd-points@finerd
 ```
 
-Install in ChatGPT (the desktop app; tested on macOS). With the Codex command-line tool, which
-shares its plugins with the ChatGPT desktop app, run in Terminal:
+Install in ChatGPT (the desktop app; tested on macOS), no Terminal needed:
 
-```
-codex plugin marketplace add finerd-Inc/finerd-points
-codex plugin add finerd-points@finerd
-```
+1. In the app, open **Plugins**, press **Add** and choose **Add a marketplace**.
+2. Type `finerd-Inc/finerd-points` in **Source** and press **Add marketplace**.
+3. Open **finerd-points** in the plugin list and press **Install**.
+
+A ChatGPT chat cannot install the plugin for you: its sandbox stops it, so use these buttons. If you
+use the Codex command-line tool, which shares its plugins with the app, the same is
+`codex plugin marketplace add finerd-Inc/finerd-points`, then `codex plugin add finerd-points@finerd`.
 
 Then open a folder for your ledger in the app (File → Open Folder…) and start a chat in it. By
 default ChatGPT writes only inside the folder you opened, so make that folder your ledger folder. ChatGPT on the web and
