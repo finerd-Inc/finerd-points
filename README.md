@@ -14,7 +14,7 @@ it ships ([CONTRIBUTING.md](CONTRIBUTING.md)).
   `/plugin install finerd-points@finerd`.
 - **Install in ChatGPT (desktop app), no Terminal:** in the app open **Plugins**, press **Add** →
   **Add a marketplace**, type `finerd-Inc/finerd-points` in **Source** and press **Add marketplace**;
-  then open **finerd-points** in the plugin list and press **Install**. A ChatGPT chat cannot install
+  then open **finerd-points** in the plugin list and press **Install plugin**. A ChatGPT chat cannot install
   it for you: its sandbox stops it, so these buttons are the way. Then open a folder for your ledger
   (File → Open Folder…) and chat there: by default ChatGPT writes only inside the folder you opened.
   ChatGPT on the web and on a phone cannot reach that folder. If you use the Codex command-line tool,

@@ -21,7 +21,7 @@ Install in ChatGPT (the desktop app; tested on macOS), no Terminal needed:
 
 1. In the app, open **Plugins**, press **Add** and choose **Add a marketplace**.
 2. Type `finerd-Inc/finerd-points` in **Source** and press **Add marketplace**.
-3. Open **finerd-points** in the plugin list and press **Install**.
+3. Open **finerd-points** in the plugin list and press **Install plugin**.
 
 A ChatGPT chat cannot install the plugin for you: its sandbox stops it, so use these buttons. If you
 use the Codex command-line tool, which shares its plugins with the app, the same is
