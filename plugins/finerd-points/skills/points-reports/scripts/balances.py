@@ -9,9 +9,11 @@ Input file `finerd-points/balances@1`:
 {"contract": "finerd-points/balances@1", "source": {"app": "finerd"},
  "balances": [{"account_id": "<finance app account id>" | null, "program": "Hyatt",
                "amount": 123456, "unit": "points", "as_of": "YYYY-MM-DD",
-               "kind": "verified" | "computed" | "statement" | "program_page" | "person",
+               "kind": "verified" | "computed" | "statement" | "email" | "person",
                "note": null}]}
 A balance is matched to a ledger account by its finance-app account id, else by program name.
+A program's own site is never an input here: the `collect` skill reads it (balance, history and awards in
+one visit), so the full report knows what was read.
 Unknown is never zero: an account without any observation shows «unknown».
 """
 import argparse
@@ -27,8 +29,8 @@ import fpledger as fl  # noqa: E402
 AGGREGATOR_KINDS = ("awardwallet", "aggregator")
 
 KIND_TO_SOURCE = {"verified": "finance_app", "computed": "finance_app", "statement": "statement",
-                  "program_page": "program_page", "program_api": "program_api", "email": "email",
-                  "awardwallet": "awardwallet", "person": "person"}
+                  "email": "email", "awardwallet": "awardwallet", "person": "person"}
+SITE_KINDS = ("program_page", "program_api")
 
 
 def table(led, today):
@@ -65,6 +67,9 @@ def propose(led, data):
     if not isinstance(data, dict) or data.get("contract") != "finerd-points/balances@1":
         raise SystemExit(json.dumps({"refused": 'The input must be {"contract": "finerd-points/balances@1", '
                                             '"source": {"app": …}, "balances": [ … ]}.'}))
+    if any(isinstance(b, dict) and b.get("kind") in SITE_KINDS for b in data.get("balances") or []):
+        raise SystemExit(json.dumps({"refused": "A program's own site is read by the collect skill: the balance, the "
+                                                "history and the awards in one visit. Hand over to collect."}))
     app = (data.get("source") or {}).get("app")
     by_link = {(a.get("finance_link") or {}).get("account_id"): a for a in led["accounts"]
                if (a.get("finance_link") or {}).get("account_id")}
@@ -91,8 +96,7 @@ def propose(led, data):
                     "unit": b.get("unit") or acc["unit"], "as_of": b["as_of"],
                     "source": {"kind": KIND_TO_SOURCE.get(b.get("kind"), "person"), "name": app,
                                "ref": b.get("account_id")},
-                    "confidence": "confirmed" if b.get("kind") in ("verified", "program_page", "program_api",
-                                                                   "statement") else "likely",
+                    "confidence": "confirmed" if b.get("kind") in ("verified", "statement") else "likely",
                     "method": f"{b.get('kind')} balance", "note": b.get("note")})
     return ops, unmatched
 

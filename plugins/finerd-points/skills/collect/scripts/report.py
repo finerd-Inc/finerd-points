@@ -24,6 +24,7 @@ import expirations as exp  # noqa: E402
 import fpcollect as fc  # noqa: E402
 import fpfacts as ff  # noqa: E402
 import fpledger as fl  # noqa: E402
+import progress as pg  # noqa: E402
 import yir  # noqa: E402
 
 REFRESH_NOTE = ("A refresh re-reads the last 60 days of each history; a correction a site makes to older rows is "
@@ -203,13 +204,24 @@ def build(led, today, txn_paths=None, days=45, year=None, facts_dir=None):
         "balances": table, "credits": cr, "deadlines": {"items": items, "days": days,
                                                         "unknown": unknown_deadlines(led, catalog, table)},
         "year_in_review": y, "collection": collection_state(led), "refresh_note": REFRESH_NOTE,
+        "progress": pg.progress(led, catalog, today),
     }
+
 
 
 def to_markdown(r):
     out = [f"# Points & Miles — as of {r['as_of']} (ledger version {r['ledger_version']})", ""]
     if r.get("from_backup"):
         out += [f"**{r['from_backup']}**", ""]
+    prog = r.get("progress")
+    if prog:
+        missing = pg.not_read_line(prog)
+        if not prog["history_from"]:
+            out += ["**Not set yet:** how far back to collect history.", ""]
+        if missing:
+            out += [f"**Not read yet:** {missing}. The numbers below may be incomplete.", ""]
+        for c in prog.get("conflicts", []):
+            out += [f"**Check:** {c}.", ""]
     out.append("## Balances")
     out.append("| Program | Balance | As of | Source | State |")
     out.append("|---|---:|---|---|---|")
@@ -232,6 +244,12 @@ def to_markdown(r):
     out += ["", yir.to_markdown(r["year_in_review"]), ""]
     c = r["collection"]
     out.append("## What was read")
+    if prog and prog["items"]:
+        since = f" since {prog['history_from']}" if prog["history_from"] else ""
+        out += ["", f"| Program or card | Balance | History{since} | Awards | Credits |", "|---|---|---|---|---|"]
+        for row in pg.rows(prog):
+            out.append(f"| {row['label']} | {row['balance']} | {row['history']} | {row['awards']} | {row['credits']} |")
+        out.append("")
     for a in c["accounts"]:
         span = f"{a['first']} to {a['last']}" if a["first"] else "no rows"
         flag = " — totals preliminary until you decide on the marked rows" if a["preliminary"] else ""
@@ -258,7 +276,7 @@ def main():
     ap.add_argument("--year", type=int)
     ap.add_argument("--facts")
     ap.add_argument("--format", choices=["md", "json"], default="md")
-    ap.add_argument("--html", help="also write the HTML page here (in the ledger folder's reports/)")
+    ap.add_argument("--html", help="where to write the HTML page (default: the ledger folder's reports/)")
     a = ap.parse_args()
     today = dt.date.fromisoformat(a.today) if a.today else dt.date.today()
     from_backup = None
@@ -276,14 +294,21 @@ def main():
         r["from_backup"] = (f"ledger.json cannot be read; this report is shown read-only from the backup "
                             f"{from_backup} (version {led['version']}). Nothing is written until you decide how to "
                             f"restore.")
+    folder = Path(a.ledger).resolve().parent
+    if (not a.html and a.format == "md" and not from_backup and (folder / "bin" / "commit").is_file()
+            and (folder / "reports").is_dir()):  # the person's ledger folder, not a ledger file they attached
+        a.html = str(folder / "reports" / f"report-{today.isoformat()}.html")  # never older than the text
     if a.html:
         import render_report as rr
         page = rr.render(led, today, "Points & Miles", r["year_in_review"], r["credits"],
                          {"items": r["deadlines"]["items"], "days": r["deadlines"]["days"]},
                          collection=r["collection"], unknown_deadlines=r["deadlines"]["unknown"],
-                         balances_table=r["balances"], refresh_note=r["refresh_note"])
+                         balances_table=r["balances"], refresh_note=r["refresh_note"], progress=r["progress"])
         Path(a.html).write_text(page, encoding="utf-8")
-    print(to_markdown(r) if a.format == "md" else json.dumps(r, indent=1, ensure_ascii=False, default=str))
+    if a.format == "md":
+        print(to_markdown(r) + (f"\n\nThe report page: {a.html}" if a.html else ""))
+    else:
+        print(json.dumps(r, indent=1, ensure_ascii=False, default=str))
 
 
 if __name__ == "__main__":

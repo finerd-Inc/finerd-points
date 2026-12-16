@@ -16,7 +16,7 @@ certificates, signup_offers, calendar_events, oplog (external writes), and since
   the reads that showed it, revisions, and its state (active, dropped, no_longer_shown);
 - `events` — links between records («possibly the same», «probably the same») and the person's
   decisions on them;
-- `commits` — one entry per publication through `bin/commit` (operation id, base version, writer).
+- `commits` — one entry per publication through `bin/commit` (operation id, base version, writer: claude-code, cowork, chat, chatgpt or other, found from the app's own variables unless `--writer` is given).
 
 `_meta.setup` is the setup record (storage `folder`, location, calendar, timezone, household mode,
 report currency, finance app, history_from); `_meta.settings` holds the person's choices.

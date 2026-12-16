@@ -11,6 +11,7 @@ Claude Code and Cowork (the folder is on this computer):
   ledger.py plan-read --folder F --read read.json --out batch.json       # what a read of a site adds
   ledger.py preview   --folder F --batch batch.json                      # show this text to the person
   ledger.py apply     --folder F --batch batch.json --confirm <hash>     # after their yes
+  ledger.py progress  --folder F                                         # what is left before the full report
 
 Claude chat with the person's computer connected (the folder is reached through the connector):
   bring ledger.json into the conversation, then
@@ -32,6 +33,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fpledger as fl  # noqa: E402
 import fpcollect as fc  # noqa: E402
 import fpstore as st  # noqa: E402
+import progress as pg  # noqa: E402
+
+WRITERS = ["claude-code", "cowork", "chat", "chatgpt", "other"]
+
+
+def detect_writer():
+    """Which app runs this command, from the variables the app itself sets for the commands it runs."""
+    import os
+    if os.environ.get("CLAUDECODE"):
+        return "claude-code"
+    if os.environ.get("CODEX_SANDBOX") or os.environ.get("CODEX_THREAD_ID"):
+        return "chatgpt"  # the ChatGPT desktop app and the Codex command-line tool
+    return "other"
 
 
 def _json_arg(v):
@@ -112,7 +126,7 @@ def cmd_open(a):
              "next": "Show the person this message. Nothing is written until they decide how to restore."})
         sys.exit(2)
     removed = st.cleanup(root) if a.cleanup else []
-    scrubbed = st.scrub_pending_redactions(root) if a.cleanup else []
+    scrubbed = st.scrub_pending_redactions(root, writer=detect_writer()) if a.cleanup else []
     led, bh, bv = st.read(root)
     res = {"version": bv, "hash": bh,
            "check": {k: chk.get(k) for k in ("result", "chain", "recovered", "problems", "notes")},
@@ -121,6 +135,7 @@ def cmd_open(a):
         res["summary"] = fl.summary(led)
         res["forbidden"] = fl.forbidden_report(led)
         res["abandoned"] = [x.split()[0] for x in chk.get("recovered", []) if x.endswith("abandoned")]
+        res["progress"] = pg.progress(led)
     out(res)
     if chk.get("exit") not in (0, None):
         sys.exit(2)
@@ -142,9 +157,38 @@ def cmd_plan_read(a):
     led = _read(a)[0]
     reads = _json_arg("@" + a.read)
     reads = reads if isinstance(reads, list) else [reads]
+    if not fl.is_date(led["_meta"]["setup"].get("history_from")) and any(r.get("section") == "activity" for r in reads):
+        raise fl.LedgerError(f"This ledger has no history date. Record the default first, "
+                             f'{{"op":"set_setup","key":"history_from","value":"{pg.default_history_from(None, led["_meta"]["setup"].get("timezone"))}"}}, '
+                             f"and tell the person (another date only if they ask); then plan this read.")
     batch, summaries = fc.plan_reads(led, reads)
     Path(a.out).write_text(json.dumps(batch, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    out({"batch": a.out, "operations": len(batch), "summaries": summaries})
+    res = {"batch": a.out, "operations": len(batch), "summaries": summaries}
+    cut = [f"{r['source']}/{r['account']} {r['section']}" for r in reads if r.get("state") == "partial"]
+    if cut:
+        res["unfinished"] = (f"{', '.join(cut)}: this read stopped before its end. Go on reading now, add the rows to "
+                             f"the same file and plan again; preview it as it is only after a stop named in "
+                             f"reading-rules.md or when the person says stop. If the site shows no more, that is its "
+                             f"end: write the state and the interval by the rules, not «partial».")
+    tracked = {i["id"]: i["label"] for i in led.get("inventory", []) if i["kind"] in ("program", "card")}
+    unlinked = [f"{r['source_op']['id']}/{acc.get('id')}" for r in reads if isinstance(r.get("source_op"), dict)
+                for acc in r["source_op"].get("accounts") or [] if isinstance(acc, dict) and not acc.get("inventory")]
+    known = {s["id"]: s for s in led.get("sources", [])}
+    old = sorted({f"{r['source']}/{r['account']}" for r in reads if r.get("source") in known
+                  and any(x["id"] == r.get("account") and not x.get("inventory") for x in known[r["source"]]["accounts"])})
+    if (unlinked or old) and tracked:
+        res["warning"] = (f"Source account(s) {', '.join(unlinked + old)} name no inventory item, so this read will not "
+                          f"count toward the full report. If it is one of {', '.join(sorted(tracked))}: "
+                          + ("add \"inventory\": \"<that id>\" to the account in source_op and plan again. "
+                             if unlinked else "")
+                          + ('put {"op":"link_inventory","source":"<source>","account":"<account>","inventory":'
+                             '"<that id>"} in the same batch.' if old else ""))
+    out(res)
+
+
+def cmd_progress(a):
+    led = _read(a)[0]
+    out(pg.progress(led))
 
 
 def cmd_preview(a):
@@ -171,6 +215,8 @@ def cmd_apply(a):
         res["marked_done"] = st.mark_done(a.folder, *(a.done or []))
         led, _, _ = st.read(a.folder)
         res["external_to_perform"] = [x for x in led["oplog"] if x["state"] == "planned"]
+        prog = pg.progress(led)
+        res["progress"] = {"read": prog["read"], "total": prog["total"], "left": prog["left"], "next": prog["next"]}
     out(res)
     if res.get("result") not in ("committed", "needs_preview"):
         sys.exit(2)
@@ -313,7 +359,7 @@ def main(argv=None):
         g.add_argument("--folder", help="the ledger folder, for example '~/finerd points'")
         if not folder_only:
             g.add_argument("--ledger", help="a ledger file, read-only (limited mode, or a chat's copy)")
-        s.add_argument("--writer", default="claude-code", choices=["claude-code", "cowork", "chat"])
+        s.add_argument("--writer", choices=WRITERS, help="which app writes (found by itself when left out)")
 
     s = sub.add_parser("setup", help="create the ledger folder, install bin/commit and write the first ledger")
     s.add_argument("--folder", default=st.DEFAULT_FOLDER)
@@ -322,7 +368,7 @@ def main(argv=None):
     s.add_argument("--timezone", default="UTC")
     s.add_argument("--household", choices=["single", "shared", "separate"], default="single")
     s.add_argument("--import-file", help="a v1 ledger file to move into the folder")
-    s.add_argument("--writer", default="claude-code", choices=["claude-code", "cowork", "chat"])
+    s.add_argument("--writer", choices=WRITERS, help="which app writes (found by itself when left out)")
     s.set_defaults(fn=cmd_setup)
 
     s = sub.add_parser("open", help="every conversation: recover, check the journal chain, summarize")
@@ -335,6 +381,10 @@ def main(argv=None):
     where(s)
     s.add_argument("--section")
     s.set_defaults(fn=cmd_show)
+
+    s = sub.add_parser("progress", help="what is read, what is left before the full report, and the next step")
+    where(s)
+    s.set_defaults(fn=cmd_progress)
 
     s = sub.add_parser("plan-read", help="turn what was read from a site into a batch for the preview")
     where(s)
@@ -429,6 +479,8 @@ def main(argv=None):
     s.set_defaults(fn=cmd_chat_op)
 
     a = ap.parse_args(argv)
+    if hasattr(a, "writer") and a.writer is None:
+        a.writer = detect_writer()
     try:
         a.fn(a)
     except fl.LedgerError as e:

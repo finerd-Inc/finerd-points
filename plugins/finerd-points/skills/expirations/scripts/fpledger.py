@@ -203,6 +203,18 @@ def _num(v, allow_none=False, minimum=0):
 CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 
 
+def default_history_from(today=None, timezone=None):
+    """History is collected from 1 January of last year, in the person's time zone, unless they ask for
+    another date."""
+    if today is None:
+        try:
+            from zoneinfo import ZoneInfo
+            today = _dt.datetime.now(ZoneInfo(timezone)).date() if timezone else _dt.date.today()
+        except Exception:  # no time-zone data on this computer: the computer's own date
+            today = _dt.date.today()
+    return f"{today.year - 1}-01-01"
+
+
 def new_ledger(person_name, currency="USD", timezone="UTC", storage="file",
                household_mode="single", person_id="me"):
     _refuse_forbidden({"name": person_name}, "The name")
@@ -227,6 +239,7 @@ def new_ledger(person_name, currency="USD", timezone="UTC", storage="file",
                 "household_mode": household_mode,  # single | shared | separate
                 "report_currency": currency,
                 "first_run_notice_shown": False,
+                "history_from": default_history_from(timezone=timezone),
             },
             "settings": {
                 "foregone_cashback_rate": None,      # e.g. 0.02; the person's own choice
@@ -818,6 +831,8 @@ def _check_op(led, op, i, staged_ids):
     elif kind == "set_setup":
         if op["key"] not in SETUP_KEYS:
             raise LedgerError(f"Step {i + 1}: setup key must be one of {', '.join(SETUP_KEYS)}.")
+        if op["key"] == "history_from" and not is_date(op["value"]):
+            raise LedgerError(f"Step {i + 1}: history_from is a real date, YYYY-MM-DD.")
         if op["key"] == "report_currency" and not CURRENCY_RE.match(str(op["value"])):
             raise LedgerError(f"Step {i + 1}: the report currency is a three-letter code such as USD.")
         if op["key"] == "storage" and op["value"] not in ("file", "folder"):

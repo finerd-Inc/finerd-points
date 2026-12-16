@@ -149,6 +149,25 @@ class ReviewRound2Report(unittest.TestCase):
                             "inventory": "gold"}]}
         self.assertEqual(self._resy(self._gold([aw]))["used"], 25.0)
 
+    def test_the_page_is_written_with_every_report(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "ledger.json").write_text(__import__("json").dumps(sample()))
+            cmd = [sys.executable, str(ROOT / "shared" / "lib" / "report.py"), "--ledger", str(root / "ledger.json"),
+                   "--today", "2026-11-16"]
+            (root / "reports").mkdir()
+            p = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertNotIn("The report page:", p.stdout)  # a ledger file the person attached: nothing is written
+            self.assertEqual(list((root / "reports").iterdir()), [])
+            (root / "bin").mkdir()
+            (root / "bin" / "commit").write_text("#!/bin/sh\n")
+            p = subprocess.run(cmd, capture_output=True, text=True)
+            page = root.resolve() / "reports" / "report-2026-11-16.html"
+            self.assertTrue(page.exists(), p.stdout + p.stderr)
+            self.assertIn(f"The report page: {page}", p.stdout)
+
     def test_damaged_ledger_report_comes_from_the_backup_marked(self):
         import subprocess
         import tempfile
