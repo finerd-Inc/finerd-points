@@ -15,7 +15,8 @@ permission prompts; they do not make the browser read-only, so follow them exact
 - Allowed: follow a navigation link within the source's hosts, switch tabs, expand or collapse,
   next page or «load more», scroll, choose a date range or a filter from the site's own controls
   that only changes what is shown. Type only into a date or filter field the site offers for that.
-- **One action at a time,** each followed by a fresh read. No scripted loops of clicks.
+- **One action at a time,** each followed by a fresh read once the page has finished loading. No
+  scripted loops of clicks.
 - **Never** anything that could pay, redeem, transfer, book, buy, cancel, delete, enroll, activate
   an offer, change settings or permissions, send a message, accept terms or confirm — whether it is
   a button or a link. A link whose label or destination is an offer, an enrollment or an action is
@@ -25,10 +26,13 @@ permission prompts; they do not make the browser read-only, so follow them exact
 
 ## When to stop and let the person act
 Sign-in, two-factor, CAPTCHA, an error page, a confirmation page, a new host, an unclear control,
-two actions in a row that add no new rows, the per-source budget (40 tool calls), the browser
-extension taken by another conversation (pause; keep the working file; when it is back, check the
-account, filter and page before resuming), or the person says stop. Record the stop and its reason
-in the read's coverage.
+two actions in a row that add no new rows, 40 actions on one source (ask the person whether to go
+on), the browser extension taken by another conversation (pause; keep the working file; when it is
+back, check the account, filter and page before resuming), or the person says stop. Record the stop
+and its reason in the read's coverage.
+
+An action added no new rows only if the last row on the page is still the same when you look again
+five seconds later. A look taken right after the click shows the old page and counts for nothing.
 
 ## Credentials
 Never type, read or copy passwords, codes, recovery codes, password-manager content, cookies,
@@ -60,8 +64,10 @@ stored.
 - **Complete** needs both: the end was reached (the earliest date before the requested period, or
   «no more activity») and continuity is shown (the site's stated row count is reached, a running
   balance chains without a break, or the paging has no gap). Ends reached without continuity is
-  `ends_unreconciled`; anything else is `partial` with the reason. A «Load more» button still on the
-  page is not a sign that more exists, and its silence is not a sign that nothing does.
+  `ends_unreconciled`. A site that shows only its last months and no more has reached its end: write
+  the interval it showed. `partial` means more could still be read: go on reading, and leave it so only
+  after a stop named above, with the reason. A «Load more» button still on the page is not a sign
+  that more exists, and its silence is not a sign that nothing does.
 - A day cut off at the edge of a partial read goes into `incomplete_days`.
 - Totals reconcile only against an opening balance for the same interval; a match supports
   completeness but never proves it.

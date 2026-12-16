@@ -32,6 +32,7 @@ SOURCE_KINDS = ("program", "bank_card", "aggregator", "sheet", "email", "stateme
 INVENTORY_KINDS = ("program", "card", "bank", "app", "aggregator", "sheet", "other")
 COVERAGE_STATES = ("complete", "ends_unreconciled", "partial", "unavailable")
 SECTIONS = ("activity", "certificates")  # an issuer's benefits tracker is observations, never rows
+COVERAGE_ONLY = ("benefits",)  # a read of the benefits page is recorded as coverage only; its values are observations
 STATUSES = ("posted", "pending")
 METHODS = ("text", "screenshot", "file", "person")
 RELATIONS = ("possibly_same", "probably_same")
@@ -141,6 +142,7 @@ def check_add_inventory(led, op, i, staged):
     if op.get("found_by") not in (None, "person", "email", "source"):
         _refuse(i, "found_by is person, email or source.")
     staged.add(("inventory", op["id"]))
+    staged.add(("inventory_person", op["id"], op["person"]))
 
 
 def check_add_source(led, op, i, staged):
@@ -166,9 +168,36 @@ def check_add_source(led, op, i, staged):
             _refuse(i, f"account {a['id']}: person {a.get('person')} is not in the ledger with their consent; "
                        f"another person's accounts are skipped.")
         _clean_or_refuse(i, "account label", a.get("label"), 80)
-        if a.get("inventory") and not (_find(led, "inventory", a["inventory"], staged) is not None):
-            _refuse(i, f"account {a['id']}: inventory item {a['inventory']} not found.")
+        if a.get("inventory"):
+            _inventory_owner_ok(led, a, a["inventory"], staged, i)
     staged.add(("sources", op["id"]))
+
+
+def _inventory_owner_ok(led, account, inv_id, staged, i):
+    item = _find(led, "inventory", inv_id, staged)
+    if item is None:
+        _refuse(i, f"account {account['id']}: inventory item {inv_id} not found.")
+    if item == {}:  # added earlier in this batch
+        item = {"person": next((x[2] for x in staged if x[:2] == ("inventory_person", inv_id)), None)}
+    if item.get("person") and account.get("person") and item["person"] != account["person"]:
+        _refuse(i, f"account {account['id']} belongs to {account['person']}, but inventory item {inv_id} belongs to "
+                   f"{item['person']}: a read counts only for the same person's program or card.")
+
+
+def check_link_inventory(led, op, i, staged):
+    s = _source(led, op["source"], staged, i)
+    a = next((x for x in s.get("accounts", []) if x["id"] == op["account"]), None)
+    if a is None:
+        _refuse(i, f"account {op['account']} is not in source {op['source']}.")
+    if a.get("inventory") or ("link", op["source"], op["account"]) in staged:
+        _refuse(i, f"account {op['account']} already counts for an inventory item; that link is never changed.")
+    _inventory_owner_ok(led, a, op["inventory"], staged, i)
+    staged.add(("link", op["source"], op["account"]))
+
+
+def _apply_link_inventory(led, op, ts):
+    s = _find(led, "sources", op["source"])
+    next(x for x in s["accounts"] if x["id"] == op["account"])["inventory"] = op["inventory"]
 
 
 def _source(led, sid, staged, i):
@@ -192,7 +221,8 @@ def _section_ok(op, i):
 
 def check_add_coverage(led, op, i, staged):
     _account_ok(led, op, staged, i)
-    _section_ok(op, i)
+    if op["section"] not in COVERAGE_ONLY:
+        _section_ok(op, i)
     if op["state"] not in COVERAGE_STATES:
         _refuse(i, f"coverage state must be one of {', '.join(COVERAGE_STATES)}.")
     _check_interval(i, "requested", op["requested"])
@@ -408,6 +438,8 @@ def _describe(led, op):
         return f"Your decision on {op['link']}: {op['decision']}"
     if k == "resolve_not_shown":
         return f"Your decision on {op['record']}: {op['decision']}"
+    if k == "link_inventory":
+        return f"Reads of {op['source']}/{op['account']} now count for {op['inventory']}"
     return k
 
 
@@ -438,6 +470,8 @@ V2 = {
     "link_records": (("a", "b", "relation"), {"id", "a", "b", "relation", "basis"}, check_link, _apply_link),
     "resolve_link": (("link", "decision"), {"link", "decision"}, check_resolve, _apply_resolve_link),
     "resolve_not_shown": (("record", "decision"), {"record", "decision"}, check_resolve, _apply_record_change),
+    "link_inventory": (("source", "account", "inventory"), {"source", "account", "inventory"}, check_link_inventory,
+                       _apply_link_inventory),
 }
 for _name, (_req, _allowed, _check, _apply) in V2.items():
     fl.register_op(_name, _req, _allowed, _check, _apply, _describe)

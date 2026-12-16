@@ -40,37 +40,49 @@ Not in this version: status forecasts, «keep or cancel this card», unattended 
   only; then follow `writes.md` step 6. No computer connected → **limited mode**: say so first; show
   the last report or read a ledger file the person attaches (`--ledger`, read-only), marked with its
   version and date; write nothing and keep no copy anywhere else.
+- `open` (or `ledger.py progress`) also says how far the person is from the full report: for each
+  program, whether its balance, history and awards are read; for each card with credits, whether they
+  are; and the `next` step. Tell the person in one sentence where they are and offer that step.
 
 ## Setup (the first thing after installing)
 1. Check where you run and whether you can reach a folder on the person's computer. In a few
    sentences give the first-run notice (`references/first-run.md`).
 2. Ask for one dedicated folder (default `~/finerd points`, outside iCloud, Google Drive, Dropbox or
-   OneDrive) and never a wider one. In the ChatGPT desktop app you can usually write only inside the
-   folder opened in the app: propose that folder, not `~/finerd points`. Choosing it approves creating it and
-   an empty ledger there:
+   OneDrive) and never a wider one. Every later conversation must find the ledger there. In the ChatGPT
+   desktop app you can usually write only inside the folder opened in the app: if the person opened a
+   folder of their own, propose it; if the conversation runs in a folder the app made for it (under
+   `Documents/Codex/<date>/`), the next one will not find the ledger, so ask them to open their ledger
+   folder with File → Open Folder… (creating it first) and set up there. Before a new setup, ask whether
+   they already have a ledger in another folder. Choosing the folder approves creating it and an empty
+   ledger there:
    `ledger.py setup --folder <folder> --name <first name> --timezone <tz> --currency <cur>`.
    In a chat: ask for access to that folder, create `bin/`, `work/`, `journal/`, `backups/`, `locks/` and
    `reports/` in it, deliver `scripts/fp_commit.sh` as `bin/commit`, check its hash against
    `ledger.py script-hash`, and publish the first ledger with `ledger.py chat-setup` (`writes.md` step 6).
-3. **Inventory first.** Ask whose accounts belong in this ledger (a partner's only with their consent,
-   recorded with `add_person`) and how far back to collect history (default 1 January of last year;
-   record it with `{"op":"set_setup","key":"history_from","value":"YYYY-MM-DD"}`).
-4. **Programs from email (optional).** If the person's mail is connected to their AI and they confirm
+3. **Whose accounts.** Ask whose accounts belong in this ledger (a partner's only with their consent,
+   recorded with `add_person`).
+4. **How far back.** History is collected from 1 January of last year: `setup` records it as
+   `history_from`. Say so in one sentence; do not ask. Another date only if the person asks, with
+   `{"op":"set_setup","key":"history_from","value":"YYYY-MM-DD"}`.
+5. **Programs from email (optional).** If the person's mail is connected to their AI and they confirm
    the mailbox is their own and not shared with anyone outside this ledger, offer to look for which
    programs they have, by the rules in `references/email-senders.md`: search by those sender domains
    and a date range only, never open a message, and show what you found as «possible programs». If
    the connector returns subjects or snippets for such a search, do not run it; ask the person to list
    their programs instead. Record a program only when the person confirms it and that it is theirs
    (`add_inventory` with `found_by: "email"`).
-5. Ask what else they have: programs, cards, apps (AwardWallet, a finance app), spreadsheets. Each
+6. Ask what else they have: programs, cards, apps (AwardWallet, a finance app), spreadsheets. Each
    becomes an `add_inventory` item with its owner; a program also gets `add_account` with the same id (its
    balances are observed on `account:<id>`), and a card gets `add_card` with the same id (so what its own
    site shows reaches the credit calculator) (match the catalog,
    `facts/cards/*.json`; a card outside the catalog is still added; for anniversary-based credits ask
    the open date or the anniversary MM-DD; never card numbers, last four digits optional).
-6. One batch file, `ledger.py preview --folder <folder> --batch setup.json`, show it, then
+7. One batch file, `ledger.py preview --folder <folder> --batch setup.json`, show it, then
    `ledger.py apply --folder <folder> --batch setup.json --confirm <hash>`.
-7. Hand over to `collect`: «Open your first site and sign in; tell me when you are in.»
+8. **Lead the person to the full report.** `apply` prints `progress.next`: the first program or card
+   to read. Hand over to `collect` for it («Open your Hyatt account and sign in; tell me when you are
+   in.»). From then on every write prints the next step; keep going until it is the report, then show
+   the report. The person can stop or skip a program at any time: the report names what was not read.
 
 ### Record shapes
 All shapes are in `references/record-shapes.md` (unknown fields are refused).

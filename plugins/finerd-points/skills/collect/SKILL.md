@@ -16,7 +16,7 @@ Read before you start: `references/reading-rules.md` (what you may open and do �
 ## Contract
 - **Triggers:** first collection after setup; «collect / refresh / read my …»; a page, statement, CSV,
   sheet or email the person gives you.
-- **Inputs:** pages the person opened in their browser (Claude in Chrome or the host's browser tools),
+- **Inputs:** pages the person opened in their own browser (Claude in Chrome or the host's link to it),
   files and emails they give you, what they say, the ledger.
 - **Outputs:** ledger records with evidence and coverage; the report (`points-reports`).
 - **Side effects:** ledger writes after one preview per source. Nothing on any site is changed.
@@ -25,26 +25,44 @@ Read before you start: `references/reading-rules.md` (what you may open and do �
   (limited mode: say so first and collect nothing).
 
 ## Before the first source
-1. `ledger.py open --folder <folder>` (Claude Code and Cowork add `--cleanup`). No ledger yet → the
-   `points` skill sets it up first, including the inventory.
-2. Read the inventory (`ledger.py show --folder <folder> --section inventory`): whose accounts, which
-   programs and cards, and `history_from`. Every read is checked against it.
+1. `ledger.py open --folder <folder>` (Claude Code and Cowork add `--cleanup`). No ledger here → ask
+   whether they keep one in another folder (in ChatGPT, open that folder with File → Open Folder…);
+   none at all → the `points` skill sets it up first, including the inventory.
+2. Read where the person is: `ledger.py progress --folder <folder>` lists each program and card in
+   the inventory with what is read (balance, history, awards, credits), `history_from`, and the next
+   step. History is read from the ledger's `history_from` (set when the ledger was made: 1 January of
+   the year before, unless the person chose another date); name that date, not «last year». A ledger
+   without it gets the default first, as `next` says. Every read is checked against the inventory.
 3. Tell the person once, in one plain sentence before the first bank or card site: some banks restrict
    AI tools from signing in on someone's behalf (Chase's agreement does); they can always download a
    statement or CSV themselves and give you that instead.
 
 ## One source at a time
-1. **The person opens it.** Ask them to open the site or app and sign in; wait for them. Never type
-   or read credentials. If the browser is held by another conversation, say so and wait.
+1. **The person opens it in their own browser,** the one on their computer where they are already
+   signed in (in Claude, Claude in Chrome; in ChatGPT, Chrome with their profile), never a browser
+   built into the app or running in the cloud unless they ask for it: there they would sign in again.
+   If you cannot reach their browser, say so and let them choose. Ask them to open the site or app and
+   sign in; wait for them. Never type or read credentials. If the browser is held by another
+   conversation, say so and wait.
 2. **Identify.** Which site or app, what kind (program, bank or card, aggregator, spreadsheet, other),
    which country and market (after any redirect, check market, product and unit, not just the
    domain), which accounts are inside and whose. Match it to the facts catalog (`facts/programs/`,
    `facts/cards/`) when you can; hosts come from the catalog or from the person. Accounts of another
-   person are skipped unless the person says that person agreed.
-3. **Read** the sections in `reading-rules.md` — balance and its date, activity or history for the
-   period, benefits and credits with allowance, used, left and period, certificates and deadlines —
-   one action at a time, writing each page's rows to `work/read-<source>-<date>.json` before the
-   next action. Keep evidence for every value. Stop paging after two actions that add nothing.
+   person are skipped unless the person says that person agreed. Each source account names its
+   inventory item (`inventory`: the program's or card's id): a read without it does not count toward
+   the full report.
+3. **Read everything this site holds before you leave it**, one action at a time, writing each page's
+   rows to `work/read-<source>-<date>.json` before the next action:
+   - a program: the balance and its date; the whole activity or history, page after page, from today back to `history_from`; the
+     awards (free nights, suite upgrades, companion and other certificates, each with its expiry and
+     category), compared with the awards already in the ledger so none is added twice; the awards
+     page itself is a read of section `certificates` with no rows (`read-format.md`);
+   - a card: every credit on the benefits or credits tracker (allowance, used, left, period), with
+     the page itself recorded as a read of section `benefits` with no rows, and the activity;
+   - deadlines the site shows (points expiry, sign-up bonus spend).
+   Keep evidence for every value. Let each page finish loading before you read it, and stop paging
+   only by the stop rules in `reading-rules.md`. A balance alone is
+   not a read of the program: its history and awards stay «not read» until you read them.
 4. **Coverage.** Decide complete / ends_unreconciled / partial / unavailable by the rules; write the
    covered interval, terminal evidence, continuity and the stop reason. Never present a partial
    history as complete.
@@ -60,7 +78,11 @@ Read before you start: `references/reading-rules.md` (what you may open and do �
    discards is marked with `ledger.py done --folder <folder> <file>`). In a chat, follow
    `writes.md` step 6. If the session expires before the yes, nothing is written: the working file
    stays, and the next conversation offers to preview it.
-7. Next source, until the person is done.
+7. **The next step.** `apply` prints `progress.next` (in a chat, run `ledger.py progress --ledger
+   ledger.json` after the commit). Offer it in one sentence and go on when the person agrees. Keep going
+   until `next` is the report; then build and show it (`points-reports`). The person can stop at any
+   time, or skip a program: then offer the next one in `progress.left`, or the report if they want it
+   now. The report says what was not read.
 
 <!-- github-build-only:start -->
 ## Short paths (GitHub build only)
@@ -86,6 +108,7 @@ finance app loses nothing in collection; card credits are read from the issuer's
 
 ## After the last source
 - Run the report (`points-reports` skill) and show it. Then list what could not be read and why, and
-  what the person can do (open another page, add a statement, answer a question).
+  what the person can do (open another page, add a statement, answer a question), and ask which other
+  programs and cards they have: the report is complete only when all of them are in it.
 - A refresh is the same flow for the sources the person opens again; it re-reads at least the last
   60 days of each history. Mention that a full re-read compares the whole history.

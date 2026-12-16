@@ -24,7 +24,8 @@ PLUGIN = ROOT / "plugins" / "finerd-points"
 SKILLS = PLUGIN / "skills"
 
 # What each skill gets. scripts = shared/lib modules; facts = whole catalog; refs = shared/references.
-STORE = ["fpstore.py", "fp_commit.sh", "fpcollect.py"]  # every skill with ledger.py writes through bin/commit
+# Every skill with ledger.py writes through bin/commit and says what is left before the full report.
+STORE = ["fpstore.py", "fp_commit.sh", "fpcollect.py", "progress.py", "fpfacts.py"]
 PLAN = {
     "points":         {"scripts": ["fpledger.py", "ledger.py", "normalize.py", "fpfacts.py", "balances.py"] + STORE,
                        "facts": True, "refs": True, "apps": True},
@@ -33,7 +34,7 @@ PLAN = {
     "expirations":    {"scripts": ["fpledger.py", "ledger.py", "normalize.py", "fpfacts.py", "credits.py",
                                    "expirations.py"] + STORE,
                        "facts": True, "refs": True, "apps": True},
-    "balances":       {"scripts": ["fpledger.py", "ledger.py", "balances.py"] + STORE, "facts": False, "refs": True,
+    "balances":       {"scripts": ["fpledger.py", "ledger.py", "balances.py"] + STORE, "facts": True, "refs": True,
                        "apps": True},
     "points-reports": {"scripts": ["fpledger.py", "ledger.py", "normalize.py", "fpfacts.py", "credits.py", "yir.py",
                                    "balances.py", "spend.py", "render_report.py", "expirations.py",

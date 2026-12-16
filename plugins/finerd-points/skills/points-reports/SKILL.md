@@ -11,11 +11,12 @@ The ledger is `<folder>/ledger.json` (default folder `~/finerd points`); every c
 `ledger.py preview --folder <folder> --batch <file>` and `ledger.py apply --folder <folder> --batch <file> --confirm <hash>`.
 
 ## The report (shown after every collection and refresh)
-`python3 scripts/report.py --ledger <folder>/ledger.json --html <folder>/reports/report-<YYYY-MM-DD>.html`
-(add `--transactions *.txns.json` when the person has a finance app; it is optional). Show the markdown it
-prints, in its order: balances with date, source and link; credits with allowance, used, left and
+`python3 scripts/report.py --ledger <folder>/ledger.json` (add `--transactions *.txns.json` when the person
+has a finance app; it is optional). It prints the report and writes the page to
+`<folder>/reports/report-<YYYY-MM-DD>.html`. Show the markdown it prints, in its order: what is not read yet (if anything); balances with date, source and link; credits with allowance, used, left and
 deadline; deadlines in the coming weeks and those whose date is unknown; Year in Review with its
-completeness; what could not be read and why; the 60-day refresh note. Where the host can show a page,
+completeness; what was read for each program and card (balance, history, awards, credits) and what
+could not be read and why; the 60-day refresh note. Where the host can show a page,
 show the HTML; otherwise tell the person where the file is. An aggregator's value (AwardWallet) is shown
 only with its own age and is never counted. Totals marked preliminary wait for the person's decision on
 rows that may be the same; ask them.

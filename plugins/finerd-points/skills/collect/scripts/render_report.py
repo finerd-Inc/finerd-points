@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import balances as bal  # noqa: E402
 import credits as crd  # noqa: E402
 import fpledger as fl  # noqa: E402
+import progress as pg  # noqa: E402
 
 E = html.escape
 CHIP = {
@@ -246,13 +247,37 @@ def balances_section(t):
             "</thead><tbody>" + "".join(rows) + "</tbody></table></div></section>")
 
 
-def collection_section(c, refresh_note):
+def progress_table(prog):
+    since = f" since {prog['history_from']}" if prog["history_from"] else ""
+    rows = "".join(
+        f"<tr><td>{E(x['label'])}</td><td>{E(x['balance'])}</td><td>{E(x['history'])}</td><td>{E(x['awards'])}</td>"
+        f"<td>{E(x['credits'])}</td></tr>" for x in pg.rows(prog))
+    return ("<div class='scroll'><table><thead><tr><th>Program or card</th><th>Balance</th>"
+            f"<th>History{E(since)}</th><th>Awards</th><th>Credits</th></tr></thead><tbody>{rows}</tbody></table></div>")
+
+
+def not_read_lead(prog):
+    out = []
+    if not prog["history_from"]:
+        out.append("<p class='lead'><strong>Not set yet:</strong> how far back to collect history.</p>")
+    missing = pg.not_read_line(prog)
+    if missing:
+        out.append(f"<p class='lead'><strong>Not read yet:</strong> {E(missing)}. The numbers below may be "
+                   f"incomplete.</p>")
+    for c in prog.get("conflicts", []):
+        out.append(f"<p class='lead'><strong>Check:</strong> {E(c)}.</p>")
+    return "".join(out)
+
+
+def collection_section(c, refresh_note, prog=None):
     rows = "".join(
         f"<tr><td>{E(a['source'])}</td><td>{E(a['account'])}</td><td class='r'>{a['rows_counted']:,}</td>"
         f"<td class='d'>{E(a['first'] or '—')} – {E(a['last'] or '—')}</td>"
         f"<td>{chip('preliminary') if a['preliminary'] else ''}</td></tr>" for a in c["accounts"])
-    out = ["<section id='collected'><h2>What was read</h2>",
-           "<div class='scroll'><table><thead><tr><th>Source</th><th>Account</th><th class='r'>Rows</th>"
+    out = ["<section id='collected'><h2>What was read</h2>"]
+    if prog and prog["items"]:
+        out.append(progress_table(prog))
+    out += ["<div class='scroll'><table><thead><tr><th>Source</th><th>Account</th><th class='r'>Rows</th>"
            f"<th>Dates</th><th></th></tr></thead><tbody>{rows}</tbody></table></div>"]
     if c["problems"]:
         out.append("<h3>Could not be read completely</h3><ul class='q'>" + "".join(
@@ -266,12 +291,14 @@ def collection_section(c, refresh_note):
 
 
 def render(led, today, title, yir=None, credits=None, expirations=None, collection=None, unknown_deadlines=None,
-           balances_table=None, refresh_note=None):
+           balances_table=None, refresh_note=None, progress=None):
     cur = led["_meta"]["setup"]["report_currency"]
     CUR["sym"] = SYM.get(cur, cur + " ")
     person = next((p["name"] for p in led["people"] if p.get("role") == "owner"), "")
     parts = [f"<header><h1>{E(title)}</h1><div class='meta'>{E(person)} · as of {today.isoformat()} · "
              f"ledger version {led['version']} · amounts in {E(led['_meta']['setup']['report_currency'])}</div></header>"]
+    if progress:
+        parts.append(not_read_lead(progress))
     # The order of the report (spec v2): balances, credits, deadlines, Year in Review, what was read.
     if led["accounts"]:
         parts.append(balances_section(balances_table or bal.table(led, today)))
@@ -286,7 +313,7 @@ def render(led, today, title, yir=None, credits=None, expirations=None, collecti
     if yir:
         parts.append(yir_section(yir))
     if collection:
-        parts.append(collection_section(collection, refresh_note or ""))
+        parts.append(collection_section(collection, refresh_note or "", progress))
     parts.append("<footer>Made with finerd points from your own ledger; nothing was sent anywhere. Card terms come "
                  "from the finerd points facts catalog (issuer pages plus independent reviews, with check dates). "
                  "Method: «Points Are Not Just Points» framework v1.2, §5.1. Estimates for your information, not "

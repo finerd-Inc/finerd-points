@@ -34,9 +34,13 @@ on a phone cannot reach a folder on your computer.
 Start with «Set up finerd points». You need no history and no account anywhere. The skill asks for
 one folder for your ledger (default `~/finerd points`), whose accounts belong in it and what programs
 and cards you have — and, if your email is connected and you agree, suggests programs from the senders
-of program emails. Then you open your first site and sign in yourself; your AI reads it, shows you
-what it found, and after your yes keeps it in the ledger. When you are done, you see the first report.
-Later, «refresh my points» repeats it for the sites you open again.
+of program emails. History is collected from 1 January of last year unless you ask for another date. Then it leads you one site at a time: you
+open the site and sign in yourself; your AI reads the balance, the history and the awards (free
+nights, upgrades, certificates) or the card's credits, shows you what it found, and after your yes keeps
+it in the ledger. The ledger itself remembers what is still to read, so a new chat, in any app, picks
+up where the last one stopped. When everything is read, you see the full report; until then the
+report names what it still leaves out. Later, «refresh my points» repeats it for the sites you open
+again.
 
 Then ask in plain words:
 - «Which credits haven't I used this month?»
