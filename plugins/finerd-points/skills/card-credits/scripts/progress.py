@@ -153,10 +153,16 @@ def _card_needs_credits(card, catalog):
     return bool(cf and cf.get("benefits"))
 
 
-def _credits(led, card, links, obs):
+def _credits(led, card, links, obs, today=None):
     """Read = the issuer's benefits page was read (a `benefits` read), the card's own activity was read
     completely, or a finance app is linked. Credits recorded one by one, without the page read, are not."""
-    if (card.get("finance_link") or {}).get("account_id"):
+    link = card.get("finance_link") or {}
+    if link.get("app") == "cardstore" and not _coverages(links, "benefits"):
+        start = led["_meta"]["setup"].get("history_from")
+        if start and any(a <= start and b >= (today or _dt.date.today()).isoformat() for a, b in link.get("intervals", [])):
+            return {"state": "read", "via": "card_activity"}
+        return _partly({"via": "card_activity", "why": "Local card history has gaps or unresolved rows."}, True)
+    if link.get("app") != "cardstore" and link.get("account_id"):
         return {"state": "read", "via": "finance_app"}
     page = _coverages(links, "benefits")
     if page:
@@ -202,7 +208,7 @@ def progress(led, catalog=None, today=None):
             if card is None or not _card_needs_credits(card, catalog):
                 parts = {"credits": {"state": "none_known"}}
             else:
-                parts = {"credits": _credits(led, card, lk, obs)}
+                parts = {"credits": _credits(led, card, lk, obs, today)}
         left = [k for k, v in parts.items() if v["state"] == "not_read" or v.get("unfinished")]
         items.append({"id": it["id"], "label": it["label"], "kind": it["kind"], "person": it.get("person"),
                       "parts": parts, "left": left})

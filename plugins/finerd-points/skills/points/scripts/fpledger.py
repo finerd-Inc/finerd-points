@@ -354,7 +354,13 @@ def load(path):
     except FileNotFoundError:
         raise LedgerError(f"No ledger at {p}. Ask the person for their ledger file or setup record; "
                           f"never create a second ledger without asking.")
-    return loads(text)
+    led = loads(text)
+    if "loyalty_history" in led:
+        import loyalty
+        root = p.parent
+        if (root / "transactions" / "loyalty").exists() or (root / "bin" / "commit").exists():
+            return loyalty.hydrate(root, led)
+    return led
 
 
 def forbidden_report(led):

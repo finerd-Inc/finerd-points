@@ -26,7 +26,10 @@ The ledger is `<folder>/ledger.json` (default folder `~/finerd points`); scripts
 ## Steps
 1. Load the ledger (`scripts/ledger.py show --folder <folder>`). The issuer's benefits page (Amex
    benefits tracker, Chase, Citi…) is read by `collect`; its «$X used» enters as issuer-reported usage
-   for the period, never added on top of credit transactions. For each card with a `finance_link`, fetch from the
+   for the period, never added on top of credit transactions. First check `scripts/cardstore.py --folder <folder> coverage` and search locally.
+   Use `credits.py --ledger <folder>/ledger.json` directly for archived cards. For missing
+   periods use the collect skill and `references/card-archive.md`. Only for a card still
+   requiring an external `finance_link`, fetch from the
    connector per `references/apps/<app>/APP.md` (a CSV: `references/connectors/csv.md`): the year's statement credits, annual fees, and
    the oldest transaction date (coverage). Save every tool result to a file exactly as returned.
 2. Normalize: `python3 scripts/normalize.py finerd --account-name "<name>" --account-id <id>

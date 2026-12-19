@@ -45,6 +45,7 @@ def load_txns(paths):
             if prev is None:
                 accounts[a["account_id"]] = {**a, "coverage": dict(a["coverage"])}
                 continue
+            prev.pop("intervals", None)
             pc, ac = prev["coverage"], a["coverage"]
             if pc.get("from") and pc.get("to") and ac.get("from") and ac.get("to"):
                 one = dt.timedelta(days=1)
@@ -73,6 +74,12 @@ def load_txns(paths):
 def coverage_state(acc, start, end):
     if not acc or not acc["coverage"].get("from") or not acc["coverage"].get("to"):
         return "none"
+    if "intervals" in acc:
+        if any(a <= start.isoformat() and b >= end.isoformat() for a, b in acc["intervals"]):
+            return "full"
+        if acc["intervals"] and not any(a <= end.isoformat() and b >= start.isoformat()
+                                        for a, b in acc["intervals"]):
+            return "none"
     cf = dt.date.fromisoformat(acc["coverage"]["from"])
     ct = dt.date.fromisoformat(acc["coverage"]["to"])
     if cf <= start and ct >= end and acc.get("complete", True):
@@ -764,10 +771,12 @@ def main():
     ap.add_argument("--card")
     ap.add_argument("--format", choices=["json", "md"], default="json")
     ap.add_argument("--proposals", help="write the proposed ledger batch to this file")
+    import cardstore
     a = ap.parse_args()
     try:
         today = dt.date.fromisoformat(a.today) if a.today else dt.date.today()
         led = fl.load(a.ledger)
+        a.transactions = cardstore.local_inputs(led, a.ledger, a.transactions)
         catalog = ff.load_catalog(a.facts)
         accounts, txns = load_txns(a.transactions)
         res = analyze(led, catalog, accounts, txns, today, a.year or today.year, a.card)

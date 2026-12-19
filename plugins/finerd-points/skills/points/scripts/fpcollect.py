@@ -258,6 +258,12 @@ def check_add_record(led, op, i, staged):
     _clean_or_refuse(i, "evidence place", ev.get("where"), 120)
     if op.get("site_id") is not None and not re.match(r"^[A-Za-z0-9._:-]{1,80}$", str(op["site_id"])):
         _refuse(i, "site_id is the site's own row id (letters, digits, . _ : -).")
+    if "metrics" in op:
+        metrics = op["metrics"]
+        if not isinstance(metrics, dict) or not metrics or any(
+                not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", k) or not fl._num(v, minimum=-float("inf"))
+                for k, v in metrics.items()):
+            _refuse(i, "metrics must contain named numeric activity measures")
     staged.add(("records", op["id"]))
 
 
@@ -420,7 +426,8 @@ def _describe(led, op):
         return f"Coverage of {op['source']}/{op['account']} {op['section']}: {op['state']}, covers {cov}{why}"
     if k == "add_record":
         st = "" if op["status"] == "posted" else " (pending, not counted)"
-        return f"New row {_describe_record(op)}{st}"
+        detail = f" {op['metrics']}" if op.get("metrics") else ""
+        return f"New row {_describe_record(op)}{st}{detail}"
     if k == "seen_record":
         return f"Already in the ledger: {op['record']}"
     if k == "reset_site_id":
@@ -458,7 +465,7 @@ V2 = {
     "add_record": (("id", "source", "account", "section", "read_id", "date", "amount", "unit", "description",
                     "status", "evidence"),
                    {"id", "source", "account", "section", "read_id", "date", "amount", "unit", "description",
-                    "status", "evidence", "site_id"},
+                    "status", "evidence", "site_id", "metrics"},
                    check_add_record, _apply_add_record),
     "seen_record": (("record", "read_id"), {"record", "read_id", "site_id", "site_id_changed"}, check_record_change,
                     _apply_record_change),
@@ -489,6 +496,8 @@ def clean_row(row):
         "evidence": {"text": fl.clean_text(ev.get("text") or row.get("description"), EVIDENCE_LIMIT),
                      "where": fl.clean_text(ev.get("where"), 120), "method": ev.get("method", "text")},
     }
+    if "metrics" in row:
+        out["metrics"] = row["metrics"]
     if row.get("site_id") not in (None, ""):
         out["site_id"] = str(row["site_id"])
     return out
@@ -662,6 +671,8 @@ def plan_read(led, read):
         rec = {"op": "add_record", "id": new_id, "source": src_id, "account": acc, "section": sec, "read_id": rid,
                "date": r["date"], "amount": r["amount"], "unit": unit, "description": r["description"],
                "status": r["status"], "evidence": r["evidence"]}
+        if "metrics" in r:
+            rec["metrics"] = r["metrics"]
         if r.get("site_id"):
             rec["site_id"] = r["site_id"]
         batch.append(rec)

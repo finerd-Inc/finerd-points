@@ -4,6 +4,17 @@ One JSON document, `format: finerd-points-ledger`, `schema_version: 2`, a `versi
 grows, in `<folder>/ledger.json`. A schema-1 ledger is migrated in memory when it is opened and
 published as schema 2 by the next write (the version it replaces stays in `backups/`).
 
+**Loyalty history.** A ledger with `loyalty_history` references one active JSON file per
+account under `transactions/loyalty/<owner>/`. The manifest identifies each revision by
+checksum. Keep older revisions for backups. The main file holds current state, unresolved
+conflicts, coverage and corrections. Account files separate transactions, period summaries,
+prior observations and excluded evidence. A bonus annotation or a flight metric belongs to
+its transaction and must never be added again as another earning.
+
+Folder reads reconstruct the original collections in memory. Publish through the folder
+writer so new files are verified before the manifest changes. For full history use a folder
+export. A detached ledger alone supports current-state questions, without transaction history.
+
 **Collections.** people, cards, accounts, observations, corrections, redemptions, costs,
 certificates, signup_offers, calendar_events, oplog (external writes), and since schema 2:
 - `inventory` — what the person has: programs, cards, banks, apps, sheets, with their owner;

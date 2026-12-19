@@ -277,6 +277,7 @@ def main():
     ap.add_argument("--facts")
     ap.add_argument("--format", choices=["md", "json"], default="md")
     ap.add_argument("--html", help="where to write the HTML page (default: the ledger folder's reports/)")
+    import cardstore
     a = ap.parse_args()
     today = dt.date.fromisoformat(a.today) if a.today else dt.date.today()
     from_backup = None
@@ -289,6 +290,8 @@ def main():
             print(json.dumps({"refused": str(e)}))
             sys.exit(2)
         led, from_backup = good
+    if not from_backup:
+        a.transactions = cardstore.local_inputs(led, a.ledger, a.transactions)
     r = build(led, today, a.transactions, a.days, a.year, a.facts)
     if from_backup:
         r["from_backup"] = (f"ledger.json cannot be read; this report is shown read-only from the backup "

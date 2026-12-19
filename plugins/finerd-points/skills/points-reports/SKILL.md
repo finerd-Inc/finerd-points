@@ -38,7 +38,10 @@ Not in this version: «keep or cancel this card» and status forecasts — say s
 ## Steps
 1. Check inputs: redemptions booked in the year (points, fees, fallback, normalized), costs, the
    cash-back rate and exclusions in settings (ask if unset).
-2. Card spend needs every transaction of the year per card, not the credits search: a CSV export, or
+2. Check `scripts/cardstore.py --folder <folder> coverage` first. The report, credits and
+   spend scripts discover per-card JSON beside the ledger. Omit --transactions when local
+   coverage suffices. Use collect for gaps before requesting any external refresh.
+   Card spend needs every transaction of the year per card, not the credits search: a CSV export, or
    all of the card's finerd transactions for the year (`search_transactions` with the card's
    account_ids and the year's dates, page_size 100, every page) normalized with
    `normalize.py finerd … --all-transactions > card.all.json`. Then

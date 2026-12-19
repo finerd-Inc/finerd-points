@@ -100,11 +100,14 @@ def cmd_setup(a):
         out({"exists": True, "setup_record": setup_record(led, root), "warnings": warnings})
         return
     if a.import_file:
-        led = fl.load(a.import_file)
+        import loyalty
+        src = Path(a.import_file)
+        led = loyalty.hydrate(src.parent, fl.loads(src.read_text(encoding="utf-8")))
         led["_meta"]["setup"]["storage"] = "folder"
         led["_meta"]["writer"] = None
     else:
         led = fl.new_ledger(a.name, a.currency, a.timezone, "folder", a.household)
+    led.setdefault("loyalty_history", {})
     led["_meta"]["setup"]["location"] = str(root)
     res = st.create(root, led, writer=a.writer)
     if res.get("result") != "committed":
@@ -148,6 +151,9 @@ def cmd_show(a):
     elif a.section:
         if a.section not in fl.COLLECTIONS:
             raise fl.LedgerError(f"Section must be setup or one of {', '.join(fl.COLLECTIONS)}.")
+        if a.section == "observations" and folder and "loyalty_history" in led:
+            import loyalty
+            led = loyalty.split(led)[0]
         out(led[a.section])
     else:
         out({**fl.summary(led), "hash": bh})
@@ -188,6 +194,9 @@ def cmd_plan_read(a):
 
 def cmd_progress(a):
     led = _read(a)[0]
+    if getattr(a, "folder", None):
+        import cardstore
+        cardstore.local_inputs(led, Path(a.folder).expanduser() / "ledger.json", [])
     out(pg.progress(led))
 
 
@@ -344,7 +353,14 @@ def cmd_chat_prepare(a):
         out({"result": "needs_preview", "preview": text, "hash": h,
              "reason": "The ledger changed in another conversation and this batch now reads differently."})
         return
+    before = (led["accounts"][:], len(led["records"]))
     fl.apply_batch(led, batch, h)
+    if "loyalty_history" in led:
+        import loyalty
+        _, docs = loyalty.split(led)
+        if (any(d["transactions"] or d["summaries"] or d["excluded"] or d["snapshots"] for d in docs.values())
+                or before != (led["accounts"], len(led["records"]))):
+            raise fl.LedgerError("Apply history changes from the complete local ledger folder.")
     op_id = st.new_op_id()
     bv = led["version"]
     _chat_outbox(a, st.prepare_candidate(led, bv, op_id, "chat", a.summary or ""), op_id, a.base_hash, bv, batch)
