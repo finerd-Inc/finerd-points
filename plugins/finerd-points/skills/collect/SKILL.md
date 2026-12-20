@@ -46,6 +46,11 @@ authorized card in that login, all available statements, unfiltered exports, ope
 and benefits. Collect once, then fetch gaps, revised files and recent activity. Follow narrower
 user scopes. A credits-only search cannot establish a full transaction history.
 
+If the export needs native Save As access, a screen recording permission, or a file that
+cannot be retrieved, switch directly to the visible activity table in the browser extension.
+Follow the table fallback in `references/card-archive.md` and use `scripts/table_activity.py`.
+Do not require screen or audio access, Downloads access, or a change to browser settings.
+
 ## Before the first source
 1. `ledger.py open --folder <folder>` (Claude Code and Cowork add `--cleanup`). No ledger here → ask
    whether they keep one in another folder (in ChatGPT, open that folder with File → Open Folder…);

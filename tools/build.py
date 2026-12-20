@@ -41,7 +41,7 @@ PLAN = {
                                    "report.py"] + STORE,
                        "facts": True, "refs": True, "extra_refs": ["year-in-review-formula.md"],
                        "assets": True, "apps": True},
-    "collect":        {"scripts": ["fpledger.py", "ledger.py", "fpfacts.py", "credits.py", "yir.py",
+    "collect":        {"scripts": ["table_activity.py", "fpledger.py", "ledger.py", "fpfacts.py", "credits.py", "yir.py",
                                    "balances.py", "expirations.py", "render_report.py", "report.py"] + STORE,
                        "facts": True, "refs": True, "assets": True, "apps": True, "short_paths": True},
     "facts-check":    {"scripts": ["fpfacts.py"], "tools": ["check_facts.py"], "facts": True, "refs": False},

@@ -109,3 +109,31 @@ and other observations in the ledger as usual. Never put the originals in a ledg
 - Local JSON and original files are private data. Never commit them to source control. The normal
   work cleanup does not expire them. Approved household privacy removal includes the person's
   card files in the local archive. External backups and downloaded copies remain under user control.
+
+## Visible table fallback
+
+Use browser text from the same authorized card when an export cannot be saved directly.
+Recheck the product, masked ending, exact period, currency and absence of search, category,
+cardholder and transaction-type filters on every page. For Amex US use Statements & Activity,
+the calendar year button and the full Transactions table. Compare the printed sign to a purchase
+and a payment. A positive charge on Amex becomes negative in the archive. Keep the date, merchant,
+signed decimal amount and status of every row including payments, fees and identical purchases.
+Use the selected year for month/day dates only in an explicit single-year view.
+
+Checkpoint each page in a private local working folder in issuer order, using only the visible
+rows and printed range. Never copy page markup, identifiers, URLs or unrelated text. Example:
+
+    {"issuer":"example","account":"gold","unit":"USD","requested":["2025-01-01","2025-12-31"],
+     "unfiltered":true,"range":[1,2,2],"terminal":true,
+     "rows":[["2025-04-02","Store","-12.40","posted"],["2025-04-01","Payment","20.00","posted"]]}
+
+The range is first ordinal, last ordinal and total. Set terminal only at the actual end.
+For a missing counter, ambiguous sign, interrupted session or gap keep partial evidence
+and leave coverage open. On resume recheck the last page, period and total. Restart with
+fresh checkpoints if the result changed. Preview the ordered files with
+
+    python3 scripts/table_activity.py --folder F --card gold --issuer example --currency USD --start 2025-01-01 --end 2025-12-31 page-01.json page-02.json
+
+Check the preview and repeat with --confirm HASH within the approved archive scope. Run
+cardstore verify and review. Report browser activity separately from original PDFs and CSVs.
+Never fabricate a bank export or mark statement availability from a table read.
