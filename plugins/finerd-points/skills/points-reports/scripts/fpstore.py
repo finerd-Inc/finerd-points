@@ -20,13 +20,15 @@ import secrets
 import subprocess
 from pathlib import Path
 
+import cardstore
 import fpledger as fl
+import loyalty
 import fpcollect  # noqa: F401  (registers the schema-2 operations)
 
 PROTOCOL = 1
 SCRIPT = Path(__file__).resolve().with_name("fp_commit.sh")
 SUBDIRS = ("bin", "work", "journal", "backups", "locks", "reports")
-OWN_NAMES = set(SUBDIRS) | {"ledger.json", ".lock", ".lock-guard", ".DS_Store"}
+OWN_NAMES = set(SUBDIRS) | {"transactions", "archive", "ledger.json", ".lock", ".lock-guard", ".DS_Store"}
 DEFAULT_FOLDER = "~/finerd points"
 # Paths that are certainly synced by a cloud client; a ledger there can get conflict copies.
 CLOUD_PARTS = ("Library/CloudStorage", "Library/Mobile Documents", "Dropbox", "OneDrive", "Google Drive",
@@ -122,7 +124,7 @@ def install_script(root):
 
 def _no_links(root):
     """Refuse a folder whose own parts are symbolic links: every path written or removed must stay inside it."""
-    for name in ("ledger.json",) + SUBDIRS:
+    for name in ("ledger.json", "archive", "transactions") + SUBDIRS:
         if (root / name).is_symlink():
             raise StoreError(f"{name} in {root} is a symbolic link. finerd points writes only real files inside "
                              f"the ledger folder; replace the link with a real folder or file.")
@@ -161,7 +163,7 @@ def read(folder):
     except FileNotFoundError:
         return None, "none", 0
     try:
-        led = fl.loads(data.decode("utf-8"))
+        led = loyalty.hydrate(root, fl.loads(data.decode("utf-8")))
     except (fl.LedgerError, UnicodeDecodeError) as e:
         good = newest_good_backup(root)
         hint = (f" The newest good backup is {good[1]} (version {good[0]['version']}); finerd points can show "
@@ -181,7 +183,7 @@ def newest_good_backup(root):
         cands.append((int(m.group(1)) if m else -1, b))
     for _, b in sorted(cands, reverse=True):
         try:
-            return fl.loads(b.read_text(encoding="utf-8")), b.name
+            return loyalty.hydrate(root, fl.loads(b.read_text(encoding="utf-8"))), b.name
         except (fl.LedgerError, OSError, UnicodeDecodeError):
             continue
     return None
@@ -286,7 +288,11 @@ def publish(folder, led, base_hash, base_version, writer="claude-code", summary=
     Returns the script's result: result=committed with version and hash, or refused with code and reason."""
     op_id = op_id or new_op_id()
     cand = prepare_candidate(led, base_version, op_id, writer, summary)
-    name, h = stage(folder, cand, base_version, op_id, batch)
+    disk = cand
+    if loyalty.KEY in cand:
+        disk = loyalty.stage(_root(folder), cand)
+        cand[loyalty.KEY] = disk[loyalty.KEY]
+    name, h = stage(folder, disk, base_version, op_id, batch)
     res = run_script(folder, ["commit", op_id, base_hash, str(base_version), name, h], env=env)
     res["op_id"] = op_id
     if res.get("result") == "committed":
@@ -404,6 +410,20 @@ def scrub_person(folder, person_id, led_now):
     `open --cleanup` runs it for every redaction not yet applied to the files. Returns the files changed."""
     root = _root(folder)
     gone_accounts = set()
+    changed = []
+    # Per-person archives are kept separate so an approved privacy withdrawal
+    # can also remove their private exports without touching other people.
+    import shutil
+    removed = person_id and not any(person["id"] == person_id for person in led_now["people"])
+    if removed:
+        for bucket in ("transactions", "archive"):
+            p = root / bucket / cardstore.owner_dir(person_id)
+            if (root / bucket).is_symlink() or p.is_symlink():
+                raise StoreError("Refusing to scrub through a symbolic link")
+            if p.is_dir():
+                shutil.rmtree(p)
+                changed.append(str(p.relative_to(root)))
+
     def is_ledger(x):
         return isinstance(x, dict) and "people" in x and "_meta" in x
 
@@ -414,12 +434,26 @@ def scrub_person(folder, person_id, led_now):
                 return None
             gone_accounts.update(f"{s_['id']}/{a['id']}" for s_ in led.get("sources", []) for a in s_["accounts"]
                                  if a.get("person") == person_id)
+            try:
+                led = loyalty.hydrate(root, led)
+            except fl.LedgerError:  # an old copy whose history files are damaged or gone must lose this person too
+                fl.apply_redaction(led, person_id)
+                left = {a["id"] for a in led["accounts"]}
+                led[loyalty.KEY] = {k: v for k, v in led[loyalty.KEY].items() if k in left}
+                return led
             fl.apply_redaction(led, person_id)
-            return led
+            return loyalty.stage(root, led) if loyalty.KEY in led else led
         _rewrite_json(path, scrub_ledger)
+    if removed:
+        folder = root / "transactions" / "loyalty"
+        old = folder / fl.path_part(person_id)
+        if folder.is_symlink() or old.is_symlink():
+            raise StoreError("Refusing to remove a linked loyalty folder")
+        if old.is_dir():
+            shutil.rmtree(old)
+            changed.append(str(old.relative_to(root)))
     gone_accounts.update(f"{s_['id']}/{a['id']}" for s_ in led_now.get("sources", []) for a in s_["accounts"]
                          if a.get("person") == person_id)
-    changed = []
 
     refs = fl._removed_refs(led_now)
     refs["person"].add(person_id)
@@ -486,7 +520,15 @@ def export_archive(folder, out_path):
     backups = [{"file": b.name, "sha256": file_sha(b), "bytes": b.stat().st_size}
                for b in sorted((root / "backups").glob("ledger.v*.json"))]
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("finerd-points/ledger.json", (root / "ledger.json").read_bytes())
+        raw = (root / "ledger.json").read_bytes()
+        if hashlib.sha256(raw).hexdigest() != bh:
+            raise StoreError("Ledger changed during export. Retry.")
+        z.writestr("finerd-points/ledger.json", raw)
+        for aid, path in loyalty.files(root, led):
+            content = path.read_bytes()
+            if hashlib.sha256(content).hexdigest() != led[loyalty.KEY][aid]["sha256"]:
+                raise StoreError("History changed during export")
+            z.writestr("finerd-points/" + path.relative_to(root).as_posix(), content)
         z.writestr("finerd-points/backups.json", json.dumps(backups, indent=1) + "\n")
         for j in sorted((root / "journal").glob("*.json")):
             if not j.name.endswith(".batch.json"):

@@ -39,6 +39,9 @@
      outbox`, then deliver and run it the same way;
    - the first ledger in a new folder: `ledger.py chat-setup --name … --timezone … --currency …
      --location "<folder>" --out outbox` after `bin/commit` is in place, then deliver and run it.
+   - a ledger with `loyalty_history` keeps activity in separate files, so a chat can record balances,
+     new accounts and cards there, but `chat-prepare` refuses activity rows and a change of an account's
+     owner: do those in Claude Code, Cowork or ChatGPT with the folder open.
    A chat cannot delete files; old work files are cleaned up next time Claude Code or Cowork opens
    the ledger.
 7. **Other apps, step by step.** `apply` records external writes as `planned`. For each one:

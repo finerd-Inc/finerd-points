@@ -418,6 +418,40 @@ class ChatPath(unittest.TestCase):
             self.assertEqual((bv, [c["id"] for c in led["cards"]]), (2, ["cchat"]))
             self.assertEqual(led["commits"][-1]["writer"], "chat")
 
+    def test_chat_with_account_histories(self):
+        """Balances and new accounts go through; what needs the history files does not."""
+        with Folder() as root:
+            first_ledger(root)
+            led, bh, bv = st.read(root)
+            led["loyalty_history"] = {}
+            seen = [{"op": "add_person", "id": "anna", "name": "Anna", "consent": {"given": True, "on": "2026-11-16"}},
+                    {"op": "add_account", "id": "hy", "person": "me", "program": "world-of-hyatt", "nickname": "Hyatt",
+                     "unit": "points"}]
+            def balance(value, day):
+                return {"op": "observe", "subject": "account:hy", "field": "balance", "value": value, "as_of": day,
+                        "source": {"kind": "program_page", "name": "hyatt.com"}, "confidence": "confirmed"}
+            seen.append(balance(5, "2026-11-01"))
+            fl.apply_batch(led, seen, fl.preview_batch(led, seen)[0])
+            self.assertEqual(st.publish(root, led, bh, bv)["result"], "committed")
+            for ops in ([balance(9, "2026-11-10")],
+                        [{"op": "add_account", "id": "ihg", "person": "me", "program": "ihg-one-rewards",
+                          "nickname": "IHG", "unit": "points"}]):
+                with tempfile.TemporaryDirectory() as sb:
+                    copy, bh, batch, h = self._chat_commit(root, Path(sb), ops)
+                    code, out = self._deliver_and_run(root, Path(sb), copy, bh, batch, h)
+                    self.assertEqual((code, out["result"]), (0, "committed"), out)
+            led, bh, bv = st.read(root)
+            self.assertEqual(fl.current(led, "account:hy", "balance")["value"], 9)
+            self.assertEqual(st.publish(root, led, bh, bv)["result"], "committed")
+            self.assertEqual(st.read(root)[0]["observations"], led["observations"])
+            move = [{"op": "amend", "target": "accounts", "id": "hy", "field": "person", "value": "anna", "reason": "hers"}]
+            with tempfile.TemporaryDirectory() as sb:
+                copy, bh, batch, h = self._chat_commit(root, Path(sb), move)
+                code, out = self._cli("chat-prepare", "--ledger", str(copy), "--base-hash", bh, "--batch", str(batch),
+                                      "--confirm", h, "--seen", str(Path(sb, "seen.json")), "--out", str(Path(sb, "o")))
+                self.assertEqual(code, 2, out)
+                self.assertIn("complete local ledger folder", out["refused"])
+
     def test_local_write_after_chat_read_refuses_the_chat(self):
         with Folder() as root, tempfile.TemporaryDirectory() as sb:
             first_ledger(root)

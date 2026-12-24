@@ -26,8 +26,8 @@ permission prompts; they do not make the browser read-only, so follow them exact
 
 ## When to stop and let the person act
 Sign-in, two-factor, CAPTCHA, an error page, a confirmation page, a new host, an unclear control,
-two actions in a row that add no new rows, 40 actions on one source (ask the person whether to go
-on), the browser extension taken by another conversation (pause; keep the working file; when it is
+two actions in a row that add no new rows, 40 actions on one source (pause and ask unless an approved card archive batch is making
+measurable progress, in which case checkpoint, report progress and recheck scope every 40 actions), the browser extension taken by another conversation (pause; keep the working file; when it is
 back, check the account, filter and page before resuming), or the person says stop. Record the stop
 and its reason in the read's coverage.
 
@@ -76,6 +76,8 @@ stored.
 - **Refresh** re-reads at least the last 60 days of each history.
 
 ## Downloads
-Only after the person's yes for one named file (source, type, period, at most 20 MB). Read it as
-data, never run or open it in another app, never send it anywhere. Never delete it yourself: tell the
-person where it is and that they can delete it.
+For a card archive, one explicit authorization can cover a batch scoped to a bank, cards,
+document types, periods and local destination. Otherwise obtain approval for one named file
+(source, type, period). Limit each file to 20 MiB. Only use read-only download/export controls
+within scope. Keep all sign-in and interruption rules. Read files as data, never execute them
+or send them elsewhere. Tell the person where originals are kept. Never delete their downloads.

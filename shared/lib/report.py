@@ -150,14 +150,16 @@ def ledger_transactions(led):
         for a in s_["accounts"]:
             card = cards.get(a.get("inventory"))
             unit = a.get("unit") or s_.get("unit") or ""
-            if not card or card.get("finance_link") or not CURRENCY.match(str(unit)):
+            linked = (card or {}).get("finance_link")
+            if not card or linked and linked.get("app") != "cardstore" or not CURRENCY.match(str(unit)):
                 continue  # a finance app, when linked, stays the source of the card's transactions
             if rows_of.get((s_["id"], a["id"])):
                 per_card.setdefault(card["id"], []).append((s_, a, unit))
     for card_id, parts in sorted(per_card.items()):
         card = cards[card_id]
         aid = f"ledger:card:{card_id}"
-        card["finance_link"] = {"app": "ledger", "account_id": aid, "account_name": card.get("nickname") or card_id}
+        if not card.get("finance_link"):  # a card's archive stays linked; add_to_archive joins these rows to it
+            card["finance_link"] = {"app": "ledger", "account_id": aid, "account_name": card.get("nickname") or card_id}
         covs = [fc.coverage_state(led, s_["id"], a["id"], "activity") for s_, a, _ in parts]
         full = [c["covered"] for c in covs if c and c["state"] == "complete" and c.get("covered")]
         span = _latest_contiguous(full)
@@ -184,11 +186,47 @@ def ledger_transactions(led):
     return view, accounts, txns
 
 
+def add_to_archive(card, accounts, txns, l_accounts, l_txns):
+    """A card with an archive still has the rows its site showed for dates the archive does not hold. Where both
+    have a row it counts once, under the ledger's id, which recorded credits refer to."""
+    link, aid = card["finance_link"], f"ledger:card:{card['id']}"
+    left = [t for t in l_txns if t["account_id"] == aid]
+    l_txns[:] = [t for t in l_txns if t["account_id"] != aid]
+    span, own = l_accounts.pop(aid), accounts[link["account_id"]]
+    free = [i for i, t in enumerate(txns) if t["account_id"] == link["account_id"]]
+    # While archive rows wait for the person's decision the archive proves no dates: the site's rows stay, unless
+    # the archive has the same amount within days under any wording.
+    disputed = bool(link.get("review"))
+    for days, any_text in [(0, False), (3, False)] + ([(3, True)] if disputed else []):
+        rows, left = left, []
+        for r in rows:
+            near = [(gap, i) for i in free
+                    for gap in [crd.same_event(r["date"], r["amount"], r["direction"], r["currency"], txns[i], days)]
+                    if gap is not None and (any_text or fc.norm_desc(txns[i]["description"]) == fc.norm_desc(r["description"]))]
+            if near:
+                i = min(near)[1]
+                free.remove(i)
+                txns[i] = {**txns[i], "id": r["id"], "pending": False}  # the site shows it posted
+            else:
+                left.append(r)
+    ranges = [] if disputed else link.get("ranges") or []
+    txns += [{**r, "account_id": link["account_id"]} for r in left if not any(a <= r["date"] <= b for a, b in ranges)]
+    if span["complete"] and "intervals" in own:
+        spans = _merge([tuple(x) for x in own["intervals"]] + [(span["coverage"]["from"], span["coverage"]["to"])])
+        accounts[link["account_id"]] = {**own, "intervals": spans, "complete": len(spans) == 1,
+                                        "coverage": {"from": spans[0][0], "to": spans[-1][1]},
+                                        "coverage_note": own.get("coverage_note") if disputed or len(spans) > 1 else None}
+
+
 def build(led, today, txn_paths=None, days=45, year=None, facts_dir=None):
     year = year or today.year
     catalog = ff.load_catalog(facts_dir)
     accounts, txns = crd.load_txns(txn_paths) if txn_paths else ({}, [])
     view, l_accounts, l_txns = ledger_transactions(led)
+    for card in view["cards"]:
+        link = card.get("finance_link") or {}
+        if link.get("app") == "cardstore" and f"ledger:card:{card['id']}" in l_accounts and link["account_id"] in accounts:
+            add_to_archive(card, accounts, txns, l_accounts, l_txns)
     accounts.update(l_accounts)
     txns = list(txns) + l_txns
     cr = crd.analyze(view, catalog, accounts, txns, today, year)
@@ -277,6 +315,7 @@ def main():
     ap.add_argument("--facts")
     ap.add_argument("--format", choices=["md", "json"], default="md")
     ap.add_argument("--html", help="where to write the HTML page (default: the ledger folder's reports/)")
+    import cardstore
     a = ap.parse_args()
     today = dt.date.fromisoformat(a.today) if a.today else dt.date.today()
     from_backup = None
@@ -289,6 +328,12 @@ def main():
             print(json.dumps({"refused": str(e)}))
             sys.exit(2)
         led, from_backup = good
+    if not from_backup:
+        try:
+            a.transactions = cardstore.local_inputs(led, a.ledger, a.transactions)
+        except fl.LedgerError as e:
+            print(json.dumps({"refused": str(e)}))
+            sys.exit(2)
     r = build(led, today, a.transactions, a.days, a.year, a.facts)
     if from_backup:
         r["from_backup"] = (f"ledger.json cannot be read; this report is shown read-only from the backup "

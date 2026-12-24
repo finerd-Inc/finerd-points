@@ -50,6 +50,8 @@ batch the person previews.
   `unavailable`.
 - `amount`: signed; points earned positive, redeemed or expired negative; money in the account's
   currency, credits positive.
+- Optional `metrics` on an activity row holds additional numeric measures from the same
+  event, e.g. `{"pqp": 300, "pqf": 1}` alongside the signed miles amount.
 - `site_id`: the site's own row id when the page shows one; leave it out otherwise.
 - Text fields are cleaned by `plan-read` (markup, control characters and identifiers removed,
   length capped). Never put a full card, account or member number anywhere.

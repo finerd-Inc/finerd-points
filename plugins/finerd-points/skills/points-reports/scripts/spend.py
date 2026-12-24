@@ -82,12 +82,14 @@ def summarize(led, catalog, accounts, txns, year):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ledger", required=True)
-    ap.add_argument("--transactions", nargs="+", required=True)
+    ap.add_argument("--transactions", nargs="*", default=[])
     ap.add_argument("--year", type=int, required=True)
     ap.add_argument("--facts")
+    import cardstore
     a = ap.parse_args()
     try:
         led = fl.load(a.ledger)
+        a.transactions = cardstore.local_inputs(led, a.ledger, a.transactions)
         accounts, txns = cr.load_txns(a.transactions)
         res = summarize(led, ff.load_catalog(a.facts), accounts, txns, a.year)
     except fl.LedgerError as e:

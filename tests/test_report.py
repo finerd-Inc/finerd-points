@@ -39,6 +39,68 @@ def sample():
     return led
 
 
+class CardArchive(unittest.TestCase):
+    """A card's local archive joins what its site already showed; it neither hides nor repeats it."""
+
+    def setUp(self):
+        import tempfile
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.led = fl.new_ledger("Rad", storage="folder")
+        self.apply([{"op": "add_inventory", "id": "gold", "kind": "card", "label": "Gold", "person": "me"},
+                    {"op": "add_card", "id": "gold", "person": "me", "nickname": "Gold", "catalog_ref": "amex-gold",
+                     "opened_on": "2020-01-01", "anniversary": "01-01"},
+                    {"op": "add_source", "id": "amex", "kind": "bank_card", "name": "Amex",
+                     "hosts": ["www.americanexpress.com"],
+                     "accounts": [{"id": "g", "label": "Gold", "person": "me", "unit": "USD", "inventory": "gold"}]}])
+        rd = {"source": "amex", "account": "g", "section": "activity", "read_id": "r1", "unit": "USD",
+              "requested": ["2026-01-01", "2026-11-16"], "covered": ["2026-01-01", "2026-11-16"], "state": "complete",
+              "terminal": "last page", "continuity": "pages", "read_at": "2026-11-16T12:00:00Z",
+              "rows": [{"date": f"2026-{m:02d}-10", "amount": 10, "description": "AMEX DINING CREDIT",
+                        "status": "posted"} for m in range(1, 11)]}
+        self.apply(fc.plan_read(self.led, rd)[0])
+
+    def apply(self, ops):
+        fl.apply_batch(self.led, ops, fl.preview_batch(self.led, ops)[0])
+
+    def archive(self, rows, start, end):
+        import cardstore as cs
+        card, src = self.led["cards"][0], self.root / "export"
+        src.write_text("Date,Text,Amount\n" + "".join(",".join(r) + "\n" for r in rows))
+        spec = {"kind": "csv", "issuer": "amex", "complete": True, "row_count": len(rows), "from": start, "to": end,
+                "columns": {"date": "Date", "description": "Text", "amount": "Amount"}, "negative_is": "debit"}
+        token = cs.import_file(self.root, card, src, spec)["preview"]
+        return cs.import_file(self.root, card, src, spec, token)
+
+    def credits(self):
+        import copy
+        import cardstore as cs
+        led = copy.deepcopy(self.led)
+        r = report.build(led, TODAY, cs.local_inputs(led, self.root / "ledger.json", []))
+        self.assertEqual(r["progress"]["items"][0]["left"], [])
+        return r["credits"]
+
+    def test_one_month_archive_keeps_the_other_months(self):
+        before = self.credits()["totals"]
+        self.assertEqual(before["used"], 100)
+        self.archive([("2026-10-11", "AMEX DINING CREDIT", "10.00")], "2026-10-01", "2026-10-31")
+        self.assertEqual(self.credits()["totals"], before)
+        self.archive([("2026-10-11", "AMEX DINING CREDIT 2", "10.00")], "2026-10-01", "2026-10-31")  # to be decided
+        self.assertEqual(self.credits()["totals"], before)
+
+    def test_recorded_credits_are_not_counted_or_proposed_again(self):
+        obs = [{"op": "observe", "subject": "benefit:gold/dining-credit/2026-10", "field": "credited", "value": 4,
+                "unit": "USD", "as_of": "2026-10-10", "confidence": "confirmed",
+                "source": {"kind": "finance_app", "name": "f", "ref": "t1"}}]
+        self.led["records"] = []  # they were recorded from a finance app that is not read here
+        self.apply(obs)
+        self.archive([("2026-10-11", "AMEX DINING CREDIT", "4.00")], "2026-01-01", "2026-11-16")
+        found = self.credits()
+        self.assertEqual(found["totals"]["used"], 4)
+        self.assertFalse([p for p in found["proposed_batch"] if p.get("field") == "credited"])
+
+
 class Report(unittest.TestCase):
 
     def test_direct_read_wins_over_a_newer_aggregator_value(self):

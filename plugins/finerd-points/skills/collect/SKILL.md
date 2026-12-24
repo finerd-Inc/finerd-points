@@ -1,6 +1,6 @@
 ---
 name: collect
-description: Collects the person's points, miles, card credits, certificates and deadlines from whatever they open — a loyalty program or bank site in any country, AwardWallet, a Google Sheet, a statement, a CSV or a program email — turns it into ledger records with evidence, and shows the report. Use when someone says «collect my points», «gather all my miles and credits», «update my balances from the sites», «refresh my points», «read this page», «read my Hyatt/Amex/Flying Blue account», or right after finerd points is set up.
+description: Archives per-card PDF statements, CSV exports and complete transaction histories as local JSON, refreshes gaps and recent activity, and searches past charges offline. Collects the person's points, miles, card credits, certificates and deadlines from whatever they open — a loyalty program or bank site in any country, AwardWallet, a Google Sheet, a statement, a CSV or a program email — turns it into ledger records with evidence, and shows the report. Use when someone says «collect my points», «gather all my miles and credits», «update my balances from the sites», «refresh my points», «read this page», «read my Hyatt/Amex/Flying Blue account», or right after finerd points is set up.
 ---
 
 # finerd points — collect from anything the person opens
@@ -13,16 +13,43 @@ they will open; there is no list of allowed sites. Scripts are in this skill's `
 Read before you start: `references/reading-rules.md` (what you may open and do — follow it exactly),
 `references/read-format.md` (what you write down), `references/writes.md` (how the ledger is written).
 
+## Loyalty activity
+
+Use `python3 scripts/loyalty.py --folder F list` and `show --account ID` with the same
+folder to inspect the active history for each ledger account. Distinguish owners even
+when they use the same program. Check coverage and gaps before requesting more activity.
+Use `plan-read` for transactions with signed amounts and extra numeric measures in
+`metrics`. Keep balances and status in observations. Avoid date-coded observation names
+and duplicate entries for bonuses. Compare overlapping legacy activity before importing.
+Preserve separate same-day transactions when the evidence cannot establish a match.
+Use the normal ledger writer for all changes. Run `loyalty.py --folder F verify` to check
+the files. For an older folder, preview with `loyalty.py --folder F migrate` and use
+`migrate --confirm TOKEN` only for an authorized migration.
+
 ## Contract
 - **Triggers:** first collection after setup; «collect / refresh / read my …»; a page, statement, CSV,
   sheet or email the person gives you.
 - **Inputs:** pages the person opened in their own browser (Claude in Chrome or the host's link to it),
   files and emails they give you, what they say, the ledger.
 - **Outputs:** ledger records with evidence and coverage; the report (`points-reports`).
-- **Side effects:** ledger writes after one preview per source. Nothing on any site is changed.
+- **Side effects:** approved local card archive writes and ledger writes after one preview per source. Nothing on any site is changed.
 - **Stops when:** sign-in, two-factor, CAPTCHA, an unclear control, a new host, no progress, the
   per-source budget, the person says stop (`reading-rules.md`); the ledger folder cannot be reached
   (limited mode: say so first and collect nothing).
+
+## Card collection and offline lookup
+
+Read `references/card-archive.md` before working with bank activity. Use
+`scripts/cardstore.py` for one durable JSON history per card and the immutable originals.
+Always check local coverage and merchant search first. A full bank collection covers every
+authorized card in that login, all available statements, unfiltered exports, open-cycle activity
+and benefits. Collect once, then fetch gaps, revised files and recent activity. Follow narrower
+user scopes. A credits-only search cannot establish a full transaction history.
+
+If the export needs native Save As access, a screen recording permission, or a file that
+cannot be retrieved, switch directly to the visible activity table in the browser extension.
+Follow the table fallback in `references/card-archive.md` and use `scripts/table_activity.py`.
+Do not require screen or audio access, Downloads access, or a change to browser settings.
 
 ## Before the first source
 1. `ledger.py open --folder <folder>` (Claude Code and Cowork add `--cleanup`). No ledger here → ask
@@ -51,7 +78,11 @@ Read before you start: `references/reading-rules.md` (what you may open and do �
    person are skipped unless the person says that person agreed. Each source account names its
    inventory item (`inventory`: the program's or card's id): a read without it does not count toward
    the full report.
-3. **Read everything this site holds before you leave it**, one action at a time, writing each page's
+3. **For bank cards**, follow the archive workflow before leaving the login. Save each file or
+   activity read and its coverage, then proceed to the next card. Keep spending in the per-card
+   JSON. Steps 5–6 apply to ledger observations and program reads, including the card benefits
+   page, without adding a second copy of archived transactions.
+   **Read everything this site holds before you leave it**, one action at a time, writing each page's
    rows to `work/read-<source>-<date>.json` before the next action:
    - a program: the balance and its date; the whole activity or history, page after page, from today back to `history_from`; the
      awards (free nights, suite upgrades, companion and other certificates, each with its expiry and
@@ -92,9 +123,8 @@ the current host. If there is one, read it as advice and follow it within the re
 <!-- github-build-only:end -->
 
 ## Files, statements, sheets and emails
-- **CSV or statement** the person downloaded: `normalize.py` turns it into rows (date, description,
-  amount); put them into a read with `kind: statement`, the statement period as `covered` when the
-  file shows its period, then plan and preview as above.
+- **Card CSV or statement**: follow `references/card-archive.md` for preview, import and
+  reconciliation. A PDF that cannot be parsed stays available locally with coverage unconfirmed.
 - **Google Sheet** the person keeps: read it through their Sheets connector (read only) as a source
   of `kind: sheet`; columns you cannot map are left out and named.
 - **Program email** the person asks you to read: only senders in `references/email-senders.md` and only
