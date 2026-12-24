@@ -378,7 +378,8 @@
         "A1",
         "A2",
         "A3"
-      ]
+      ],
+      "typical_points": 25000
     },
     {
       "id": "spending-global-companion",
@@ -415,7 +416,9 @@
       "sources": [
         "A1",
         "A2"
-      ]
+      ],
+      "goal": "100,000-point companion award",
+      "benefit": "Up to 100,000 points toward a companion ticket."
     },
     {
       "id": "4k-welcome-companion",

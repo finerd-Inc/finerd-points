@@ -46,6 +46,40 @@ the credit's face amount unless the person sets a lower «would really pay» val
 5. Unredeemed points are not part of the year's result. They may be shown in a separate
    «unrealized position» block at an average of published valuations, with a caveat.
 
+## The report page
+`report.py` computes this for every year on record, from the ledger and the card archive alone:
+
+Net profit = cash avoided on trips + redeemed credits and benefits + cashback − bought points − annual fees −
+other costs − opportunity cost (the cash-back rate × net purchases, cash-back cards left out).
+
+- A credit or free night that paid for a trip is already in that trip's cash avoided. The card table shows it as
+  used; the result does not count it again.
+- A card's yearly free night is matched to the eligible night with the lowest cost, so a card never gets more than it
+  surely gave.
+- A trip counts in the year it was booked. Trips still ahead count too and are listed apart.
+- Points are valued by `facts/valuations.json`: six published sources and their average, «Blended average». Tiers and
+  goals come from `facts/status.json` and the cards' thresholds. A goal is «next» when it is nearly done or this
+  year's pace reaches it.
+
+Where each input comes from. Nothing is filled in silently: what is unknown is listed under «Still missing».
+
+| Input | How it gets into the ledger |
+|---|---|
+| Balances, histories, status, certificates, deadlines | Read from the program's own pages by `collect` |
+| Card spending, annual fees, cashback | Read from statements, exports or the finance app |
+| Bought points | Matched automatically: history entry + card charge (`points_flow.py propose`); a price is asked when no charge is found |
+| Trips: points, booking date | Found in the program histories (`points_flow.py propose`) |
+| Trips: hotel, dates, nights, fees | Read from the program's bookings page or a confirmation email; otherwise asked |
+| `fallback`, what the person would have paid without points | Asked. If they do not know: look up a comparable cheaper stay or an economy fare, `price_source` `estimate` |
+| `normalized`, a fair cash price for the same class | Looked up for the same dates (`looked_up`), else a comparable date (`estimate`), with a short `price_note` |
+| Credits used | The issuer's benefits page, else statement credits; what neither shows is asked and recorded as `used_amount` |
+| Lounge visits and guests | The lounge or issuer page when it lists them, otherwise asked; valued at `lounge_visit_value` (15), an estimate |
+| Phone cover | Asked: was the phone bill paid with the card; valued at `phone_cover_value` (108 a year), an estimate |
+| Business or personal card | The catalog; for another card asked, `segment` |
+| Since when a card is held, renewal date | The card page or the first annual fee; otherwise asked, `held_from` |
+| Cash-back rate | 2% until the person sets `foregone_cashback_rate`; it can be changed on the page |
+| Point values, status rules, card credits | Facts shipped with the plugin, each with its source and date |
+
 ## Worked cases (tests in `tests/test_core.py`)
 
 | Case | What happens | How it counts |

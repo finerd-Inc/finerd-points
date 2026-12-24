@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""Where points came from, and whether every bought point is a cost (Python 3.9+, standard library only).
+
+Usage:
+  points_flow.py --ledger <folder>/ledger.json            what each program's points came from, as JSON
+  points_flow.py --ledger <folder>/ledger.json propose    ledger steps for bought points and trips the
+                                                          histories show and the ledger does not hold
+
+Every row of a program's history that adds points gets one source, from its own wording. Points moved in from
+another account are not new points: only what arrived on top of the transfer is (a transfer bonus). A row whose
+wording says nothing is listed as «Not sorted yet», never guessed. Where a program shows only yearly totals,
+record them as observations on the account, field earned_<year>_<source> (for example
+earned_2026_business_spend); they replace the rows of that account and year.
+"""
+import argparse
+import datetime as dt
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fpledger as fl  # noqa: E402
+
+SOURCES = {  # id: (name on the page, colour)
+    "personal_spend": ("Personal spend", "#fa8076"), "signup_bonus": ("Sign-up bonus", "#639dfa"),
+    "transfer_bonus": ("Transfer bonus", "#52c5e1"), "stays": ("Stays / flights", "#bb9af5"),
+    "partners": ("Partners & promotions", "#45cdbc"), "adjustments": ("Adjustments", "#8d9ba4"),
+    "purchased": ("Purchased points", "#ff9764"), "business_spend": ("Business spend", "#61cc80"),
+    "business_signup_bonus": ("Business sign-up bonus", "#ffca54"), "brand_spend": ("Brand spend", "#e68ed8"),
+    "annual_grant": ("Annual grant", "#fa8076"), "milestones": ("Milestones", "#639dfa"),
+    "unsorted": ("Not sorted yet", "#8d9ba4"),
+}
+I = re.I  # noqa: E741
+NOT_EARNED = re.compile(r"\b(redemption|redeem(ed)?|reward (night|travel)|award (travel|ticket|flight|booking|night)|"
+                        r"refund|reinstat|re-?deposit|cancel|expir|pool(ed|ing)|gift(ed)? (to|from)|balance)", I)
+MOVED = re.compile(r"\b(transfer(red)?|exchange rewards|converted from|conversion)\b", I)
+BOUGHT = re.compile(r"points\.com|by ?poin|\b(buy|bought|purchas\w+)\b.{0,20}\b(points|miles|avios)\b|"
+                    r"\b(points|miles|avios) (purchase|bought)\b", I)
+WELCOME = re.compile(r"welcome|sign-?up|new (card|account)|intro\w* (bonus|offer)|card ?member (bonus|offer)", I)
+BUSINESS = re.compile(r"\b(business|biz|ink)\b", I)
+CARD = re.compile(r"\b(card|visa|mastercard|spend|purchases?|everyday)\b", I)
+RULES = [  # first match wins; purchase, welcome and card spend are decided before these
+    ("annual_grant", re.compile(r"anniversary|annual (grant|bonus|points)", I)),
+    ("milestones", re.compile(r"milestone", I)),
+    ("adjustments", re.compile(r"adjust|correction|goodwill|courtesy|apolog", I)),
+    ("stays", re.compile(r"(?i:\b(stay|nights?|flight|flown|segment|rental)\b)|\b[A-Z]{3} ?[-–] ?[A-Z]{3}\b|"
+                         r"\b[A-Z]{2} ?\d{2,4}\b")),
+    ("partners", re.compile(r"bonus|promo|offer|partner|shopping|dining|lyft|uber|rideshare|survey|rental car|"
+                            r"advertis|bilt|quest|challenge|more rewards|duty free|car hire|europcar|hertz|avis|sixt", I)),
+]
+SELLER = re.compile(r"by ?poin|points\.com|buy ?(points|miles|avios)", I)  # how a points seller appears on a card
+TYPED = {"flight": "stays", "rental": "stays", "purchase": "purchased"}  # history rows that say what they are
+AWARD_TYPES = ("award", "booking", "redemption")
+
+
+def classify(text, bonus_source=None, segment=None):
+    """One source for a row that added points, None when it added no new points."""
+    whole = " ".join(x for x in (bonus_source, text) if x)
+    if BOUGHT.search(whole):
+        return "purchased"
+    if NOT_EARNED.search(whole) and not bonus_source:
+        return None
+    if MOVED.search(whole) and "bonus" not in whole.lower():
+        return "moved"
+    business = segment == "business" or bool(BUSINESS.search(whole))
+    if WELCOME.search(whole):
+        return "business_signup_bonus" if business else "signup_bonus"
+    if CARD.search(whole):
+        return "business_spend" if business else "personal_spend"
+    for source, rx in RULES:
+        if rx.search(whole):
+            return source
+    return "unsorted"
+
+
+def _iso(day):
+    try:
+        return dt.date.fromisoformat(str(day))
+    except ValueError:
+        return None
+
+
+def histories(led, part="transactions"):
+    """{account id: its rows}, however they were collected."""
+    import loyalty
+    return {aid: d[part] for aid, d in loyalty.split(led)[1].items()}
+
+
+def from_statements(led, rows, classed, segments):
+    """What a card's own statements say went to the program. A history row that names no source takes it from the
+    statement of its month; a statement with no row of its own within a month is counted itself."""
+    cards = {c["id"]: c for c in led["cards"]}
+    extra = []
+
+    def month(day, by=0):
+        n = int(day[:4]) * 12 + int(day[5:7]) - 1 + by
+        return f"{n // 12}-{n % 12 + 1:02d}"
+
+    for aid, summaries in histories(led, "summaries").items():
+        for x in summaries:
+            m, card = x.get("metrics") or {}, cards.get(x.get("card"), {})
+            when = str(x.get("date") or "")
+            if not re.fullmatch(r"20\d\d-\d\d", when):
+                continue
+            business = segments.get(card.get("id")) == "business"
+            spend, welcome = ("business_spend", "business_signup_bonus") if business else ("personal_spend", "signup_bonus")
+            own = next((v for k, v in m.items() if k.endswith("_earned")), None)
+            total = m.get("total_transferred", own)
+            if not isinstance(total, (int, float)) or total <= 0:
+                continue
+            bonus = m.get("new_cardmember_bonus") or 0
+            near = [i for i, r in enumerate(rows[aid]) if r["points"] > 0 and str(r["date"])[:7] in
+                    (month(when, -1), when, month(when, 1))]
+            for i in near:
+                if bonus and rows[aid][i]["points"] == bonus:
+                    classed[aid][i] = welcome
+            vague = [i for i in near if str(rows[aid][i]["date"])[:7] == when and classed[aid][i] in ("partners", "unsorted")
+                     and re.search("reward bonus|card", rows[aid][i]["text"], I)]
+            if vague and sum(rows[aid][i]["points"] for i in vague) in (total, total - bonus):
+                for i in vague:
+                    classed[aid][i] = spend
+            found = {classed[aid][i] for i in near}
+            if spend not in found:
+                extra.append((aid, when, spend, total - bonus))
+            if bonus and welcome not in found:
+                extra.append((aid, when, welcome, bonus))
+    return extra
+
+
+def account_rows(rows):
+    """Rows of one account as {date, points, text, bonus, type}; points are signed."""
+    out = []
+    for r in rows:
+        notes = [str(p.get("note") or "") for p in (r.get("provenance") or {}).values()]
+        m = r.get("metrics") or {}
+        base = {"id": r.get("id"), "date": r.get("date"), "bonus": m.get("bonus_source"), "type": r.get("type")}
+        if "amount" in r:
+            if r.get("state", "active") == "active":
+                out.append({**base, "points": r["amount"], "text": r.get("description") or ""})
+            continue
+        nums = {k: v for k, v in m.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+        kind, text = r.get("type"), " ".join(notes)
+        if kind == "purchase":
+            pts = sum(v for k, v in nums.items() if k.startswith("purchase"))
+        else:
+            keys = {"flight": ("flight", "miles"), "earning": ("points", "miles"), "activity": ("miles", "points"),
+                    "rental": ("rental_points",)}.get(kind, (kind, "points_redeemed"))
+            pts = next((nums[k] for k in keys if k in nums), None)
+            if pts is not None and kind in ("transfer_out", "redemption", "award", "booking", "expiration"):
+                pts = -abs(pts)
+        if pts:
+            out.append({**base, "points": pts, "text": text})
+    return out
+
+
+def mark_transfers(led, rows):
+    """A row that adds points and names the program they came from, within five days of that program sending
+    points, is a transfer even when it does not use the word."""
+    acc = {a["id"]: a for a in led["accounts"]}
+    word = {aid: a["program"].split("-")[0] for aid, a in acc.items()}
+    sent = [(aid, _iso(r["date"]), -r["points"]) for aid, rs in rows.items() for r in rs
+            if r["points"] < 0 and r["type"] == "transfer_out" and _iso(r["date"])]
+    for aid, rs in rows.items():
+        for r in rs:
+            day = _iso(r["date"])
+            if r["points"] <= 0 or not day or r["type"] in ("transfer_in", "purchase"):
+                continue
+            for other, when, points in sent:
+                named = re.search(rf"\b{re.escape(word[other])}\b", r["text"], I)
+                if other != aid and abs((when - day).days) <= 5 and acc[other]["person"] == acc[aid]["person"] and (
+                        points == r["points"] or named and not r["bonus"]):
+                    r["type"] = "transfer_in"
+
+
+def transfer_bonuses(led, rows):
+    """What arrived on top of a transfer. The points sent are found in the sending account within five days;
+    more than 60% on top is another exchange rate, not a bonus, unless the row says so."""
+    owner = {a["id"]: a["person"] for a in led["accounts"]}
+    sent = [(aid, _iso(r["date"]), -r["points"]) for aid, rs in rows.items() for r in rs
+            if r["points"] < 0 and (r["type"] == "transfer_out" or MOVED.search(r["text"]))]
+    out = []
+    for aid, rs in rows.items():
+        by_day = {}
+        for r in rs:
+            if r["points"] > 0 and _iso(r["date"]) and (r["type"] == "transfer_in" or classify(r["text"], r["bonus"]) == "moved"):
+                by_day.setdefault(r["date"], []).append(r)
+        for day, got in sorted(by_day.items()):
+            total, d = sum(r["points"] for r in got), _iso(day)
+            days = {}
+            for a, when, n in sent:
+                if a != aid and owner[a] == owner[aid] and when and abs((when - d).days) <= 5:
+                    days.setdefault((a, when), []).append(n)
+            near = [sum(v) for v in days.values()]
+            told = any("bonus" in r["text"].lower() for r in got)
+            best = max((n for n in near if n < total), default=None)
+            if best is None or total in near:
+                continue
+            extra = total - best
+            if extra <= best * .6 or told and extra <= best * 1.5:
+                out.append((aid, day, extra))
+    return out
+
+
+def yearly_totals(led):
+    """{(account, year): {source: points}} from observations earned_<year>_<source>."""
+    out = {}
+    for o in fl.active_observations(led):
+        m = re.fullmatch(r"earned_(20\d\d)_([a-z_]+)", o["field"])
+        if m and o["subject"].startswith("account:") and m[2] in SOURCES:
+            aid = o["subject"][8:]
+            now = fl.current(led, o["subject"], o["field"])
+            out.setdefault((aid, int(m[1])), {})[m[2]] = now["value"]
+    return out
+
+
+def flow(led, today, people=None, skip=(), segments=None):
+    """{"rows": [year, source, account, points], "unsorted": [...], "without": [...]} up to today, for the given
+    people (everyone when None). skip: programs whose rewards are money, not points. segments: {card id: personal
+    or business}, the ledger's own answer when not given."""
+    acc = {a["id"]: a for a in led["accounts"]}
+    rows = {aid: account_rows(rs) for aid, rs in histories(led).items()}
+    mark_transfers(led, rows)
+    totals, sums, unsorted = yearly_totals(led), {}, []
+    segments = segments or {c["id"]: c.get("segment") for c in led["cards"]}
+    names = {a["program"]: re.compile(r"\b" + a["program"].replace("-", r"[ -]") + r"\b", I) for a in led["accounts"]}
+    names.update({p: re.compile(r"\baccor\b", I) for p in names if p.startswith("accor")})
+
+    classed = {}
+    for aid, rs in rows.items():
+        classed[aid] = []
+        for r in rs:
+            source = None
+            if r["points"] > 0 and r["type"] not in ("transfer_in", "refund", "status", "travelbank", *AWARD_TYPES):
+                other = any(p != acc[aid]["program"] and rx.search(r["text"]) for p, rx in names.items())
+                source = TYPED.get(r["type"]) or classify(r["text"], r["bonus"],
+                                                          segments.get(r.get("card")))
+                if other and source in ("stays", "unsorted"):
+                    source = "partners"
+            elif r["points"] < 0 and r["type"] is None and r["bonus"]:  # spending returned: the bonus is taken back
+                source = classify(r["text"], r["bonus"], segments.get(r.get("card")))
+                source = source if source in ("personal_spend", "business_spend") else None
+            classed[aid].append(None if source == "moved" else source)
+    more = [(aid, day, "transfer_bonus", n) for aid, day, n in transfer_bonuses(led, rows)]
+    more += from_statements(led, rows, classed, segments)
+    more += [(aid, r["date"], c, r["points"]) for aid, rs in rows.items() for r, c in zip(rs, classed[aid]) if c]
+
+    def wanted(aid):
+        return acc[aid]["program"] not in skip and (people is None or acc[aid]["person"] in people)
+
+    for aid, day, source, points in more:
+        if not day or str(day) > today.isoformat() or not wanted(aid) or (aid, int(str(day)[:4])) in totals:
+            continue
+        key = (int(str(day)[:4]), source, aid)
+        sums[key] = sums.get(key, 0) + points
+    for (aid, year), parts in totals.items():
+        if wanted(aid):
+            sums.update({(year, source, aid): points for source, points in parts.items() if points})
+    for aid, rs in rows.items():
+        unsorted += [{"account": aid, "date": r["date"], "points": r["points"], "text": r["text"][:80]}
+                     for r, c in zip(rs, classed[aid]) if c == "unsorted" and wanted(aid)
+                     and (aid, int(str(r["date"])[:4])) not in totals]
+    # Accounts whose history is only a running total: their sources have to be read on the program's own page.
+    have = {(y, a) for y, _, a in sums}
+    without = set()
+    for aid, xs in histories(led, "summaries").items():
+        for x in xs:
+            y = str(x.get("date") or "")[:4]
+            if y.isdigit() and wanted(aid) and (int(y), aid) not in have:
+                without.add((int(y), aid))
+    return {"rows": [[y, s, a, p] for (y, s, a), p in sorted(sums.items())], "unsorted": unsorted,
+            "without": [{"account": a, "year": y} for y, a in sorted(without)]}
+
+
+# ---------------------------------------------------------------- bought points
+
+def purchases(led, txns, today):
+    """Every household member's bought points against the costs: a history entry and a card charge of one
+    purchase may be two days apart, and each belongs to one points_purchase cost. What is left over on any side
+    is an open question; the report must not be called complete while there is one."""
+    link = {(c.get("finance_link") or {}).get("account_id"): c for c in led["cards"]}
+    program = {a["id"]: a for a in led["accounts"]}
+    costs = [c for c in led["costs"] if c["kind"] == "points_purchase" and c["date"] <= today.isoformat()]
+    entries = []
+    for aid, rs in histories(led).items():
+        for r in account_rows(rs):
+            if r["points"] > 0 and _iso(r["date"]) and r["date"] <= today.isoformat() and (
+                    r["type"] == "purchase" or classify(r["text"], r["bonus"]) == "purchased"):
+                entries.append({"account": aid, "date": r["date"], "points": r["points"]})
+    charges = [t for t in txns if t["direction"] == "debit" and not t.get("pending") and SELLER.search(t["description"])
+               and t["date"] <= today.isoformat()]
+    report = led["_meta"]["setup"]["report_currency"]
+
+    def near(a, b, days=3):
+        return abs((_iso(a) - _iso(b)).days) <= days
+
+    left_entries, left_charges, matched = list(entries), list(charges), []
+    for c in sorted(costs, key=lambda c: c["date"]):
+        e = [x for x in left_entries if near(x["date"], c["date"]) and (
+            not c.get("program") or program[x["account"]]["program"] == c["program"] or x["account"] == c["program"])
+            and (not c.get("person") or program[x["account"]]["person"] == c["person"])]
+        t = [x for x in left_charges if near(x["date"], c["date"]) and abs(x["amount"] - c["amount"]) < .01]
+        if e:
+            left_entries.remove(e[0])
+        if t:
+            left_charges.remove(t[0])
+        matched.append({"cost": c, "entry": e[0] if e else None, "charge": t[0] if t else None})
+    pairs = []
+    for e in list(left_entries):
+        t = [x for x in left_charges if near(x["date"], e["date"])]
+        if len(t) == 1:
+            pairs.append((e, t[0]))
+            left_entries.remove(e)
+            left_charges.remove(t[0])
+    problems = []
+    for e, t in pairs:
+        problems.append({"why": "not a cost yet", "entry": e, "charge": t})
+    problems += [{"why": "price unknown", "entry": e, "charge": None} for e in left_entries]
+    problems += [{"why": "points not found", "entry": None, "charge": t} for t in left_charges]
+    proposals = []
+    for e, t in pairs:
+        acc = program[e["account"]]
+        op = {"op": "add_cost", "id": f"points-{e['account']}-{t['date']}", "date": t["date"], "kind": "points_purchase",
+              "amount": t["amount"], "currency": t["currency"], "program": acc["program"], "person": acc["person"],
+              "description": f"{e['points']:,} {acc['unit']} bought",
+              "source": {"kind": "finance_app", "name": "card transactions", "ref": t["id"]}}
+        card = link.get(t["account_id"])
+        if card:
+            op["card"] = card["id"]
+        if t["currency"] != report:
+            op["note"] = f"in {t['currency']}: add fx_rate and fx_source before recording"
+        proposals.append(op)
+    return {"matched": matched, "problems": problems, "proposals": proposals}
+
+
+# ---------------------------------------------------------------- trips the histories show
+
+def missing_trips(led, today):
+    """Points spent on a booking that the ledger has no redemption for. Rows of one day are one booking; a
+    booking whose points came back is left out."""
+    acc = {a["id"]: a for a in led["accounts"]}
+    known = [[r["program"], r["person"], _iso(r["booked_on"]), r["points"]] for r in led["redemptions"]]
+    out = []
+    for aid, rs in histories(led).items():
+        a, rows, days = acc[aid], account_rows(rs), {}
+        back = {}
+        for r in rows:
+            if r["points"] > 0 and (r["type"] == "refund" or NOT_EARNED.search(r["text"])):
+                back.setdefault(str(r["date"]), []).append(r["points"])
+        back = [sum(v) for v in back.values()] + [p for v in back.values() for p in v]
+        for r in rows:
+            spent = r["type"] in AWARD_TYPES or r["type"] == "movement" or (
+                # most sites do not say what a row is: points that left and were not moved, lost or corrected paid for something
+                r["type"] in (None, "activity") and not re.search(r"adjust|correct|revers|cancel|bonus", r["text"], I))
+            if r["points"] < 0 and spent and not MOVED.search(r["text"]) and not re.search("expir", r["text"], I):
+                days.setdefault((str(r["date"]), r["text"][:24]), []).append(r)
+        for (day, _), group in sorted(days.items()):
+            points, when, text = -sum(r["points"] for r in group), _iso(day), group[0]["text"]
+            if day[:10] > today.isoformat() or any(points * .5 <= n <= points for n in back):  # points came back
+                continue
+            hit = next((k for k in known if k[0] == a["program"] and k[1] == a["person"] and k[3] == points
+                        and (when is None or abs((k[2] - when).days) <= 60)), None)
+            if hit:
+                known.remove(hit)
+                continue
+            out.append({"account": aid, "program": a["program"], "person": a["person"], "date": day, "points": points,
+                        "text": text[:100]})
+    return out
+
+
+def trip_proposals(trips):
+    """The part of each trip that is known. Prices are never invented: the person gives them, or they are looked
+    up and marked price_source looked_up or estimate."""
+    return [{"op": "add_redemption", "id": f"trip-{t['account']}-{t['date']}-{n}", "person": t["person"],
+             "program": t["program"], "booked_on": t["date"], "points": t["points"], "fees": 0, "fallback": None,
+             "normalized": None, "status": "booked", "description": t["text"] or "Booking",
+             "note": "Found in the program history. Fees, cash price and travel dates are still to be filled in."}
+            for n, t in enumerate(trips, 1) if _iso(t["date"])]
+
+
+def main():
+    import cardstore
+    import credits as crd
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--ledger", required=True)
+    ap.add_argument("--today")
+    ap.add_argument("action", nargs="?", choices=("show", "propose"), default="show")
+    a = ap.parse_args()
+    today = dt.date.fromisoformat(a.today) if a.today else dt.date.today()
+    try:
+        led = fl.load(a.ledger)
+        paths = cardstore.local_inputs(led, a.ledger, [])
+        txns = crd.load_txns(paths)[1] if paths else []
+    except fl.LedgerError as e:
+        print(json.dumps({"refused": str(e)}))
+        sys.exit(2)
+    bought, trips = purchases(led, txns, today), missing_trips(led, today)
+    if a.action == "propose":
+        res = {"proposals": bought["proposals"] + trip_proposals(trips),
+               "questions": [p for p in bought["problems"] if p["why"] != "not a cost yet"]
+               + [{"why": "booking date unknown", **t} for t in trips if not _iso(t["date"])]}
+    else:
+        res = {**flow(led, today), "purchases": bought["problems"], "trips_not_recorded": trips}
+    print(json.dumps(res, indent=1, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

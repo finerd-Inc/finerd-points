@@ -1,0 +1,1203 @@
+{
+ "schema": "finerd-points/status@1",
+ "checked_on": "2026-12-24",
+ "programs": {
+  "world-of-hyatt": {
+   "name": "World of Hyatt",
+   "metrics": {
+    "nights": {
+     "label": "nights",
+     "fields": [
+      "qualifying_nights_{year}",
+      "elite_nights_{year}"
+     ],
+     "money": false
+    },
+    "base": {
+     "label": "base points",
+     "fields": [
+      "base_points_{year}"
+     ],
+     "money": false
+    }
+   },
+   "period_ends": "12-31",
+   "tiers": [
+    {
+     "name": "Discoverist",
+     "any_of": [
+      {
+       "nights": 10
+      },
+      {
+       "base": 25000
+      }
+     ]
+    },
+    {
+     "name": "Explorist",
+     "any_of": [
+      {
+       "nights": 30
+      },
+      {
+       "base": 50000
+      }
+     ]
+    },
+    {
+     "name": "Globalist",
+     "any_of": [
+      {
+       "nights": 60
+      },
+      {
+       "base": 100000
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "World of Hyatt status rules",
+     "url": "https://world.hyatt.com/content/gp/en/tiers-and-benefits.html",
+     "publisher": "World of Hyatt",
+     "kind": "program",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": false,
+   "note": "Awards for more nights come every 10 nights, up to 150.",
+   "every": {
+    "metric": "nights",
+    "step": 10,
+    "from": 20,
+    "to": 150,
+    "name": "{n}-night award"
+   }
+  },
+  "atmos-rewards": {
+   "name": "Alaska Atmos",
+   "metrics": {
+    "points": {
+     "label": "status points",
+     "fields": [
+      "status_points_{year}",
+      "status_points"
+     ],
+     "money": false
+    }
+   },
+   "period_ends": "12-31",
+   "tiers": [
+    {
+     "name": "Silver",
+     "any_of": [
+      {
+       "points": 20000
+      }
+     ]
+    },
+    {
+     "name": "Gold",
+     "any_of": [
+      {
+       "points": 40000
+      }
+     ]
+    },
+    {
+     "name": "Platinum",
+     "any_of": [
+      {
+       "points": 80000
+      }
+     ]
+    },
+    {
+     "name": "Titanium",
+     "any_of": [
+      {
+       "points": 135000
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "Alaska Airlines status rules",
+     "url": "https://news.alaskaair.com/loyalty/atmos-rewards-2026/",
+     "publisher": "Alaska Airlines",
+     "kind": "program",
+     "checked_on": "2026-12-24"
+    },
+    "S2": {
+     "title": "The Points Guy status rules",
+     "url": "https://thepointsguy.com/loyalty-programs/earning-alaska-elite-status/",
+     "publisher": "The Points Guy",
+     "kind": "review",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": true,
+   "note": null
+  },
+  "united-mileageplus": {
+   "name": "United",
+   "metrics": {
+    "pqp": {
+     "label": "PQP",
+     "fields": [
+      "pqp_{year}"
+     ],
+     "money": false
+    },
+    "pqf": {
+     "label": "PQF",
+     "fields": [
+      "pqf_{year}"
+     ],
+     "money": false
+    },
+    "flights": {
+     "label": "flights",
+     "fields": [
+      "flight_segments_{year}",
+      "pqf_{year}"
+     ],
+     "money": false
+    }
+   },
+   "period_ends": "12-31",
+   "tiers": [
+    {
+     "name": "Premier Silver",
+     "any_of": [
+      {
+       "pqp": 6000,
+       "flights": 4
+      },
+      {
+       "pqp": 5000,
+       "pqf": 15,
+       "flights": 4
+      }
+     ]
+    },
+    {
+     "name": "Premier Gold",
+     "any_of": [
+      {
+       "pqp": 12000,
+       "flights": 4
+      },
+      {
+       "pqp": 10000,
+       "pqf": 30,
+       "flights": 4
+      }
+     ]
+    },
+    {
+     "name": "Premier Platinum",
+     "any_of": [
+      {
+       "pqp": 18000,
+       "flights": 4
+      },
+      {
+       "pqp": 15000,
+       "pqf": 45,
+       "flights": 4
+      }
+     ]
+    },
+    {
+     "name": "Premier 1K",
+     "any_of": [
+      {
+       "pqp": 28000,
+       "flights": 4
+      },
+      {
+       "pqp": 22000,
+       "pqf": 60,
+       "flights": 4
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "United status rules",
+     "url": "https://www.united.com/en/ag/fly/mileageplus/premier.html",
+     "publisher": "United",
+     "kind": "program",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": false,
+   "note": null
+  },
+  "aadvantage": {
+   "name": "AAdvantage",
+   "metrics": {
+    "lp": {
+     "label": "Loyalty Points",
+     "fields": [
+      "loyalty_points_{cycle}",
+      "loyalty_points_{year}"
+     ],
+     "money": false
+    }
+   },
+   "period_ends": "02-28",
+   "tiers": [
+    {
+     "name": "Gold",
+     "any_of": [
+      {
+       "lp": 40000
+      }
+     ]
+    },
+    {
+     "name": "Platinum",
+     "any_of": [
+      {
+       "lp": 75000
+      }
+     ]
+    },
+    {
+     "name": "Platinum Pro",
+     "any_of": [
+      {
+       "lp": 125000
+      }
+     ]
+    },
+    {
+     "name": "Executive Platinum",
+     "any_of": [
+      {
+       "lp": 200000
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "American Airlines status rules",
+     "url": "https://www.aa.com/i18n/aadvantage-program/aadvantage-program-updates.html",
+     "publisher": "American Airlines",
+     "kind": "program",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": false,
+   "note": null
+  },
+  "skymiles": {
+   "name": "Delta",
+   "metrics": {
+    "mqd": {
+     "label": "MQDs",
+     "fields": [
+      "mqd_{year}"
+     ],
+     "money": true
+    }
+   },
+   "period_ends": "12-31",
+   "tiers": [
+    {
+     "name": "Silver Medallion",
+     "any_of": [
+      {
+       "mqd": 5000
+      }
+     ]
+    },
+    {
+     "name": "Gold Medallion",
+     "any_of": [
+      {
+       "mqd": 10000
+      }
+     ]
+    },
+    {
+     "name": "Platinum Medallion",
+     "any_of": [
+      {
+       "mqd": 15000
+      }
+     ]
+    },
+    {
+     "name": "Diamond Medallion",
+     "any_of": [
+      {
+       "mqd": 28000
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "Delta status rules",
+     "url": "https://www.delta.com/us/en/skymiles/medallion-program/how-to-qualify",
+     "publisher": "Delta",
+     "kind": "program",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": false,
+   "note": null
+  },
+  "trueblue": {
+   "name": "JetBlue",
+   "metrics": {
+    "tiles": {
+     "label": "tiles",
+     "fields": [
+      "tiles_{year}",
+      "tiles"
+     ],
+     "money": false
+    }
+   },
+   "period_ends": "12-31",
+   "tiers": [
+    {
+     "name": "Mosaic 1",
+     "any_of": [
+      {
+       "tiles": 50
+      }
+     ]
+    },
+    {
+     "name": "Mosaic 2",
+     "any_of": [
+      {
+       "tiles": 100
+      }
+     ]
+    },
+    {
+     "name": "Mosaic 3",
+     "any_of": [
+      {
+       "tiles": 150
+      }
+     ]
+    },
+    {
+     "name": "Mosaic 4",
+     "any_of": [
+      {
+       "tiles": 250
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "NerdWallet status rules",
+     "url": "https://www.nerdwallet.com/travel/learn/the-guide-to-jetblue-elite-status",
+     "publisher": "NerdWallet",
+     "kind": "review",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": true,
+   "note": null
+  },
+  "aeroplan": {
+   "name": "Aeroplan",
+   "metrics": {
+    "sqc": {
+     "label": "SQC",
+     "fields": [
+      "sqc_{year}"
+     ],
+     "money": false
+    }
+   },
+   "period_ends": "12-31",
+   "tiers": [
+    {
+     "name": "25K",
+     "any_of": [
+      {
+       "sqc": 25000
+      }
+     ]
+    },
+    {
+     "name": "35K",
+     "any_of": [
+      {
+       "sqc": 35000
+      }
+     ]
+    },
+    {
+     "name": "50K",
+     "any_of": [
+      {
+       "sqc": 50000
+      }
+     ]
+    },
+    {
+     "name": "75K",
+     "any_of": [
+      {
+       "sqc": 75000
+      }
+     ]
+    },
+    {
+     "name": "Super Elite",
+     "any_of": [
+      {
+       "sqc": 125000
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "Milesopedia status rules",
+     "url": "https://milesopedia.com/en/guide/tutorials/air-canada-aeroplan-elite-status/",
+     "publisher": "Milesopedia",
+     "kind": "review",
+     "checked_on": "2026-12-24"
+    },
+    "S2": {
+     "title": "Air Canada status rules",
+     "url": "https://www.aircanada.com/ca/en/aco/home/aeroplan/status.html",
+     "publisher": "Air Canada",
+     "kind": "program",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": true,
+   "note": null
+  },
+  "british-airways-club": {
+   "name": "British Airways",
+   "metrics": {
+    "tp": {
+     "label": "tier points",
+     "fields": [
+      "tier_points",
+      "tier_points_{cycle}"
+     ],
+     "money": false
+    }
+   },
+   "period_ends": "03-31",
+   "tiers": [
+    {
+     "name": "Bronze",
+     "any_of": [
+      {
+       "tp": 3500
+      }
+     ]
+    },
+    {
+     "name": "Silver",
+     "any_of": [
+      {
+       "tp": 7500
+      }
+     ]
+    },
+    {
+     "name": "Gold",
+     "any_of": [
+      {
+       "tp": 20000
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "British Airways status rules",
+     "url": "https://www.britishairways.com/content/en/us/the-british-airways-club/about-tier-points",
+     "publisher": "British Airways",
+     "kind": "program",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": false,
+   "note": null
+  },
+  "qatar-privilege-club": {
+   "name": "Qatar Airways",
+   "metrics": {
+    "qp": {
+     "label": "Qpoints",
+     "fields": [
+      "qpoints"
+     ],
+     "money": false
+    }
+   },
+   "period_ends": null,
+   "tiers": [
+    {
+     "name": "Silver",
+     "any_of": [
+      {
+       "qp": 135
+      }
+     ]
+    },
+    {
+     "name": "Gold",
+     "any_of": [
+      {
+       "qp": 270
+      }
+     ]
+    },
+    {
+     "name": "Platinum",
+     "any_of": [
+      {
+       "qp": 540
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "Qatar Airways status rules",
+     "url": "https://www.qatarairways.com/en-tz/Privilege-Club/earn-qpoints.html",
+     "publisher": "Qatar Airways",
+     "kind": "program",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": false,
+   "note": "Thresholds from December 19, 2026, within 12 months."
+  },
+  "flying-blue": {
+   "name": "Flying Blue",
+   "metrics": {
+    "xp": {
+     "label": "XP",
+     "fields": [
+      "xp"
+     ],
+     "money": false
+    }
+   },
+   "period_ends": null,
+   "tiers": [
+    {
+     "name": "Silver",
+     "any_of": [
+      {
+       "xp": 100
+      }
+     ]
+    },
+    {
+     "name": "Gold",
+     "any_of": [
+      {
+       "xp": 180
+      }
+     ]
+    },
+    {
+     "name": "Platinum",
+     "any_of": [
+      {
+       "xp": 300
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "The Points Guy status rules",
+     "url": "https://thepointsguy.com/loyalty-programs/ultimate-guide-flying-blue/",
+     "publisher": "The Points Guy",
+     "kind": "review",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": true,
+   "note": "The year runs 12 months from the last level change."
+  },
+  "accor": {
+   "name": "Accor ALL",
+   "metrics": {
+    "nights": {
+     "label": "nights",
+     "fields": [
+      "status_nights_{year}"
+     ],
+     "money": false
+    },
+    "sp": {
+     "label": "status points",
+     "fields": [
+      "status_points_{year}",
+      "status_points"
+     ],
+     "money": false
+    }
+   },
+   "period_ends": "12-31",
+   "tiers": [
+    {
+     "name": "Silver",
+     "any_of": [
+      {
+       "nights": 10
+      },
+      {
+       "sp": 2000
+      }
+     ]
+    },
+    {
+     "name": "Gold",
+     "any_of": [
+      {
+       "nights": 30
+      },
+      {
+       "sp": 7000
+      }
+     ]
+    },
+    {
+     "name": "Platinum",
+     "any_of": [
+      {
+       "nights": 60
+      },
+      {
+       "sp": 14000
+      }
+     ]
+    },
+    {
+     "name": "Diamond",
+     "any_of": [
+      {
+       "sp": 26000
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "Prince of Travel status rules",
+     "url": "https://princeoftravel.com/accor-live-limitless-elite-status/",
+     "publisher": "Prince of Travel",
+     "kind": "review",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": true,
+   "note": null
+  },
+  "hilton-honors": {
+   "name": "Hilton Honors",
+   "metrics": {
+    "nights": {
+     "label": "nights",
+     "fields": [
+      "qualifying_nights_{year}",
+      "nights_{year}"
+     ],
+     "money": false
+    },
+    "stays": {
+     "label": "stays",
+     "fields": [
+      "qualifying_stays_{year}",
+      "stays_{year}"
+     ],
+     "money": false
+    },
+    "spend": {
+     "label": "eligible spend",
+     "fields": [
+      "qualifying_spend_{year}",
+      "eligible_spend_{year}"
+     ],
+     "money": true
+    }
+   },
+   "period_ends": "12-31",
+   "tiers": [
+    {
+     "name": "Silver",
+     "any_of": [
+      {
+       "nights": 10
+      },
+      {
+       "stays": 4
+      },
+      {
+       "spend": 2500
+      }
+     ]
+    },
+    {
+     "name": "Gold",
+     "any_of": [
+      {
+       "nights": 25
+      },
+      {
+       "stays": 15
+      },
+      {
+       "spend": 6000
+      }
+     ]
+    },
+    {
+     "name": "Diamond",
+     "any_of": [
+      {
+       "nights": 50
+      },
+      {
+       "stays": 25
+      },
+      {
+       "spend": 11500
+      }
+     ]
+    },
+    {
+     "name": "Diamond Reserve",
+     "any_of": [
+      {
+       "nights": 80,
+       "spend": 18000
+      },
+      {
+       "stays": 40,
+       "spend": 18000
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "Hilton status rules",
+     "url": "https://hilton.com/en/p/hilton-honors/tier-updates",
+     "publisher": "Hilton",
+     "kind": "program",
+     "checked_on": "2026-12-24"
+    },
+    "S2": {
+     "title": "Prince of Travel status rules",
+     "url": "https://princeoftravel.com/hilton-honors-2026-program-changes/",
+     "publisher": "Prince of Travel",
+     "kind": "review",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": true,
+   "note": null
+  },
+  "ihg-one-rewards": {
+   "name": "IHG One Rewards",
+   "metrics": {
+    "nights": {
+     "label": "nights",
+     "fields": [
+      "qualifying_nights_{year}"
+     ],
+     "money": false
+    },
+    "qp": {
+     "label": "qualifying points",
+     "fields": [
+      "qualifying_points_{year}"
+     ],
+     "money": false
+    }
+   },
+   "period_ends": "12-31",
+   "tiers": [
+    {
+     "name": "Silver Elite",
+     "any_of": [
+      {
+       "nights": 10
+      }
+     ]
+    },
+    {
+     "name": "Gold Elite",
+     "any_of": [
+      {
+       "nights": 20
+      },
+      {
+       "qp": 40000
+      }
+     ]
+    },
+    {
+     "name": "Platinum Elite",
+     "any_of": [
+      {
+       "nights": 40
+      },
+      {
+       "qp": 60000
+      }
+     ]
+    },
+    {
+     "name": "Diamond Elite",
+     "any_of": [
+      {
+       "nights": 70
+      },
+      {
+       "qp": 120000
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "The Points Guy status rules",
+     "url": "https://thepointsguy.com/loyalty-programs/ihg-one-rewards/",
+     "publisher": "The Points Guy",
+     "kind": "review",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": true,
+   "note": null
+  },
+  "marriott-bonvoy": {
+   "name": "Marriott Bonvoy",
+   "metrics": {
+    "nights": {
+     "label": "nights",
+     "fields": [
+      "qualifying_nights_{year}",
+      "elite_nights_{year}"
+     ],
+     "money": false
+    },
+    "spend": {
+     "label": "eligible spend",
+     "fields": [
+      "eligible_spend_{year}"
+     ],
+     "money": true
+    }
+   },
+   "period_ends": "12-31",
+   "tiers": [
+    {
+     "name": "Silver Elite",
+     "any_of": [
+      {
+       "nights": 10
+      }
+     ]
+    },
+    {
+     "name": "Gold Elite",
+     "any_of": [
+      {
+       "nights": 25
+      }
+     ]
+    },
+    {
+     "name": "Platinum Elite",
+     "any_of": [
+      {
+       "nights": 50
+      }
+     ]
+    },
+    {
+     "name": "Titanium Elite",
+     "any_of": [
+      {
+       "nights": 75
+      }
+     ]
+    },
+    {
+     "name": "Ambassador Elite",
+     "any_of": [
+      {
+       "nights": 100,
+       "spend": 23000
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "NerdWallet status rules",
+     "url": "https://www.nerdwallet.com/travel/learn/marriott-bonvoy-elite-status-everything-you-need-to-know",
+     "publisher": "NerdWallet",
+     "kind": "review",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": true,
+   "note": null
+  },
+  "bilt-rewards": {
+   "name": "Bilt",
+   "metrics": {
+    "points": {
+     "label": "points earned",
+     "fields": [
+      "status_points_{year}",
+      "qualifying_points_{year}",
+      "status_points"
+     ],
+     "money": false
+    },
+    "spend": {
+     "label": "card spend",
+     "fields": [
+      "status_spend_{year}",
+      "status_fast_track_spend"
+     ],
+     "money": true
+    }
+   },
+   "period_ends": "12-31",
+   "tiers": [
+    {
+     "name": "Silver",
+     "any_of": [
+      {
+       "points": 50000
+      },
+      {
+       "spend": 10000
+      }
+     ]
+    },
+    {
+     "name": "Gold",
+     "any_of": [
+      {
+       "points": 125000
+      },
+      {
+       "spend": 25000
+      }
+     ]
+    },
+    {
+     "name": "Platinum",
+     "any_of": [
+      {
+       "points": 200000
+      },
+      {
+       "spend": 50000
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "Bilt status rules",
+     "url": "https://support.biltrewards.com/hc/en-us/articles/5536520671117-How-do-you-earn-Bilt-Elite-Status",
+     "publisher": "Bilt",
+     "kind": "program",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": false,
+   "note": null
+  },
+  "national-emerald": {
+   "name": "National",
+   "metrics": {
+    "days": {
+     "label": "rental days",
+     "fields": [
+      "rental_days_{year}"
+     ],
+     "money": false
+    },
+    "rentals": {
+     "label": "rentals",
+     "fields": [
+      "rentals_{year}"
+     ],
+     "money": false
+    }
+   },
+   "period_ends": "12-31",
+   "tiers": [
+    {
+     "name": "Executive",
+     "any_of": [
+      {
+       "days": 40
+      },
+      {
+       "rentals": 12
+      }
+     ]
+    },
+    {
+     "name": "Executive Elite",
+     "any_of": [
+      {
+       "days": 85
+      },
+      {
+       "rentals": 25
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "National status rules",
+     "url": "https://www.nationalcar.com/en_US/car-rental/loyalty/enrollment/benefits.html",
+     "publisher": "National",
+     "kind": "program",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": false,
+   "note": null
+  },
+  "hertz-gold": {
+   "name": "Hertz",
+   "metrics": {
+    "rentals": {
+     "label": "rentals",
+     "fields": [
+      "rentals_{year}"
+     ],
+     "money": false
+    },
+    "spend": {
+     "label": "rental spend",
+     "fields": [
+      "rental_spend_{year}",
+      "qualifying_spend_usd"
+     ],
+     "money": true
+    }
+   },
+   "period_ends": "12-31",
+   "tiers": [
+    {
+     "name": "Five Star",
+     "any_of": [
+      {
+       "rentals": 3
+      },
+      {
+       "spend": 1000
+      }
+     ]
+    },
+    {
+     "name": "President's Circle",
+     "any_of": [
+      {
+       "rentals": 15
+      },
+      {
+       "spend": 3000
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "Hertz status rules",
+     "url": "https://www.hertz.com/us/en/gold-plus-rewards/gpr-faq",
+     "publisher": "Hertz",
+     "kind": "program",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": false,
+   "note": null
+  },
+  "sixt-one": {
+   "name": "SIXT ONE",
+   "metrics": {
+    "sp": {
+     "label": "status points",
+     "fields": [
+      "status_points_{year}",
+      "status_points"
+     ],
+     "money": false
+    }
+   },
+   "period_ends": "12-31",
+   "tiers": [
+    {
+     "name": "Gold",
+     "any_of": [
+      {
+       "sp": 2000
+      }
+     ]
+    },
+    {
+     "name": "Platinum",
+     "any_of": [
+      {
+       "sp": 4000
+      }
+     ]
+    },
+    {
+     "name": "Diamond",
+     "any_of": [
+      {
+       "sp": 6000
+      }
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "SIXT status rules",
+     "url": "https://www.sixt.com/help-center/articles/how-do-the-sixt-one-tiers-from-silver-to-diamond-work/",
+     "publisher": "SIXT",
+     "kind": "program",
+     "checked_on": "2026-12-24"
+    }
+   },
+   "unverified": false,
+   "note": null
+  }
+ }
+}

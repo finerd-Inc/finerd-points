@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "shared" / "lib"))
 import fpcollect as fc  # noqa: E402
 import fpledger as fl  # noqa: E402
-import render_report as rr  # noqa: E402
+import report_page  # noqa: E402
 import report  # noqa: E402
 
 TODAY = dt.date(2026, 11, 16)
@@ -122,12 +122,10 @@ class Report(unittest.TestCase):
     def test_html_escapes_page_text(self):
         led = sample()
         r = report.build(led, TODAY)
-        page = rr.render(led, TODAY, "Points & Miles", r["year_in_review"], r["credits"],
-                         {"items": r["deadlines"]["items"], "days": 45}, collection=r["collection"],
-                         unknown_deadlines=r["deadlines"]["unknown"], balances_table=r["balances"],
-                         refresh_note=r["refresh_note"])
-        self.assertNotIn("<script>", page)
-        self.assertLess(page.index("id='balances'"), page.index("id='collected'"))
+        page = report_page.render(r["page"], report.not_read(r) + ["<script>x</script>"])
+        self.assertNotIn("<script>x", page)
+        self.assertIn("&lt;script&gt;x", page)
+        self.assertIn("Load more stopped adding rows", page)
 
 
 if __name__ == "__main__":

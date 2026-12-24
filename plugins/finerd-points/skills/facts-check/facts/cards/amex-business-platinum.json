@@ -819,7 +819,9 @@
         "BP1",
         "BP4",
         "BP7"
-      ]
+      ],
+      "goal": "Next year's flight and One AP credits",
+      "benefit": "$1,200 Amex Travel flight credit and $2,400 One AP credit next calendar year."
     },
     {
       "id": "75k-lounge-guest-access",
@@ -829,7 +831,9 @@
       "sources": [
         "BP2",
         "BP3"
-      ]
+      ],
+      "goal": "Lounge access for guests",
+      "benefit": "Free Centurion guests and unlimited Delta Sky Club visits."
     },
     {
       "id": "dell-5k",

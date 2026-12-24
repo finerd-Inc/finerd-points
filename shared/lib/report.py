@@ -7,7 +7,7 @@ Usage:
 
 Shows, in this order: balances per program with date, source and a link to check it; card credits
 (allowance, used, left, deadline; the issuer tracker's caveat); deadlines in the coming weeks and
-those whose date is unknown; Year in Review with its completeness; what could not be read and why;
+those whose date is unknown; the yearly result, the same as on the page; what could not be read and why;
 and that a refresh re-checks the last 60 days. A finance app is optional: without `--transactions`
 credits come from what the issuer's own benefits page showed and from the person's answers.
 """
@@ -25,6 +25,8 @@ import fpcollect as fc  # noqa: E402
 import fpfacts as ff  # noqa: E402
 import fpledger as fl  # noqa: E402
 import progress as pg  # noqa: E402
+import report_data as rd  # noqa: E402
+import report_page  # noqa: E402
 import yir  # noqa: E402
 
 REFRESH_NOTE = ("A refresh re-reads the last 60 days of each history; a correction a site makes to older rows is "
@@ -229,6 +231,7 @@ def build(led, today, txn_paths=None, days=45, year=None, facts_dir=None):
             add_to_archive(card, accounts, txns, l_accounts, l_txns)
     accounts.update(l_accounts)
     txns = list(txns) + l_txns
+    page = rd.build(view, catalog, today, accounts, txns)
     cr = crd.analyze(view, catalog, accounts, txns, today, year)
     cr["totals"] = crd.totals(cr)
     items = exp.collect(led, cr, today, days)
@@ -242,8 +245,48 @@ def build(led, today, txn_paths=None, days=45, year=None, facts_dir=None):
         "balances": table, "credits": cr, "deadlines": {"items": items, "days": days,
                                                         "unknown": unknown_deadlines(led, catalog, table)},
         "year_in_review": y, "collection": collection_state(led), "refresh_note": REFRESH_NOTE,
-        "progress": pg.progress(led, catalog, today),
+        "progress": pg.progress(led, catalog, today), "page": page,
     }
+
+
+def not_read(r):
+    """What the page says first: anything that makes its numbers incomplete."""
+    prog, out = r["progress"], [r.get("from_backup")]
+    if not prog["history_from"]:
+        out.append("Not set yet: how far back to collect history.")
+    gaps = pg.not_read_line(prog)
+    if gaps:
+        out.append(f"Not read yet: {gaps}. The numbers may be incomplete.")
+    out += [f"Check: {c}." for c in prog.get("conflicts", [])]
+    out += [f"Could not be read completely: {p['what']}, {p['state']}, {p['why']}" for p in r["collection"]["problems"]]
+    return [n for n in out if n]
+
+
+def results_markdown(page, y):
+    """The same lines and numbers as «Financial results» on the page, for every year on record."""
+    years = page["resultYears"]
+    res = {n: rd.results(page, n) for n in years}
+    sym = {"USD": "$", "EUR": "€", "GBP": "£"}.get(page["currency"], page["currency"] + " ")
+    show = lambda v: f"{'−' if v < -.5 else ''}{sym}{abs(v):,.0f}"  # noqa: E731
+    problems = [p for p in y["problems"] if not p.startswith("Foregone cash back")]
+    problems += [f"{n}: no card transactions on record, so the opportunity cost is not counted." for n in years
+                 if not page["money"][str(n)]["spend"]]
+    out = [f"**Points & Miles Year in Review {', '.join(map(str, years))}**", ""]
+    if problems:
+        out += ["**Incomplete — the numbers below leave things out:**"] + [f"- {p}" for p in problems] + [""]
+    out += ["| Line | " + " | ".join(f"{n} to date" if page["as_of"].startswith(str(n)) else str(n) for n in years) + " |",
+            "|---|" + "---:|" * len(years)]
+    for name, key, sign in (("Cash avoided on trips (fallback − fees)", "trips", 1), ("Redeemed credits and benefits", "credits", 1),
+                            ("Cashback", "cashback", 1), ("**Income**", "income", 1), ("Point purchases", "purchases", -1),
+                            ("Annual fees", "fees", -1), ("Other costs", "other", -1),
+                            (f"Opportunity cost ({page['rate'] * 100:g}% cashback on the same spending)", "opportunity", -1),
+                            ("**Net profit**", "profit", 1)):
+        out.append(f"| {name} | " + " | ".join(show(sign * res[n][key]) for n in years) + " |")
+    out += ["", "Unredeemed points are not part of the result. Lounge visits and phone cover are estimates."]
+    out += [f"- {n}" for n in y["notes"]]
+    if page["missing"]:
+        out += ["", "**Still missing (ask or look up, then record):**"] + [f"- {m['text']}" for m in page["missing"]]
+    return "\n".join(out)
 
 
 
@@ -279,7 +322,7 @@ def to_markdown(r):
     if r["deadlines"]["unknown"]:
         out.append("")
         out.append("**Deadlines whose date is unknown** (unknown is not safe): " + "; ".join(r["deadlines"]["unknown"]))
-    out += ["", yir.to_markdown(r["year_in_review"]), ""]
+    out += ["", results_markdown(r["page"], r["year_in_review"]), ""]
     c = r["collection"]
     out.append("## What was read")
     if prog and prog["items"]:
@@ -344,12 +387,7 @@ def main():
             and (folder / "reports").is_dir()):  # the person's ledger folder, not a ledger file they attached
         a.html = str(folder / "reports" / f"report-{today.isoformat()}.html")  # never older than the text
     if a.html:
-        import render_report as rr
-        page = rr.render(led, today, "Points & Miles", r["year_in_review"], r["credits"],
-                         {"items": r["deadlines"]["items"], "days": r["deadlines"]["days"]},
-                         collection=r["collection"], unknown_deadlines=r["deadlines"]["unknown"],
-                         balances_table=r["balances"], refresh_note=r["refresh_note"], progress=r["progress"])
-        Path(a.html).write_text(page, encoding="utf-8")
+        Path(a.html).write_text(report_page.render(r["page"], not_read(r)), encoding="utf-8")
     if a.format == "md":
         print(to_markdown(r) + (f"\n\nThe report page: {a.html}" if a.html else ""))
     else:

@@ -97,6 +97,8 @@ copies match).
   "thresholds": [                         // spend thresholds that unlock something
     {"id": "15k-free-night", "spend": 15000, "period": "calendar_year",
      "unlocks": "Second free night award", "sources": ["H1"]}
+                                          // optional: "goal" + "benefit" (title and one line on the report page when
+                                          // the target is in reach), or "adds": {"metric": "nights", "amount": 2}
   ],
   "disagreements": [
     {"topic": "…", "values": [{"value": "…", "sources": ["G1"]}, {"value": "…", "sources": ["G3"]}]}
@@ -131,3 +133,12 @@ copies match).
   "sources": {}
 }
 ```
+
+## Point values (`valuations.json`) and status tiers (`status.json`)
+
+`valuations.json` holds cents per point from independent published sources, one number per source and program, with
+the page and the day it was read. The report's «Blended average» is the plain average of the sources that name the
+program; a missing source is left out, never guessed. `status.json` holds each program's tiers, every way to reach
+them (`any_of`), when the period ends, and the ledger fields the progress is read from. Both follow the rules above:
+own words, a source for everything, `checked_on`. A certificate in a card file may carry `typical_points`, the points
+a night or ticket of its category usually costs, for its estimated value.

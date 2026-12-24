@@ -126,6 +126,16 @@ def check_card(path, d, programs, errs):
     for key in ("certificates", "thresholds", "upcoming_changes"):
         for i, item in enumerate(d.get(key) or []):
             check_sources_ref(f"{w}: {key}[{i}]", item.get("sources"), sources, errs)
+    for c in d.get("certificates") or []:
+        n = c.get("typical_points")
+        if n is not None and (isinstance(n, bool) or not isinstance(n, int) or n <= 0):
+            errs.append(f"{w}: certificate {c.get('id')} typical_points must be a number of points")
+    for t in d.get("thresholds") or []:
+        if bool(t.get("goal")) != bool(t.get("benefit")):
+            errs.append(f"{w}: threshold {t.get('id')} needs both goal and benefit, or neither")
+        adds = t.get("adds")
+        if adds is not None and (not isinstance(adds, dict) or not adds.get("metric") or not isinstance(adds.get("amount"), int)):
+            errs.append(f"{w}: threshold {t.get('id')} adds must be {{metric, amount}}")
     for i, item in enumerate(d.get("disagreements") or []):
         for j, v in enumerate(item.get("values") or []):
             check_sources_ref(f"{w}: disagreements[{i}].values[{j}]", v.get("sources"), sources, errs)
@@ -156,6 +166,54 @@ def check_program(path, d, errs):
             errs.append(f"{w}: an expiry rule needs the program's own page among its sources")
 
 
+def check_valuations(path, d, errs):
+    w = path.name
+    if d.get("schema") != "finerd-points/valuations@1":
+        errs.append(f"{w}: schema must be finerd-points/valuations@1")
+    if not d.get("checked_on") or not is_date(d.get("checked_on")):
+        errs.append(f"{w}: checked_on must be YYYY-MM-DD")
+    sources, names = d.get("sources") or {}, set()
+    for sid, s in sources.items():
+        if not str(s.get("url") or "").startswith("https://") or not s.get("name") or not s.get("checked_on"):
+            errs.append(f"{w}: source {sid} needs a name, an https url and checked_on")
+    for pid, p in (d.get("programs") or {}).items():
+        vals = p.get("values") or {}
+        if not vals:
+            errs.append(f"{w}: {pid} has no value")
+        for sid, v in vals.items():
+            if sid not in sources:
+                errs.append(f"{w}: {pid} cites unknown source {sid}")
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v < 20:
+                errs.append(f"{w}: {pid}/{sid} must be a value in cents per point")
+        for name in [pid] + (p.get("aliases") or []):
+            if name in names:
+                errs.append(f"{w}: {name} names two programs")
+            names.add(name)
+    for a, b in (d.get("shared_currency") or {}).items():
+        if b not in (d.get("programs") or {}):
+            errs.append(f"{w}: {a} shares its currency with unknown {b}")
+
+
+def check_status(path, d, errs):
+    w = path.name
+    if d.get("schema") != "finerd-points/status@1":
+        errs.append(f"{w}: schema must be finerd-points/status@1")
+    if not d.get("checked_on") or not is_date(d.get("checked_on")):
+        errs.append(f"{w}: checked_on must be YYYY-MM-DD")
+    for pid, p in (d.get("programs") or {}).items():
+        srcs = list((p.get("sources") or {}).values())
+        if not srcs or any(not str(s.get("url") or "").startswith("https://") for s in srcs):
+            errs.append(f"{w}: {pid} needs sources with https urls")
+        if not p.get("unverified") and not any(s.get("kind") == "program" for s in srcs):
+            errs.append(f"{w}: {pid} needs the program's own page, or unverified: true")
+        if p.get("period_ends") and not is_date("2024-" + p["period_ends"]):
+            errs.append(f"{w}: {pid} period_ends must be MM-DD or null")
+        for t in p.get("tiers") or []:
+            for alt in t.get("any_of") or [{}]:
+                if not alt or set(alt) - set(p.get("metrics") or {}) or any(v <= 0 for v in alt.values()):
+                    errs.append(f"{w}: {pid}/{t.get('name')} has a target without a known metric")
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser(description="Validate the finerd points facts catalog.")
@@ -180,6 +238,13 @@ def main():
             check_card(p, json.loads(p.read_text()), programs, errs)
         except json.JSONDecodeError as e:
             errs.append(f"{p.name}: invalid JSON: {e}")
+    for name, check in (("valuations", check_valuations), ("status", check_status)):
+        p = root / f"{name}.json"
+        if p.is_file():
+            try:
+                check(p, json.loads(p.read_text(encoding="utf-8")), errs)
+            except json.JSONDecodeError as e:
+                errs.append(f"{p.name}: invalid JSON: {e}")
     for e in errs:
         print("ERROR", e)
     if not cards:

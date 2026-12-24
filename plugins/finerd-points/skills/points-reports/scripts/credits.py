@@ -260,12 +260,13 @@ def analyze(led, catalog, accounts, txns, today, year, only_card=None):
         entry["rule_version"] = cf["rule_version"]
         terms_from = cf.get("terms_from")
         anniv = ff.card_anniversary(card)
-        start = max(ys, dt.date.fromisoformat(card["opened_on"])) if card.get("opened_on") else ys
+        since = card.get("opened_on") or card.get("held_from")  # held_from: the first day anyone can vouch for
+        start = max(ys, dt.date.fromisoformat(since)) if since else ys
         # Credits for a period that ended just before the year can post inside it; such periods are
         # visited for money that posted in the year, never shown as current or counted as allowance.
         lookback = start - dt.timedelta(days=90)
-        if card.get("opened_on"):
-            lookback = max(lookback, dt.date.fromisoformat(card["opened_on"]))
+        if since:
+            lookback = max(lookback, dt.date.fromisoformat(since))
         money_benefits = [b for b in cf["benefits"] if b["kind"] in MONEY_KINDS and b.get("amount") is not None]
 
         # 1. Each transaction to exactly one benefit: longest whole-word keyword, catalog order on ties,
@@ -478,6 +479,8 @@ def analyze(led, catalog, accounts, txns, today, year, only_card=None):
                         said = None
                 cov = coverage_state(acc, p_start, min(p_end, today))
                 allowance = float(b["amount"])
+                if b["period"] in ("card_year", "calendar_year") and (b.get("annual_max") or 0) > allowance:
+                    allowance = float(b["annual_max"])  # one yearly period paid out in several credits
                 cap = allowance if b["period"] not in ("per_stay", "per_booking", "ongoing") else float("inf")
                 net, by_year, over = recognize(contribs, cap)
                 is_current = p_start <= today <= p_end and not event_like
@@ -511,7 +514,7 @@ def analyze(led, catalog, accounts, txns, today, year, only_card=None):
                     if float(said["value"]) > cap + EPS:
                         notes.append(f"your answer {float(said['value']):.2f} is above the {allowance:.2f} allowance; "
                                      f"counted as {allowance:.2f}")
-                    by_year = {said["as_of"][:4]: net}
+                    by_year = {str(p_start.year): net}  # the period's year: last year's credit can be told today
                     contribs = [{"id": f"said:{card['id']}", "date": said["as_of"], "amount": net}]
                     confidence = "person said"
                 elif over > EPS:
@@ -531,6 +534,8 @@ def analyze(led, catalog, accounts, txns, today, year, only_card=None):
                     status = "used"
                 elif net > EPS:
                     status = "partly used"
+                elif said is not None and not event_like and not gated:
+                    status = "not used yet" if is_current else "no credit posted"  # «I did not use it»
                 elif b["kind"] == "percentage_credit":
                     status, confidence = "available (percentage back, up to the cap)", "likely"
                 elif gated:

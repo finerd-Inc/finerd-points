@@ -1,0 +1,602 @@
+"""The report page: one self-contained HTML file from report_data's JSON (Python 3.9+).
+
+Every number is written here, once, into finished HTML. The latest year with the first set of point values is in the
+page itself, so it reads the same where scripts are blocked: a mail preview, a file preview, a locked-down browser.
+The other periods and values are finished pieces of HTML in the file, and assets/report.js only swaps them, filters
+the deadlines, opens the details and recalculates the cash-back rate. The look is in assets/report.css.
+Nothing is loaded or sent: no fonts, pictures or outside scripts, and the security policy in the page forbids them."""
+import base64
+import datetime as dt
+import hashlib
+import json
+import math
+import re
+from html import escape
+from pathlib import Path
+
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
+OTHER = {"name": "Other", "color": "#69757c", "initials": "+", "rates": None}
+CARD_HUES = ("#5b7fa6", "#8a7a4e", "#6d6f86", "#4f8a7a", "#94666a", "#7a6a9c", "#5f8a55", "#a07650")
+STATES = {"check": "Possible missed opportunity", "open": "Available", "expired": "Expired unused",
+          "redeemed": "Fully used", "partial": "Partly used", "unknown": "Unverified"}
+PRICES = {"person": "You gave the prices.", "looked_up": "The prices were looked up.", "estimate": "The prices are estimates."}
+
+
+def whole(n):
+    return int(math.floor((n or 0) + .5))
+
+
+def cash(n, symbol="$"):
+    if n is None:
+        return "—"
+    n = whole(n)
+    return f"{'-' if n < 0 else ''}{symbol}{abs(n):,}"
+
+
+def num(n):
+    return f"{whole(n):,}"
+
+
+def short(n):
+    return f"{n / 1e6:.2f}".rstrip("0").rstrip(".") + "M" if n >= 1e6 else f"{whole(n / 1000)}K" if n >= 1000 else num(n)
+
+
+def day(iso, year=False):
+    d = dt.date.fromisoformat(iso)
+    return f"{d:%b} {d.day}" + (f", {d.year}" if year else "")
+
+
+def plural(n, one):
+    return f"{num(n)} {one}{'' if n == 1 else 's'}"
+
+
+def mix(color, share, base):
+    """share of color over base, both #rrggbb: written out, because older browsers cannot mix colours."""
+    a, b = (tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in (color, base))
+    return "#" + "".join(f"{round(x * share + y * (1 - share)):02x}" for x, y in zip(a, b))
+
+
+class Page:
+    def __init__(self, d):
+        self.d, self.years, self.with_results = d, sorted(d["years"]), sorted(d["resultYears"])
+        self.latest = self.with_results[-1]
+        self.symbol = {"USD": "$", "EUR": "€", "GBP": "£"}.get(d["currency"], d["currency"] + " ")
+        self.card = {c["id"]: c for c in d["cards"]}
+        self.infos = []
+
+    # ---- small pieces
+
+    def cur(self, n):
+        return cash(n, self.symbol)
+
+    def program(self, key):
+        return OTHER if key == "other" else self.d["programs"].get(key) or {**OTHER, "name": key, "initials": "?"}
+
+    def worth(self, key, points, view):
+        rates = self.program(key)["rates"]
+        return points * rates[view] / 100 if rates else None
+
+    def tile(self, key, cls="", style=""):
+        p = self.program(key)
+        return (f'<i aria-hidden="true" class="tile{cls and " " + cls}" style="background:{mix(p["color"], .34, "#11181a")};'
+                f'color:{mix(p["color"], .3, "#ffffff")}{style and ";" + style}">{escape(p["initials"])}</i>')
+
+    def periods(self):
+        return sorted(self.years, reverse=True) + ([0] if len(self.years) > 1 else [])
+
+    def shown_years(self, period):
+        return [y for y in self.with_results if not period or y == period]
+
+    def is_now(self, period):
+        return not period or period == self.years[-1]
+
+    # ---- financial results
+
+    def result(self, year):
+        d, m = self.d, self.d["money"][str(year)]
+        trips = [t for t in d["trips"] if t["year"] == year and not t["off"]]
+        spend = {seg: sum(s["amount"] for s in m["spend"] if s["segment"] == seg) for seg in ("personal", "business")}
+        r = {"trips": sum(t["cash"] or 0 for t in trips), "unknown": sum(t["cash"] is None for t in trips),
+             "credits": sum(x.get("counted", x["used"]) for x in d["records"] if x["year"] == year and not x["inTrips"]),
+             "cashback": sum(x["amount"] for x in m["cashback"]), "bought": sum(x["amount"] for x in m["bought"]),
+             "fees": sum(m["fees"].values()), "other": sum(x["amount"] for x in m["other"]), **spend}
+        r["cost"] = (r["personal"] + r["business"]) * d["rate"]
+        r["income"] = r["trips"] + r["credits"] + r["cashback"]
+        r["expenses"] = r["bought"] + r["fees"] + r["other"] + r["cost"]
+        r["profit"] = r["income"] - r["expenses"]
+        return r
+
+    def results(self, period):
+        d, years = self.d, self.shown_years(period)
+        if not years:
+            return ""
+        R = {y: self.result(y) for y in years}
+
+        def line(name, f, cls="", href="", key=""):
+            cells = "".join(f'<span{f" data-cell={key} data-year={y}" if key else ""}>{self.cur(f(y))}</span>' for y in years)
+            if href:
+                return f'<a class="line resultLink" href="{href}"><span>{name}</span>{cells}</a>'
+            return f'<div class="line{cls and " " + cls}"><span>{name}</span>{cells}</div>'
+
+        def group(name, key, rows, label):
+            total = line(name, lambda y: R[y][key])
+            if not any(R[y][key] for y in years):
+                return total
+            body = "".join(line(escape(x[label]), lambda z, y=y, x=x: x["amount"] if z == y else 0, "child")
+                           for y in years for x in d["money"][str(y)][rows])
+            return f'<details class="fin"><summary>{line(name, lambda y: R[y][key], "parent")}</summary>{body}</details>'
+
+        spent = {(y, s["card"]): s for y in years for s in d["money"][str(y)]["spend"]}
+
+        def segment(seg, name):
+            cards = [c for c in d["cards"] if c["segment"] == seg and any((y, c["id"]) in spent for y in years)]
+            if not cards:
+                return ""
+            out = line(name, lambda y: R[y][seg], "child subtotal", key=seg)
+            for c in cards:
+                cells = "".join(f'<span>{self.cur(s["amount"]) + ("*" if s["partial"] else "") if s else "—"}</span>'
+                                for y in years for s in [spent.get((y, c["id"]))])
+                out += f'<div class="line child"><span>{escape(c["name"])}</span>{cells}</div>'
+            return out
+
+        left = sorted({n for y in years for n in d["money"][str(y)]["excluded"]})
+        business = any(c["segment"] == "business" for c in d["cards"])
+        partial = any(s["partial"] for s in spent.values())
+        unknown = sum(R[y]["unknown"] for y in years)
+        only = f" ({years[0]}–{str(years[-1])[2:]} only)" if not period and len(years) > 1 and years[0] > self.years[0] else ""
+        return (
+            f'<h2>Financial results{only}</h2><div class="lines{" single" if len(years) == 1 else ""}">'
+            f'<div class="line years"><span>{escape(d["currency"])}</span>'
+            + "".join(f'<span>{y}{" YTD" if d["as_of"].startswith(str(y)) else ""}</span>' for y in years) + "</div>"
+            + line("Income", lambda y: R[y]["income"], "sum")
+            + line("Cash avoided", lambda y: R[y]["trips"], href="#redemptions")
+            + line("Redeemed credits &amp; benefits", lambda y: R[y]["credits"], href="#overlap")
+            + group("Cashback", "cashback", "cashback", "name")
+            + line("Expenses", lambda y: R[y]["expenses"], "sum", key="expenses")
+            + group("Point purchases", "bought", "bought", "label")
+            + line("Annual fees", lambda y: R[y]["fees"], href="#overlap")
+            + (group("Other costs", "other", "other", "label") if any(R[y]["other"] for y in years) else "")
+            + f'<details class="fin" id="opportunity"><summary>{line("Opportunity cost", lambda y: R[y]["cost"], "parent", key="cost")}</summary>'
+            + f'<div class="costControls"><label>Cashback rate <input id="costRate" type="number" min="0" max="100" step="any" value="{d["rate"] * 100:g}">%</label>'
+            + ('<label><input id="ownBusiness" type="checkbox" checked> Include owner-operated business spend</label>' if business else "") + "</div>"
+            + segment("personal", "Personal spend") + segment("business", "Business spend")
+            + '<p class="costNote">What a flat cashback card would have paid on the same spending. Net purchases after refunds.'
+            + (f' Cashback cards are excluded: {escape(", ".join(left))}.' if left else "")
+            + (" * Not the whole year is on record." if partial else "") + " Changes apply to this view only.</p></details>"
+            + line("Net profit", lambda y: R[y]["profit"], "net", key="profit")
+            + (f'<p class="costNote">{plural(unknown, "trip")} without a cash price {"is" if unknown == 1 else "are"} not in the income yet.</p>' if unknown else "")
+            + "</div>")
+
+    # ---- balances
+
+    def wallet(self, view):
+        b = self.d["balances"]
+        rows = sorted(({**r, "value": math.floor(self.worth(r["program"], r["amount"], view) + .5)} for r in b["rows"]), key=lambda r: -r["value"])  # rounded first: the rows add up to the total
+        if not rows:
+            return ""
+        total = sum(r["value"] for r in rows)
+        big, small = [r for r in rows if r["value"] >= total * .02], [r for r in rows if r["value"] < total * .02]
+        if len(small) < 2:
+            big, small = rows, []
+        rest = sum(r["value"] for r in small)
+        parts = big + ([{"program": "other", "value": rest}] if small else [])
+        around, at, ring, marks = 2 * math.pi * 137, 0, "", ""
+        for p in parts:
+            share, look = p["value"] / total if total else 0, self.program(p["program"])
+            gap = 2.5 if len(parts) > 1 else 0
+            ring += (f'<circle cx="188" cy="188" r="137" fill="none" stroke="{look["color"]}" stroke-dasharray="{max(0, share * around - gap):.2f} {around:.2f}" '
+                     f'stroke-dashoffset="{-at * around:.2f}" transform="rotate(-90 188 188)"><title>{escape(look["name"])} · {share * 100:.1f}%</title></circle>')
+            angle, out = (at + share / 2) * 2 * math.pi - math.pi / 2, share < .04
+            far = 46.3 if out else 36.4
+            marks += self.tile(p["program"], "ringLogo" + (" out" if out else ""), f"left:{50 + math.cos(angle) * far:.2f}%;top:{50 + math.sin(angle) * far:.2f}%")
+            at += share
+
+        def item(r):
+            name = escape(self.program(r["program"])["name"])
+            return (f'<li title="{name} · read on {day(r["as_of"], True)}">{self.tile(r["program"])}<div class="pwName">{name}{"*" if r["stale"] else ""}</div>'
+                    f'<div class="pwQty">{num(r["amount"])}</div><div class="pwVal">{cash(r["value"])}</div></li>')
+        notes = []
+        if b["others"]:
+            notes.append(f"{plural(b['others'], 'balance')} of other players {'is' if b['others'] == 1 else 'are'} not in this total.")
+        if b["unpriced"]:
+            notes.append(f"No published value for {', '.join(b['unpriced'])}.")
+        if b.get("cash"):
+            notes.append(f"Cashback points are not counted here: {', '.join(b['cash'])}.")
+        if any(r["stale"] for r in rows):
+            notes.append("* Read more than a month ago.")
+        other = (f'<details class="pwOther"><summary>{self.tile("other")}<div class="pwName"><span class="more">Other</span></div><div class="pwQty">—</div>'
+                 f'<div class="pwVal">{cash(rest)}</div></summary><ul>{"".join(map(item, small))}</ul></details>') if small else ""
+        return (f'<div class="pwHead"><h2>Balances</h2></div><div class="pwView"><div class="pwTotal"><span>Total value</span><strong>{cash(total)}</strong>'
+                f'<svg class="balanceRing" viewBox="0 0 376 376" aria-hidden="true">{ring}</svg>{marks}</div><div class="balanceLegend">'
+                f'<div class="pwCols"><span>Program</span><span>Available</span><span>Value</span></div><ul>{"".join(map(item, big))}</ul>{other}</div></div>'
+                + (f'<p class="note">{escape(" ".join(notes))}</p>' if notes else ""))
+
+    # ---- where the points came from
+
+    def flow(self, period, view):
+        rows = [{"s": s, "p": p, "points": n, "value": self.worth(p, n, view) or 0} for y, s, p, n in self.d["flow"] if not period or y == period]
+        rows = [r for r in rows if r["value"] > 0]
+        if not rows:
+            return ""
+        total = sum(r["value"] for r in rows)
+
+        def by(k):
+            out = {}
+            for r in rows:
+                out[r[k]] = out.get(r[k], 0) + r["value"]
+            return out
+        minor = [k for k, v in by("s").items() if v < total * .03]  # small ones become «Other»; no source is dropped
+        merged = {}
+        for r in rows:
+            s = "other" if r["s"] in minor and (len(minor) > 1 or r["value"] < total * .01) else r["s"]
+            old = merged.setdefault((s, r["p"]), {"s": s, "p": r["p"], "points": 0, "value": 0})
+            old["points"] += r["points"]
+            old["value"] += r["value"]
+        rows = list(merged.values())
+        ps = {k for k, v in by("p").items() if v >= total * .01}
+        rows = [r for r in rows if r["p"] in ps]
+        S, P = by("s"), by("p")
+        top = {(k, n): max(r["value"] for r in rows if r[k] == n) for k, book in (("s", S), ("p", P)) for n in book}
+        left, right = sorted(S, key=lambda k: -S[k]), sorted(P, key=lambda k: -P[k])
+
+        def settle(names, others, mine, theirs):  # nodes that share a band stand near each other
+            def where(k):
+                own = [r for r in rows if r[mine] == k]
+                return sum(others.index(r[theirs]) * r["value"] for r in own) / sum(r["value"] for r in own)
+            return sorted(names, key=where)
+        for _ in range(2):
+            left = settle(left, right, "s", "p")
+            right = settle(right, left, "p", "s")
+        source = lambda s: "Other" if s == "other" else self.d["sources"][s]["name"]  # noqa: E731
+        scale = max(210, max(len(left), len(right)) * 32) / total
+
+        def chart(floor, cls):
+            def place(names, size):
+                y, out = 0, {}
+                for k in names:
+                    h = max(floor, size[k] * scale + 12)
+                    out[k] = [y + h / 2, y + h / 2 - size[k] * scale / 2]
+                    y += h
+                return out, y
+            (L, lh), (Q, rh) = place(left, S), place(right, P)
+            high = max(lh, rh)
+            for book, h in ((L, lh), (Q, rh)):
+                for v in book.values():
+                    v[0], v[1] = v[0] + (high - h) / 2, v[1] + (high - h) / 2
+            ends = {}
+            for k, first, second, book in (("s", left, right, L), ("p", right, left, Q)):
+                for a in first:
+                    y = book[a][1]
+                    for b in second:
+                        r = next((r for r in rows if r[k] == a and r["p" if k == "s" else "s"] == b), None)
+                        if r:
+                            ends[(k, r["s"], r["p"])] = y + r["value"] * scale / 2
+                            y += r["value"] * scale
+            paths = ""
+            for r in rows:
+                if r["value"] < total * .02 and r["value"] not in (top[("s", r["s"])], top[("p", r["p"])]):
+                    continue
+                k, a, b = max(.45, r["value"] * scale / 2), ends[("s", r["s"], r["p"])], ends[("p", r["s"], r["p"])]
+                look = self.program(r["p"])
+                paths += (f'<path data-s="{escape(r["s"])}" data-p="{escape(r["p"])}" fill="{look["color"]}" d="M0 {a - k:.1f} C46 {a - k:.1f} 54 {b - k:.1f} 100 {b - k:.1f} '
+                          f'V{b + k:.1f} C54 {b + k:.1f} 46 {a + k:.1f} 0 {a + k:.1f} Z"><title>{escape(source(r["s"]))} to {escape(look["name"])}: {num(r["points"])}, {cash(r["value"])}</title></path>')
+            points = {p: sum(r["points"] for r in rows if r["p"] == p) for p in P}
+
+            def label(p):
+                return cash(P[p]) if self.program(p).get("money") else f"{short(points[p])} pts · {cash(P[p])}"
+            return (f'<div class="flowChart {cls}" style="height:{math.ceil(high)}px"><div class="flowSide from">'
+                    + "".join(f'<button type="button" data-k="s" data-v="{escape(s)}" style="top:{L[s][0]:.1f}px"><span>{escape(source(s))}<strong>{cash(S[s])}</strong></span></button>' for s in left)
+                    + f'</div><svg viewBox="0 0 100 {high:.1f}" preserveAspectRatio="none" role="img" aria-label="Points by source and program">{paths}</svg><div class="flowSide">'
+                    + "".join(f'<button type="button" data-k="p" data-v="{escape(p)}" style="top:{Q[p][0]:.1f}px">{self.tile(p)}<span>{escape(self.program(p)["name"])}<strong>{label(p)}</strong></span></button>' for p in right)
+                    + "</div></div>")
+        when = f"in {period}" if period else f"since {self.years[0]}"
+        return (f'<h2>Where your {cash(total)} worth of points came from {when}</h2><div id="ifFlow">'
+                + chart(50, "flowWide") + chart(86, "flowNarrow") + "</div>")
+
+    # ---- cards
+
+    def face(self, r, view):
+        return (self.worth(r["award"], r["worth"], view) or 0) if r.get("award") and r.get("worth") else r["face"]
+
+    @staticmethod
+    def state(rows):
+        if any(r.get("seen") and r["used"] < r["face"] for r in rows):
+            return "check"
+        if any(r["unsure"] > 0 for r in rows) and not any(r["used"] > 0 or r["open"] > 0 for r in rows):
+            return "unknown"
+        if all(r["taken"] if r.get("award") else r["used"] >= r["face"] - .005 for r in rows):
+            return "redeemed"
+        if any(r["used"] > 0 for r in rows):
+            return "partial"
+        if any(r["open"] > 0 or (r.get("award") and r["until"]) for r in rows):
+            return "open"
+        return "expired" if any(r["lost"] > 0 for r in rows) else ""
+
+    def card_color(self, cid):
+        award = next((r["award"] for r in self.d["records"] if r["card"] == cid and r.get("award")), None)
+        return self.program(award)["color"] if award else CARD_HUES[list(self.card).index(cid) % len(CARD_HUES)]
+
+    def cards(self, period, view):
+        d, years = self.d, self.shown_years(period)
+        if not years or not d["cards"]:
+            return ""
+        records = [r for r in d["records"] if r["year"] in years]
+        used = lambda rows: sum(r["used"] for r in rows)  # noqa: E731
+        face = lambda rows: sum(self.face(r, view) for r in rows)  # noqa: E731
+        cards = [{**c, "fee": sum(d["money"][str(y)]["fees"].get(c["id"], 0) for y in years), "rows": [r for r in records if r["card"] == c["id"]]}
+                 for c in d["cards"]]
+        on = sorted((c for c in cards if c["fee"] or used(c["rows"]) or face(c["rows"])), key=lambda c: (-c["fee"], c["name"]))
+        idle = [c["name"] for c in cards if c["id"] not in {x["id"] for x in on}]
+        groups = {}
+        for r in records:
+            groups.setdefault(r["category"], []).append(r)
+        order = sorted(groups.items(), key=lambda g: (all(r.get("estimate") for r in g[1]), -used(g[1]), -face(g[1]), g[0]))
+        total, won, states = sum(c["fee"] for c in on), used(records), set()
+
+        def pair(n, sub):
+            return f'<b{"" if whole(n) else " class=zero"}>{self.cur(n)}</b><small>{sub}</small>'
+
+        def button(body, card, group, label, cls=""):
+            return (f'<button type="button"{cls and f" class={cls}"} data-card="{escape(card)}" data-group="{escape(group)}" aria-haspopup="dialog" '
+                    f'aria-label="{escape(label)}" title="{escape(label)}">{body}</button>')
+        body = ""
+        for name, rows in order:
+            body += (f'<tr><th scope="row">{button(escape(name), "", name, name, "mxExpand")}</th>'
+                     f'<td class="mxTotal">{button(pair(used(rows), self.cur(face(rows))), "", name, name + " · Total")}</td>')
+            for c in on:
+                own = [r for r in rows if r["card"] == c["id"]]
+                if not own:
+                    body += "<td></td>"
+                    continue
+                s = self.state(own)
+                states.add(s)
+                if s == "unknown":
+                    text = f"<b>?</b><small>{self.cur(face(own))}</small>"
+                elif all(r.get("award") and r["taken"] for r in own):
+                    text = pair(used(own), f"{len(own)} awards" if len(own) > 1 else "Free night" if "night" in own[0]["name"].lower() else "Award")
+                else:
+                    text = pair(used(own), self.cur(face(own)))
+                body += f'<td class="matrixCell {s}">{button(text, c["id"], name, " · ".join(filter(None, [c["name"], name, STATES.get(s)])))}</td>'
+            body += "</tr>"
+        legend = "".join(f'<span class="{s}">{STATES[s]}</span>' for s in ("redeemed", "open", "expired", "check") if s in states)
+        legend += "<span>? Unverified</span>" if "unknown" in states else ""
+        now = self.is_now(period)
+        renew = {k: v for k, v in d["renewals"].items() if now}
+        next_years = "–".join(sorted({renew[c["id"]][:4] for c in on if c["id"] in renew}))
+
+        def row(name, sub, tot, f):
+            return f'<tr><th scope="row">{name}<small>{sub}</small></th><td class="mxTotal">{tot}</td>{"".join(f"<td>{f(c)}</td>" for c in on)}</tr>'
+        heads = ""
+        for c in on:
+            color = self.card_color(c["id"])
+            look = f'background:linear-gradient(135deg,{mix(color, .62, "#0b0e0e")},{mix(color, .26, "#0b0e0e")})'
+            heads += f'<th scope="col">{button(f"""<span class="cardFace" style="{look}">{escape(c["name"])}</span>""", c["id"], "", c["name"] + " · all credits", "cardCoverage")}</th>'
+        table = (f'<table style="--cards:{len(on)}"><thead><tr><th scope="col">Per card</th><th class="mxTotal" scope="col">Total</th>{heads}</tr></thead><tbody class="financial">'
+                 + row("Net fee", "After credits &amp; benefits", f'<b>{self.cur(total - won)}</b><small>{f"{won / total * 100:.1f}% covered" if total else ""}</small>',
+                       lambda c: f'<b>{self.cur(c["fee"] - used(c["rows"]))}</b>')
+                 + row("Annual fee", f"Next renewal · {next_years}" if next_years else "Paid", f"<b>{self.cur(total)}</b>",
+                       lambda c: f'<b>{self.cur(c["fee"])}</b><small>{day(renew[c["id"]]) if c["id"] in renew else ""}</small>')
+                 + row("Credits &amp; benefits used", "Face value", pair(won, self.cur(face(records))), lambda c: pair(used(c["rows"]), self.cur(face(c["rows"]))))
+                 + f'</tbody><tbody id="creditRows">{body}</tbody></table>') if on else '<p class="note">No annual fees or card credits on record.</p>'
+        note = f'<p class="note" id="cardNote">No fees or credits{f" in {period}" if period else ""}: {escape(", ".join(idle))}.</p>' if idle else ""
+        return (f'<h2>Card fees and credits</h2><div class="mxLegend">{legend}</div>'
+                f'<div class="mxScroll" role="region" aria-label="Fees and credits by card" tabindex="0">{table}</div>{note}')
+
+    def credit_notes(self):
+        """What a press on a cell of the card table opens, one piece per record."""
+        out = []
+        for r in self.d["records"]:
+            facts = []
+            if r.get("award"):
+                value = f'Its estimated value is <span data-worth="{escape(r["award"])}|{r["worth"]}">{cash(self.worth(r["award"], r["worth"], 0))}</span>.' if r.get("worth") else ""
+                facts.append(f"The award covered a cost of {self.cur(r['used'])}. {value}" if r["taken"] else f"Not used yet. {value} Ends {day(r['until'], True)}.")
+            elif r.get("estimate"):
+                facts.append("Estimate: " + escape(r["note"]))
+            else:
+                facts.append(f"{self.cur(r['used'])} used of {self.cur(r['face'])} face value.")
+                facts += [f"{self.cur(r['lost'])} expired unused."] if r["lost"] else []
+                facts += [f"{self.cur(r['open'])} remains through {day(r['until'], True)}."] if r["open"] else []
+                facts += [f"{self.cur(r['unsure'])} could not be checked."] if r["unsure"] else []
+            if r.get("note") and not r.get("estimate"):
+                facts.append(escape(r["note"]))
+            if r.get("seen"):
+                facts.append(escape(r["seen"]))
+            if r["inTrips"] and r["used"]:
+                facts.append("Counted in “Cash avoided”, not in “Redeemed credits &amp; benefits”.")
+            title = f'<span class="ofCard">{escape(self.card[r["card"]]["name"])} · </span>{escape(r["name"])}<span class="ofYear"> · {r["year"]}</span>'
+            out.append({"year": r["year"], "card": r["card"], "group": r["category"],
+                        "html": f'<div class="benefitNote"><h4>{title}</h4><p class="fact">{facts[0]}</p>{"".join(f"<p>{x}</p>" for x in facts[1:])}</div>'})
+        return out
+
+    # ---- trips
+
+    def trips(self, period):
+        d = self.d
+        live = [t for t in d["trips"] if not period or t["year"] == period]
+        earlier = [t for t in d["trips"] if period and t["year"] < period and t["travel"] == period and not t["off"]]
+        if not live and not earlier:
+            return ""
+        counted = [t for t in live if not t["off"]]
+
+        def metric(name, value):
+            return f"<div><small>{name}</small><b>{value}</b></div>"
+
+        def row(t, dim):
+            net = None if t["normalized"] is None else t["normalized"] - (t["fees"] or 0)
+            title, *rest = t["name"].split(" · ")
+            label = "".join(f" · {x}" for x in rest) + (f" · {plural(t['nights'], 'night')}" if t["nights"] else "")
+            head = " · ".join(filter(None, [f"Booked {t['month']}", t["when"], t["person"], "For a guest" if t["guest"] else ""]))
+            if t["off"]:
+                inside = '<p class="note">Cancelled, so it does not count.</p>'
+            else:
+                points = f'<span data-worth="{escape(t["program"])}|{t["points"]}">{cash(self.worth(t["program"], t["points"], 0))}</span>' if t["points"] and self.program(t["program"])["rates"] else "—"
+                cpp = f"{100 * net / t['points']:.2f}" if net is not None and t["points"] and not t["certificates"] else "—"
+                inside = ("".join(['<div class="rhFields">'] + [f"<div>{n}<b>{self.cur(v)}</b></div>" for n, v in (
+                    ("Cash fallback price", t["fallback"]), ("Normalized cash price", t["normalized"]), ("Fees &amp; copay", t["fees"]))])
+                    + f'</div><p class="note">Cash avoided is the fallback price minus fees. {PRICES.get(t["price"], "Prices are estimates.")} {escape(t["priceNote"])}</p>'
+                    + f'<div class="rhResults">{metric("Points value", points)}{metric("Cents per point", cpp)}{metric("Value redeemed", self.cur(None if net is None else net - (t["cost"] or 0)))}</div>')
+            return (f'<tbody class="rhItem{" earlier" if dim else ""}"{" data-excluded" if t["off"] else ""}><tr class="bookLine"><td><button type="button" class="bookToggle" aria-expanded="false">'
+                    f'{self.tile(t["program"])}<span class="rhName">{escape(title)}<span class="tripLabel">{escape(label)}</span></span></button></td><td class="rhPaid">{escape(t["paid"])}</td>'
+                    f'<td class="rhVal">{"" if t["off"] else self.cur(t["cash"])}</td></tr><tr class="bookDetail" hidden><td colspan="3"><div class="rhBody"><small>{escape(head)}</small>{inside}</div></td></tr></tbody>')
+
+        def block(name, rows, total=True, dim=False):
+            if not rows:
+                return ""
+            label = f"{name} <small>{len(rows)}</small>"
+            if total:
+                return (f'<tbody class="rhGroup"><tr><th colspan="2" scope="rowgroup">{label}</th><td>{self.cur(sum(t["cash"] or 0 for t in rows))}</td></tr></tbody>'
+                        + "".join(row(t, dim) for t in rows))
+            inner = "".join(row(t, dim) for t in rows).replace('<tbody class="rhItem', '<tbody hidden class="rhItem')
+            return f'<tbody class="rhGroup"><tr><th colspan="2" scope="rowgroup"><button type="button" aria-expanded="false">{label}</button></th><td></td></tr></tbody>{inner}'
+        when = f"in {period}" if period else f"since {self.with_results[0]}"
+        by_date = lambda t: t["sort"]  # noqa: E731
+        return (f'<h2>Trips paid with points avoided {self.cur(sum(t["cash"] or 0 for t in counted))} in cash {when}</h2><table id="redeemTable">'
+                "<thead><tr><th>Trip</th><th>Paid with</th><th>Cash avoided</th></tr></thead>"
+                + block("Still ahead", sorted((t for t in counted if t["ahead"]), key=by_date))
+                + block("Trips to date", sorted((t for t in counted if not t["ahead"]), key=by_date, reverse=True))
+                + block("Cancelled, not counted", [t for t in live if t["off"]], total=False)
+                + block("Booked last year and counted there", sorted(earlier, key=by_date), total=False, dim=True) + "</table>")
+
+    # ---- status
+
+    def status(self):
+        s = self.d["status"]
+        if not any(s.values()):
+            return ""
+        bar = lambda share: f'<i style="width:{min(1, share) * 100:.2f}%"></i>'  # noqa: E731
+
+        def info(g):
+            until = g.get("until")
+            if until and re.fullmatch(r"\d{4}-\d\d-\d\d", until):
+                until = day(until, True)
+            elif until and re.fullmatch(r"\d{4}-\d\d", until):
+                until = f"{dt.date.fromisoformat(until + '-01'):%b %Y}"
+            body = f"<p>Valid through {escape(until)}.</p>" if until else "<p>No end date on record.</p>" if g.get("tier") else ""
+            body += f"<b>Keep {escape(g['tier'])}</b>" if g.get("tier") and g["lines"] else ""
+            for x in g["lines"]:
+                state = "Done" if x["value"] >= x["target"] else escape(x["left"]) + " left"
+                body += (f'<div class="stBar">{bar(x["value"] / x["target"])}</div><div class="stLine"><b>{escape(x["text"])}</b>'
+                         f'<span>{state}{" · " + day(g["by"]) if g.get("by") else ""}</span></div>')
+            body += f'<div class="stNote">Or {escape(", or ".join(g["or"]))}</div>' if g["or"] else ""
+            body += "".join(f'<div class="stNote">{escape(n)}</div>' for n in [g.get("action"), *g["notes"]] if n)
+            self.infos.append({"title": f"{g['name']} · {g.get('title') or g['tier']}", "html": body})
+            return len(self.infos) - 1
+
+        def goal(g):
+            return (f'<button type="button" class="goalBtn" data-info="{info(g)}" aria-haspopup="dialog"><span class="goalTitle">{self.tile(g["program"])}<span>{escape(g["title"])}<small>{escape(g["sub"])}</small></span></span>'
+                    f'<strong>{escape(g["togo"])}</strong><span class="goalMeta">{escape(g["meta"])}</span><span class="goalRail">{bar(g["share"])}</span>'
+                    f'<span class="goalAction">{escape(" ".join(filter(None, [g["action"], *(n for n in g["notes"] if n.endswith("nights."))])))}</span></button>')
+
+        def win(g):
+            c = self.program(g["program"])["color"]
+            a, b = mix(c, .22, "#0b0e0e"), mix(c, .46, "#0b0e0e")
+            return f'<div class="win" style="background:linear-gradient(120deg,{a},{b} 55%,{a})">{self.tile(g["program"])}<span>{escape(g["name"])}</span><b>{escape(g["tier"])}</b></div>'
+
+        def held(g):
+            return f'<button type="button" class="tierBtn" data-info="{info(g)}" aria-haspopup="dialog">{self.tile(g["program"])}<span>{escape(g["name"])}<b>{escape(g["tier"])}</b></span></button>'
+
+        def further(g):
+            return (f'<div class="stItem"><div class="stLine"><strong>{self.tile(g["program"])}{escape(g["name"])}</strong><span>{escape(g["title"])}</span></div><div class="stBar">{bar(g["share"])}</div>'
+                    + "".join(f'<div class="stNote">{escape(x["text"])}</div>' for x in g["lines"]) + (f'<div class="stNote">Or {escape(", or ".join(g["or"]))}</div>' if g["or"] else "")
+                    + (f'<div class="stNote">By {day(g["by"], True)}</div>' if g["by"] else "") + "</div>")
+
+        def block(title, cls, rows, f):
+            return f'<h3>{title}</h3><div class="{cls}">{"".join(map(f, rows))}</div>' if rows else ""
+        out = (block("Next goals", "stActive", s["next"], goal) + block(f"Top tiers through {int(self.d['as_of'][:4]) + 1}", "stWins", s["wins"], win)
+               + block("Other tiers you have", "stLinked", s["held"], held))
+        out += f'<details><summary>Goals further away</summary><div class="stGrid">{"".join(map(further, s["further"]))}</div></details>' if s["further"] else ""
+        return f'<h2>Status</h2><div id="statusProgress">{out}</div>'
+
+    # ---- deadlines
+
+    def deadlines(self):
+        d = self.d
+        if not d["deadlines"]:
+            return ""
+
+        def words(x):
+            return f"{x['action']} {x['what']}"
+        rows = "".join(f'<tr data-date="{x["date"]}"><td><b>{day(x["date"])}</b> <span>{x["date"][:4]}</span></td><td>{escape(x["program"])}</td>'
+                       f'<td>{escape(words(x))}</td><td><span class="chip"></span></td></tr>' for x in d["deadlines"])
+        plan = d["schedule"]
+        table = "".join(f'<tr><td>{day(x["date"], True)}</td><td>{self.cur(x["amount"])}</td></tr>' for x in plan)
+        extra = (f'<details><summary>{escape(plan[0]["account"])} · expiration schedule for {self.cur(sum(x["amount"] for x in plan))}</summary>'
+                 f"<table><thead><tr><th>Date</th><th>Amount</th></tr></thead><tbody>{table}</tbody></table></details>") if plan else ""
+        return ('<h2>Deadlines</h2><div class="filter"><div class="segments"><button type="button" data-soon="0">All</button><button type="button" data-soon="1">Next 90 days</button></div>'
+                '<span id="shown" aria-live="polite"></span></div><table id="dates"><thead><tr><th>Date</th><th>Program</th><th>What to do</th><th>Time left</th></tr></thead>'
+                f"<tbody>{rows}</tbody></table>{extra}")
+
+
+def _hash(text):
+    return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode() + "'"
+
+
+NAV = (("overview", "Overview"), ("inflow", "Sources"), ("overlap", "Cards"), ("redemptions", "Trips"), ("status", "Status"), ("awards", "Deadlines"))
+CLOSE = '<button type="button" class="mxClose" aria-label="Close" autofocus>×</button>'
+
+
+def render(data, notes=()):
+    """notes: sentences about what could not be read, shown with what is still missing."""
+    page = Page(data)
+    pieces, index = [], {}
+
+    def keep(key, text):
+        if text not in index:
+            index[text] = len(pieces)
+            pieces.append(text)
+        return key, index[text]
+    views = range(len(data["valuations"]))
+    book = dict(keep(f"year/{p}", page.results(p)) for p in page.periods())
+    for v in views:
+        wallet = page.wallet(v)
+        for p in page.periods():
+            book.update([keep(f"wallet/{p}/{v}", wallet if page.is_now(p) else ""), keep(f"inflow/{p}/{v}", page.flow(p, v)),
+                         keep(f"overlap/{p}/{v}", page.cards(p, v))])
+    book.update(keep(f"redemptions/{p}", page.trips(p)) for p in page.periods())
+    start = page.latest
+    first = {k: pieces[book[key]] for k, key in (("year", f"year/{start}"), ("wallet", f"wallet/{start}/0"), ("inflow", f"inflow/{start}/0"),
+                                                  ("overlap", f"overlap/{start}/0"), ("redemptions", f"redemptions/{start}"))}
+    now = page.is_now(start)
+    first["status"], first["awards"] = page.status(), page.deadlines()
+    show = {k: bool(v) and (now or k not in ("status", "awards")) for k, v in first.items()}
+    show["overview"] = show["year"] or show["wallet"]
+
+    def section(key, label="", extra=""):
+        return f'<section id="{key}"{label and f" aria-label={label}"}{"" if show[key] else " hidden"}><div class="piece">{first[key]}</div>{extra}</section>'
+    options = "".join(f'<option value="{p}"{" selected" if p == start else ""}>{p or f"{page.years[0]}–{page.years[-1]}"}</option>' for p in page.periods())
+    values = "".join(f'<option value="{i}"{" selected" if not i else ""}>{escape(v["name"])}</option>' for i, v in enumerate(data["valuations"]))
+    lines = [n for n in notes if n] + [m["text"] for m in data["missing"]]
+    missing = (f'<details id="coverage"><summary>What is still missing · {len(lines)}</summary>{"".join(f"<p>{escape(x)}</p>" for x in lines)}</details>' if lines else "")
+    script_data = {"pieces": pieces, "book": book, "start": start, "years": page.years, "resultYears": page.with_results, "symbol": page.symbol, "rate": data["rate"],
+                   "rates": {k: p["rates"] for k, p in data["programs"].items() if p["rates"]}, "credits": page.credit_notes(), "infos": page.infos,
+                   "results": {str(y): page.result(y) for y in page.with_results}, "cards": {k: c["name"] for k, c in page.card.items()}}
+    css = (ASSETS / "fw-tokens.css").read_text(encoding="utf-8") + (ASSETS / "report.css").read_text(encoding="utf-8")
+    js = (ASSETS / "report.js").read_text(encoding="utf-8")
+    payload = json.dumps(script_data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    policy = f"default-src 'none'; style-src 'unsafe-inline'; script-src {_hash(js)}; base-uri 'none'; form-action 'none'"
+    checked = f" · Point values checked {day(data['valuationsChecked'], True)}" if data.get("valuationsChecked") else ""
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{policy}">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Points and miles</title>
+<style>{css}</style></head>
+<body><main>
+<div class="bar"><h1>Points and miles <label for="reportPeriod">Period</label><select id="reportPeriod" autocomplete="off">{options}</select> <span class="by">(valued by <label for="pwChoice">Source of point values</label><select id="pwChoice" autocomplete="off">{values}</select>)</span></h1>
+<nav aria-label="Sections"><div class="links">{"".join(f'<a href="#{k}"{"" if show[k] else " hidden"}>{n}</a>' for k, n in NAV)}</div></nav></div>
+<p class="lead previewNote">The menus and pop-ups can’t run here, so this shows {start} valued by {escape(data["valuations"][0]["name"])}. For the rest, allow scripts or open the saved file in another browser.</p>
+<p class="lead" id="noResult" hidden></p>
+<div id="overview"{"" if show["wallet"] else ' class="alone"'}>{section("year")}{section("wallet", "Balances")}</div>
+{section("inflow")}
+{section("overlap")}
+{section("redemptions")}
+{section("status")}
+{section("awards")}
+{missing}
+<footer>Version {data["version"]} · Data as of {day(data["as_of"], True)}{checked}<br>Trip prices and the cashback rate are assumptions. Changing the rate affects this view only. Points sources under 1% are left out of the diagram.</footer>
+<dialog id="details" aria-labelledby="detailsTitle"><div class="mxHead"><h3 id="detailsTitle"></h3>{CLOSE}</div><div id="detailsBody"></div></dialog>
+</main>
+<script type="application/json" id="data">{payload}</script>
+<script>{js}</script>
+</body></html>
+"""

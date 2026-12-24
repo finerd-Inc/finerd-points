@@ -300,7 +300,9 @@
         "AS1",
         "AS2",
         "AS3"
-      ]
+      ],
+      "goal": "Free night",
+      "benefit": "An additional free night."
     },
     {
       "id": "60k-free-night",
@@ -311,7 +313,9 @@
         "AS1",
         "AS2",
         "AS3"
-      ]
+      ],
+      "goal": "Second free night",
+      "benefit": "Another free night."
     }
   ],
   "disagreements": [],

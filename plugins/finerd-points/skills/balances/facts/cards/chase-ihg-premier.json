@@ -368,7 +368,8 @@
         "I2",
         "I3",
         "I5"
-      ]
+      ],
+      "typical_points": 40000
     }
   ],
   "thresholds": [
@@ -380,7 +381,11 @@
       "sources": [
         "I1",
         "I3"
-      ]
+      ],
+      "adds": {
+        "metric": "nights",
+        "amount": 2
+      }
     },
     {
       "id": "15k-platinum-package",
@@ -391,7 +396,9 @@
         "I1",
         "I2",
         "I3"
-      ]
+      ],
+      "goal": "Platinum Elite and 15,000 points",
+      "benefit": "Platinum Elite status, 5 more nights and 15,000 points."
     },
     {
       "id": "40k-diamond",
@@ -402,7 +409,9 @@
         "I1",
         "I2",
         "I3"
-      ]
+      ],
+      "goal": "Diamond Elite",
+      "benefit": "Diamond Elite through the next calendar year."
     }
   ],
   "disagreements": [

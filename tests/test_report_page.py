@@ -1,0 +1,263 @@
+"""The report page: its numbers, where they come from, and that they show without scripts. All data is made up."""
+import datetime as dt
+import html
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "shared" / "lib"))
+import fpcollect as fc  # noqa: E402
+import fpfacts as ff  # noqa: E402
+import fpledger as fl  # noqa: E402
+import points_flow as pf  # noqa: E402
+import report  # noqa: E402
+import report_data as rd  # noqa: E402
+import report_page  # noqa: E402
+import status_goals as sg  # noqa: E402
+
+TODAY = dt.date(2026, 11, 16)
+CATALOG = ff.load_catalog(None)
+
+
+def put(led, ops):
+    fl.apply_batch(led, ops, fl.preview_batch(led, ops)[0])
+
+
+def history(led, source, account, rows, person="me"):
+    put(led, [{"op": "add_source", "id": source, "kind": "program", "name": source, "unit": "points",
+               "accounts": [{"id": account, "label": account, "person": person, "unit": "points", "inventory": account}]}])
+    rd_ = {"source": source, "account": account, "section": "activity", "read_id": f"r-{source}",
+           "requested": ["2025-01-01", "2026-11-16"], "covered": ["2025-01-01", "2026-11-16"], "state": "complete",
+           "terminal": "end of the list", "continuity": "running balance chains", "read_at": "2026-11-16T12:00:00Z",
+           "unit": "points", "rows": [dict(zip(("date", "amount", "description", "type", "status"), (*r, "posted"))) for r in rows]}
+    ops, _ = fc.plan_read(led, rd_)
+    put(led, ops)
+
+
+def household():
+    led = fl.new_ledger("Robin Example", storage="folder")
+    put(led, [
+        {"op": "add_person", "id": "p2", "name": "Sam Example", "consent": {"given": True, "on": "2026-01-01"}},
+        {"op": "add_inventory", "id": "hyatt", "kind": "program", "label": "World of Hyatt", "person": "me"},
+        {"op": "add_account", "id": "hyatt", "person": "me", "program": "world-of-hyatt", "nickname": "World of Hyatt", "unit": "points"},
+        {"op": "add_inventory", "id": "hilton2", "kind": "program", "label": "Hilton Honors", "person": "p2"},
+        {"op": "add_account", "id": "hilton2", "person": "p2", "program": "hilton-honors", "nickname": "Hilton Sam", "unit": "points"},
+        {"op": "add_card", "id": "gold", "person": "me", "nickname": "Amex Gold", "catalog_ref": "amex-gold", "held_from": "2025-01-01"},
+        {"op": "add_card", "id": "hy", "person": "me", "nickname": "Chase · World of Hyatt Visa Signature",
+         "catalog_ref": "chase-world-of-hyatt", "held_from": "2024-01-01"},
+        {"op": "add_card", "id": "shop", "person": "me", "nickname": "Shop Visa", "segment": "business", "rewards": "points"},
+        {"op": "add_card", "id": "flat", "person": "me", "nickname": "Flat Cash", "rewards": "cashback"},
+        {"op": "observe", "subject": "account:hyatt", "field": "balance", "value": 40000, "unit": "points",
+         "source": {"kind": "person"}, "as_of": "2026-11-15", "confidence": "confirmed"},
+        {"op": "observe", "subject": "benefit:gold/resy-credit/2025-H1", "field": "used_amount", "value": 50, "unit": "USD",
+         "source": {"kind": "person"}, "as_of": "2026-11-15", "confidence": "confirmed"},
+        {"op": "observe", "subject": "benefit:gold/lounge-visits/2026", "field": "actual_visits", "value": 2,
+         "source": {"kind": "person"}, "as_of": "2026-11-15", "confidence": "confirmed"},
+        {"op": "observe", "subject": "benefit:gold/lounge-visits/2026", "field": "confirmed_guest_visits", "value": 1,
+         "source": {"kind": "person"}, "as_of": "2026-11-15", "confidence": "confirmed"},
+        {"op": "add_cost", "id": "fee-hy", "date": "2026-02-01", "kind": "annual_fee", "amount": 95, "currency": "USD", "card": "hy"},
+        {"op": "add_cost", "id": "fee-gold", "date": "2026-03-01", "kind": "annual_fee", "amount": 325, "currency": "USD", "card": "gold"},
+        {"op": "add_redemption", "id": "t1", "person": "me", "program": "world-of-hyatt", "booked_on": "2026-05-10", "points": 30000,
+         "fees": 20, "fallback": 520, "normalized": 720, "status": "booked", "description": "Lake </script> Hotel · Suite", "kind": "hotel",
+         "nights": 2, "ends_on": "2026-06-03", "price_source": "looked_up"},
+        {"op": "add_redemption", "id": "t2", "person": "me", "program": "world-of-hyatt", "booked_on": "2026-06-10", "points": 0, "fees": 0,
+         "certificates": 1, "fallback": 180, "normalized": 200, "status": "booked", "description": "Harbour Inn", "ends_on": "2027-01-03"},
+        {"op": "add_redemption", "id": "t3", "person": "me", "program": "world-of-hyatt", "booked_on": "2026-07-10", "points": 9000,
+         "fees": 0, "fallback": 333, "normalized": 400, "status": "cancelled", "description": "Never went"},
+        {"op": "add_redemption", "id": "t4", "person": "me", "program": "world-of-hyatt", "booked_on": "2026-08-10", "points": 5000,
+         "fees": 10, "fallback": 100, "normalized": 100, "currency": "EUR", "fx_rate": 1.1, "fx_source": "ECB", "status": "booked", "description": "No rate yet"},
+        {"op": "set_setting", "key": "foregone_cashback_rate", "value": .02}])
+    del led["redemptions"][-1]["fx_rate"]  # possible in a ledger from before the rate was required
+    return led
+
+
+def transactions(led, rows):
+    accounts = {}
+    for c in led["cards"]:
+        c["finance_link"] = {"app": "csv", "account_id": f"x-{c['id']}"}
+        accounts[f"x-{c['id']}"] = {"id": f"x-{c['id']}", "name": c["nickname"], "currency": "USD", "scope": "all",
+                                    "coverage": {"from": "2026-01-01", "to": "2026-11-16", "complete": True}}
+    txns = [{"id": f"t{i}", "account_id": f"x-{card}", "date": day, "amount": amount, "currency": "USD", "direction": way, "kind": kind,
+             "description": text, "pending": False} for i, (card, day, amount, way, kind, text) in enumerate(rows)]
+    return accounts, txns
+
+
+SPEND = [("gold", "2026-04-01", 1000.0, "debit", "purchase", "Grocer"), ("gold", "2026-04-09", 100.0, "credit", "refund", "Grocer"),
+         ("shop", "2026-06-17", 3.88, "debit", "purchase", "PURCHASE INTEREST CHARGE"), ("shop", "2026-05-01", 2000.0, "debit", "purchase", "Paper supplier"), ("flat", "2026-05-02", 9000.0, "debit", "purchase", "Sofa")]
+
+
+def page_data(rows=SPEND, change=None):
+    led = household()
+    if change:
+        change(led)
+    accounts, txns = transactions(led, rows)
+    return rd.build(led, CATALOG, TODAY, accounts, txns)
+
+
+def visible(page):
+    """What a preview shows: the page without its scripts and without what is hidden."""
+    page = re.sub(r"<(script|style)\b.*?</\1>", "", page, flags=re.S)
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page)))
+
+
+class Results(unittest.TestCase):
+
+    def test_each_line(self):
+        r = rd.results(page_data(), 2026)
+        self.assertEqual(r["trips"], 500 + 180)              # cancelled out; no rate for the euro trip
+        self.assertEqual(r["unknown"], 1)
+        self.assertEqual(r["credits"], 45)                   # three lounge admissions at 15; the free night is in its trip
+        self.assertEqual(r["card_used"], 45 + 180)           # the card table shows both
+        self.assertEqual(r["fees"], 420)
+        self.assertAlmostEqual(r["opportunity"], (900 + 2000) * .02)  # refund netted, cash-back card left out
+        self.assertAlmostEqual(rd.results(page_data(), 2026, business=False)["opportunity"], 18)
+        self.assertAlmostEqual(r["profit"], 680 + 45 - 420 - 58)
+
+    def test_last_years_credit_told_today_counts_last_year(self):
+        d = page_data([("gold", "2025-04-01", 10.0, "debit", "purchase", "Kiosk")] + SPEND)
+        resy = {r["year"]: r["used"] for r in d["records"] if r["name"].startswith("Resy")}
+        self.assertEqual(resy, {2025: 50, 2026: 0})
+
+    def test_a_credit_counts_at_what_it_is_worth_to_the_person(self):
+        def half(led):
+            put(led, [{"op": "observe", "subject": "benefit:gold/resy-credit/2026-H1", "field": "used_amount", "value": 50, "unit": "USD",
+                       "source": {"kind": "person"}, "as_of": "2026-11-15", "confidence": "confirmed"},
+                      {"op": "set_setting", "key": "credit_values", "value": {"gold/resy-credit": .5}}])
+        self.assertEqual(rd.results(page_data(change=half), 2026)["credits"], 45 + 25)
+
+    def test_what_is_unknown_is_named(self):
+        text = " ".join(m["text"] for m in page_data()["missing"])
+        self.assertIn("No rate yet", text)
+        self.assertNotIn("Never went", text)
+
+    def test_the_text_report_says_the_same(self):
+        led = household()
+        md = report.to_markdown(report.build(led, TODAY))
+        self.assertIn("| Cash avoided on trips (fallback − fees) | $680 |", md)
+        self.assertIn("no card transactions on record", md)
+
+
+class Page(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = page_data()
+        cls.page = report_page.render(cls.data, ["Not read yet: Example Bank."])
+        cls.seen = visible(cls.page)
+
+    def test_the_numbers_show_where_scripts_are_blocked(self):
+        r = rd.results(self.data, 2026)
+        for key in ("income", "trips", "credits", "expenses", "fees", "opportunity", "profit"):
+            self.assertIn(report_page.cash(r[key]), self.seen, key)
+        for words in ("Net profit", "Lake", "Harbour Inn", "Still ahead", "World of Hyatt", "menus and pop-ups can’t run here",
+                      "Not read yet: Example Bank."):
+            self.assertIn(words, self.seen)
+        self.assertNotRegex(self.seen, r"\b(None|NaN|undefined|nan)\b")
+
+    def test_no_person_is_named(self):
+        for word in ("Robin", "Sam Example", "finerd points"):
+            self.assertNotIn(word, self.page)
+
+    def test_text_from_a_site_cannot_become_markup(self):
+        self.assertEqual(self.page.count("<script"), 2)
+        self.assertEqual(self.page.count("</script>"), 2)
+        self.assertIn("&lt;/script&gt;", self.page)
+
+    def test_nothing_is_loaded_from_outside(self):
+        self.assertIn("default-src 'none'", self.page)
+        self.assertNotRegex(self.page, r"""(?:src|href)=["']?(?:https?:)?//|url\(|@import""")
+
+    def test_every_menu_choice_has_its_piece(self):
+        d = json.loads(re.search(r'id="data">(.*?)</script>', self.page, re.S)[1])
+        periods, views = d["years"] + ([0] if len(d["years"]) > 1 else []), range(len(self.data["valuations"]))
+        for p in periods:
+            for key in [f"year/{p}", f"redemptions/{p}"] + [f"{k}/{p}/{v}" for k in ("wallet", "inflow", "overlap") for v in views]:
+                self.assertIn(d["book"][key], range(len(d["pieces"])))
+
+    def test_a_menu_choice_changes_the_values(self):
+        page = report_page.Page(self.data)
+        self.assertNotEqual(page.wallet(0), page.wallet(1))
+        rate = self.data["programs"]["world-of-hyatt"]["rates"][1]
+        self.assertIn(report_page.cash(40000 * rate / 100), page.wallet(1))
+
+    def test_old_browsers_can_read_it(self):
+        for name in ("report.js", "report.css"):
+            text = (ROOT / "shared" / "assets" / name).read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"color-mix|:has\(|hasOwn|replaceAll|groupBy|structuredClone|\?\.|\?\?|=>", name)
+
+    def test_an_empty_ledger_makes_a_page(self):
+        led = fl.new_ledger("Robin Example", storage="folder")
+        self.assertIn("Financial results", visible(report_page.render(rd.build(led, CATALOG, TODAY))))
+
+
+class Flow(unittest.TestCase):
+
+    def test_sources_and_transfers(self):
+        led = household()
+        history(led, "hyatt-site", "hyatt", [("2026-02-01", 60000, "Bonus points after spend, new cardmember offer", "bonus"),
+                                             ("2026-03-01", 5000, "Transfer from bank partner", "transfer_in"),
+                                             ("2026-04-01", 1200, "Stay at Harbour Inn", "activity")])
+        rows = pf.flow(led, TODAY)["rows"]
+        self.assertEqual(sum(r[3] for r in rows), 61200)     # a transfer is not income
+        self.assertIn(1200, [r[3] for r in rows if r[1] == "stays"])
+
+    def test_a_second_persons_purchase_is_found_and_offered(self):
+        led = household()
+        history(led, "hilton-site", "hilton2", [("2026-09-02", 100000, "Purchased points", "purchase")], person="p2")
+        accounts, txns = transactions(led, [("shop", "2026-09-01", 480.0, "debit", "purchase", "HILTON HONORS BY POINTS")])
+        found = pf.purchases(led, txns, TODAY)
+        self.assertEqual([p["why"] for p in found["problems"]], ["not a cost yet"])
+        self.assertEqual((found["proposals"][0]["amount"], found["proposals"][0]["person"]), (480.0, "p2"))
+        put(led, found["proposals"])
+        self.assertEqual(pf.purchases(led, txns, TODAY)["problems"], [])
+
+    def test_a_booking_without_a_trip_is_offered_without_a_price(self):
+        led = household()
+        history(led, "hyatt-site", "hyatt", [("2026-05-10", -30000, "Free night booking", "redemption"), ("2026-09-10", -12000, "Free night booking", "redemption")])
+        trips = pf.missing_trips(led, TODAY)
+        self.assertEqual([t["points"] for t in trips], [12000])  # the one of May is in the ledger
+        self.assertIsNone(pf.trip_proposals(trips)[0]["fallback"])
+
+
+class Goals(unittest.TestCase):
+
+    def _hyatt(self, nights):
+        led = household()
+        put(led, [{"op": "observe", "subject": "account:hyatt", "field": f, "value": v, "source": {"kind": "person"}, "as_of": "2026-11-15",
+                   "confidence": "confirmed"} for f, v in (("status_tier", "Explorist"), ("qualifying_nights_2026", nights))])
+        return sg.compute(led, CATALOG, TODAY)
+
+    def test_near_is_next_and_far_is_further(self):
+        self.assertIn("Globalist", [g["title"] for g in self._hyatt(56)["next"]])
+        self.assertIn("Globalist", [g["title"] for g in self._hyatt(12)["further"]])
+
+
+class Missed(unittest.TestCase):
+
+    def test_a_charge_on_another_card_is_listed_not_counted(self):
+        led = household()
+        accounts, txns = transactions(led, SPEND + [("shop", "2026-10-01", 80.0, "debit", "purchase", "RESY BISTRO")])
+        hits = rd.missed_candidates(led, CATALOG, accounts, txns, TODAY, 2026)
+        self.assertIn(("gold", "resy-credit"), [(h["card"], h["benefit"]) for h in hits])
+        self.assertEqual(rd.results(rd.build(led, CATALOG, TODAY, accounts, txns), 2026)["credits"], 45)
+
+
+class Command(unittest.TestCase):
+
+    def test_the_command_writes_the_page(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            led = Path(d) / "ledger.json"
+            led.write_text(json.dumps(household()))
+            p = subprocess.run([sys.executable, str(ROOT / "shared" / "lib" / "report.py"), "--ledger", str(led), "--today", "2026-11-16",
+                                "--html", str(Path(d) / "r.html")], capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn("$680", visible((Path(d) / "r.html").read_text(encoding="utf-8")))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -647,11 +647,13 @@ REQUIRED = {
 ALLOWED = {
     "add_person": {"id", "name", "consent", "role", "note"},
     "add_card": {"id", "person", "nickname", "catalog_ref", "variant", "last4", "opened_on", "anniversary",
-                 "finance_link", "note"},
+                 "finance_link", "note", "segment", "held_from", "closed_on", "rewards"},
     "add_account": {"id", "person", "program", "nickname", "unit", "finance_link", "note"},
     "add_redemption": {"id", "person", "program", "booked_on", "points", "fees", "fallback", "normalized",
                        "status", "description", "note", "source", "purchased_points_cost", "cancellation_fee",
-                       "cancelled_on", "currency", "fx_rate", "fx_source"},
+                       "cancelled_on", "currency", "fx_rate", "fx_source", "kind", "starts_on", "ends_on",
+                       "nights", "certificates", "for_guest", "paid_with", "wallet_credit", "price_source",
+                       "price_note", "booked_approx"},
     "add_cost": {"id", "date", "kind", "amount", "currency", "card", "program", "person", "description",
                  "source", "redemption", "fx_rate", "fx_source", "note"},
     "add_certificate": {"id", "account", "type", "issued_on", "expires_on", "value_cap", "source", "note"},
@@ -665,21 +667,31 @@ ALLOWED = {
     "external": {"target", "action", "payload", "summary", "app", "subject", "match_key"},
 }
 AMENDABLE = {
-    "cards": ("nickname", "anniversary", "opened_on", "finance_link", "last4", "person", "catalog_ref", "variant"),
+    "cards": ("nickname", "anniversary", "opened_on", "finance_link", "last4", "person", "catalog_ref", "variant",
+              "segment", "held_from", "closed_on", "rewards"),
     "accounts": ("nickname", "finance_link", "person", "program"),
     "redemptions": ("status", "fees", "fallback", "normalized", "points", "booked_on", "cancellation_fee",
-                    "cancelled_on", "purchased_points_cost", "description", "currency", "fx_rate", "fx_source"),
-    "costs": ("amount", "date", "kind", "currency", "fx_rate", "fx_source", "description", "card"),
+                    "cancelled_on", "purchased_points_cost", "description", "currency", "fx_rate", "fx_source",
+                    "kind", "starts_on", "ends_on", "nights", "certificates", "for_guest", "paid_with",
+                    "wallet_credit", "price_source", "price_note", "booked_approx"),
+    "costs": ("amount", "date", "kind", "currency", "fx_rate", "fx_source", "description", "card", "program", "person"),
     "certificates": ("expires_on", "type", "value_cap", "issued_on"),
     "signup_offers": ("deadline", "spend", "bonus", "start_date"),
 }
 DATE_FIELDS = ("booked_on", "date", "issued_on", "expires_on", "opened_on", "deadline", "cancelled_on",
-               "start_date")
-MONEY_FIELDS = ("fees", "fallback", "normalized", "amount", "purchased_points_cost", "cancellation_fee", "spend")
+               "start_date", "starts_on", "ends_on", "held_from", "closed_on")
+MONEY_FIELDS = ("fees", "fallback", "normalized", "amount", "purchased_points_cost", "cancellation_fee", "spend",
+                "wallet_credit")
 COST_KINDS = ("annual_fee", "points_purchase", "tool", "cancellation_fee", "other")
 REDEMPTION_STATUS = ("booked", "cancelled", "cancelled_with_fee")
+CHOICES = {"segment": ("personal", "business"), "rewards": ("points", "cashback"),
+           "price_source": ("person", "looked_up", "estimate")}  # where a trip's cash price came from
+TRIP_KINDS = ("hotel", "flight", "car", "other")
+COUNT_FIELDS = ("nights", "certificates")
+FLAG_FIELDS = ("for_guest", "booked_approx")
 SETTINGS_KEYS = ("foregone_cashback_rate", "foregone_cashback_exclusions", "calendar_min_value",
-                 "reminder_days_before", "stale_after_days", "credit_values")
+                 "reminder_days_before", "stale_after_days", "credit_values", "lounge_visit_value",
+                 "phone_cover_value")
 SETUP_KEYS = ("storage", "location", "calendar_id", "timezone", "household_mode", "report_currency",
               "finance_app", "first_run_notice_shown", "history_from")
 # Keys a destination must echo back before a write counts as confirmed.
@@ -716,6 +728,12 @@ def _check_value(op, i, k):
     if k == "anniversary" and v is not None and not (isinstance(v, str) and re.match(r"^\d{2}-\d{2}$", v)
                                                       and is_date("2024-" + v)):
         raise LedgerError(f"Step {i + 1}: anniversary is MM-DD (for example 03-13).")
+    if k in CHOICES and v is not None and v not in CHOICES[k]:
+        raise LedgerError(f"Step {i + 1}: {k} must be one of {', '.join(CHOICES[k])}.")
+    if k in COUNT_FIELDS and v is not None and not (isinstance(v, int) and not isinstance(v, bool) and v >= 0):
+        raise LedgerError(f"Step {i + 1}: {k} must be a whole number of 0 or more.")
+    if k in FLAG_FIELDS and v is not None and not isinstance(v, bool):
+        raise LedgerError(f"Step {i + 1}: {k} must be true or false.")
     if k == "last4" and v not in (None, "") and not re.match(r"^\d{4}$", str(v)):
         raise LedgerError(f"Step {i + 1}: last4 must be exactly four digits.")
 
@@ -783,6 +801,10 @@ def _check_op(led, op, i, staged_ids):
             raise LedgerError(f"Step {i + 1}: cost kind must be one of {', '.join(COST_KINDS)}.")
         if kind == "add_redemption" and op["status"] not in REDEMPTION_STATUS:
             raise LedgerError(f"Step {i + 1}: redemption status must be one of {', '.join(REDEMPTION_STATUS)}.")
+        if kind == "add_redemption" and op.get("kind") not in (None,) + TRIP_KINDS:
+            raise LedgerError(f"Step {i + 1}: redemption kind must be one of {', '.join(TRIP_KINDS)}.")
+        if kind == "add_redemption" and op.get("starts_on") and op.get("ends_on") and op["ends_on"] < op["starts_on"]:
+            raise LedgerError(f"Step {i + 1}: ends_on is before starts_on.")
         if kind == "add_person":
             if not isinstance(op["consent"], dict) or not op["consent"].get("given"):
                 raise LedgerError(f"Step {i + 1}: a person is added only with their consent.")
@@ -844,6 +866,8 @@ def _check_op(led, op, i, staged_ids):
             raise LedgerError(f"Step {i + 1}: setting must be one of {', '.join(SETTINGS_KEYS)}.")
         if op["key"] == "foregone_cashback_rate" and not (_num(op["value"]) and op["value"] < 1):
             raise LedgerError(f"Step {i + 1}: the cash-back rate is a fraction, for example 0.02 for 2%.")
+        if op["key"] in ("lounge_visit_value", "phone_cover_value") and not _num(op["value"]):
+            raise LedgerError(f"Step {i + 1}: {op['key']} is an amount of 0 or more in the report currency.")
     elif kind == "set_setup":
         if op["key"] not in SETUP_KEYS:
             raise LedgerError(f"Step {i + 1}: setup key must be one of {', '.join(SETUP_KEYS)}.")

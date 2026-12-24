@@ -25,33 +25,40 @@ import fpfacts as ff  # noqa: E402
 import fpledger as fl  # noqa: E402
 
 
-def summarize(led, catalog, accounts, txns, year):
+def card_segment(card, catalog):
+    """What the person said about the card, else the issuer's own kind of card."""
+    return card.get("segment") or (catalog["cards"].get(card.get("catalog_ref") or "") or {}).get("segment", "personal")
+
+
+def summarize(led, catalog, accounts, txns, year, until=None):
     words = [w for w in (led["_meta"]["settings"].get("foregone_cashback_exclusions") or []) if w]
     rx = [re.compile(r"(?<![a-z0-9])" + re.escape(w.lower()) + r"(?![a-z0-9])") for w in words]
     report = led["_meta"]["setup"]["report_currency"]
     out = {"year": year, "personal": {"spend": 0.0, "excluded": 0.0}, "business": {"spend": 0.0, "excluded": 0.0},
            "by_card": [], "notes": []}
-    ys, ye = dt.date(year, 1, 1), dt.date(year, 12, 31)
+    ys, ye = dt.date(year, 1, 1), min(dt.date(year, 12, 31), until or dt.date.max)
     for card in led["cards"]:
         link = card.get("finance_link") or {}
+        since = card.get("opened_on") or card.get("held_from") or ""
         acc = accounts.get(link.get("account_id"))
         if not acc:
-            if card.get("opened_on") and card["opened_on"][:4] > str(year):
+            if since[:4] > str(year):
                 continue
             out["notes"].append(f"{card['nickname']}: no transactions supplied; its spend is not included.")
             continue
-        if card.get("opened_on") and card["opened_on"][:4] > str(year):
+        if since[:4] > str(year):
             continue  # opened after this year: no spend to count
         if acc.get("scope") != "all":
             out["notes"].append(f"{card['nickname']}: the supplied transactions are a filtered search, not every "
                                 f"transaction of {year}; its spend is not counted. Fetch all transactions "
                                 f"(normalize.py finerd --all-transactions) or use a CSV export.")
             continue
-        seg = (catalog["cards"].get(card.get("catalog_ref") or "") or {}).get("segment", "personal")
+        seg = card_segment(card, catalog)
         spend = excluded = 0.0
         foreign = 0
         for t in txns:
-            if t["account_id"] != link["account_id"] or not t["date"].startswith(str(year)) or t.get("pending"):
+            if t["account_id"] != link["account_id"] or not t["date"].startswith(str(year)) or t.get("pending") \
+                    or t["date"] > ye.isoformat():
                 continue
             if t["currency"] != report:
                 foreign += 1
@@ -59,12 +66,12 @@ def summarize(led, catalog, accounts, txns, year):
             text = " ".join(str(t.get(k) or "") for k in ("description", "merchant", "category")).lower()
             sign = 1 if (t["direction"] == "debit" and t["kind"] == "purchase") else \
                 -1 if (t["direction"] == "credit" and t["kind"] == "refund") else 0
-            if not sign:
-                continue
+            if not sign or re.search(r"\binterest charge\b|\bannual (membership )?fee\b|\blate fee\b", text):
+                continue  # some banks list these as purchases; they are not spending
             spend += sign * t["amount"]
             if any(r.search(text) for r in rx):
                 excluded += sign * t["amount"]
-        cov = cr.coverage_state(acc, ys, ye)
+        cov = cr.coverage_state(acc, max(ys, dt.date.fromisoformat(since)) if since else ys, ye)
         out[seg]["spend"] += spend
         out[seg]["excluded"] += excluded
         out["by_card"].append({"card": card["id"], "segment": seg, "spend": round(spend, 2),

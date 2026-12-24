@@ -11,15 +11,31 @@ The ledger is `<folder>/ledger.json` (default folder `~/finerd points`); every c
 `ledger.py preview --folder <folder> --batch <file>` and `ledger.py apply --folder <folder> --batch <file> --confirm <hash>`.
 
 ## The report (shown after every collection and refresh)
-`python3 scripts/report.py --ledger <folder>/ledger.json` (add `--transactions *.txns.json` when the person
-has a finance app; it is optional). It prints the report and writes the page to
-`<folder>/reports/report-<YYYY-MM-DD>.html`. Show the markdown it prints, in its order: what is not read yet (if anything); balances with date, source and link; credits with allowance, used, left and
-deadline; deadlines in the coming weeks and those whose date is unknown; Year in Review with its
-completeness; what was read for each program and card (balance, history, awards, credits) and what
-could not be read and why; the 60-day refresh note. Where the host can show a page,
-show the HTML; otherwise tell the person where the file is. An aggregator's value (AwardWallet) is shown
-only with its own age and is never counted. Totals marked preliminary wait for the person's decision on
-rows that may be the same; ask them.
+`python3 scripts/report.py --ledger <folder>/ledger.json` (add `--transactions *.txns.json` only for card
+data that is not in the folder's archive yet). It prints the report and writes the page to
+`<folder>/reports/report-<YYYY-MM-DD>.html`: financial results, balances at published point values, where the
+points came from, card fees and credits, trips, status goals and deadlines, with a menu for the year and for the
+source of point values. The page is finished as it is: never edit the HTML and never type a number into it. A wrong
+or missing number is corrected in the ledger, then the report is built again.
+
+Before you show it, close the gaps the script lists under «Still missing»:
+1. `python3 scripts/points_flow.py --ledger <folder>/ledger.json propose` compares the program histories of
+   **every** household member with the recorded costs and trips. `proposals` are ready ledger operations: bought
+   points whose card charge was found, and bookings without a trip. `questions` are for the person. Fill in the
+   trips as in `references/year-in-review-formula.md` («The report page»), then preview and apply one batch.
+2. `python3 scripts/report_data.py --ledger <folder>/ledger.json --missed` lists charges on other cards that may have
+   fitted a credit still unused. Check each against the credit's terms; record what holds as `missed_purchase`.
+3. Ask what only the person knows, in one short list: cash prices they would have paid, lounge visits, which cards
+   are for business, credits the bank did not show. Each input is in the table of that reference, with where it
+   comes from. What stays unknown is left empty and shown as missing.
+4. Build the report again.
+
+Show the markdown in its order: what is not read yet; balances with date and source; credits; deadlines and those
+whose date is unknown; the yearly result with what is missing; what was read and what could not be read and why;
+the 60-day refresh note. Where the host can show a page, show the HTML; otherwise say where the file is. It can be
+sent to somebody else: people are called Player 1 and Player 2 in it, and all numbers show in a chat or mail preview
+too, where the menus do not work. An aggregator's value (AwardWallet) is shown only with its own age and is never
+counted. Totals marked preliminary wait for the person's decision on rows that may be the same; ask them.
 
 ## Contract
 - **Triggers:** yearly result, Year in Review, «did it pay off», comparison with their sheet.
@@ -33,9 +49,10 @@ rows that may be the same; ask them.
   amounts without a currency rate, no cash-back rate or spend), show that warning first, ask for the
   missing data, and never present the numbers as final; never invent a price or a rate.
 
-Not in this version: «keep or cancel this card» and status forecasts — say so plainly.
+Not in this version: «keep or cancel this card» — say so plainly.
 
-## Steps
+## Comparing with the person's own sheet
+Only for this comparison; the report itself needs none of these steps.
 1. Check inputs: redemptions booked in the year (points, fees, fallback, normalized), costs, the
    cash-back rate and exclusions in settings (ask if unset).
 2. Check `scripts/cardstore.py --folder <folder> coverage` first. The report, credits and
@@ -64,9 +81,7 @@ Not in this version: «keep or cancel this card» and status forecasts — say s
    (`{"cash_avoided":…,"value_redeemed":…,"points_purchased":…,"tools":…,"annual_fees":…,
    "foregone_cashback":…,"net_fallback":…,"net_value":…}`) and add `--compare sheet.json`;
    differences only the person can explain go into `--explain explain.json` ({line: text}).
-5. HTML page: run yir.py again with `--format json > yir.json`, then
-   `python3 scripts/render_report.py --ledger <folder>/ledger.json --yir yir.json [--credits credits.json]
-   [--expirations expirations.json] --out report.html --title "Points & Miles — <name>, <year>"`.
+5. HTML page: `report.py` above writes it. There is no second page to build.
 6. Present: net result at fallback and at value; the lines; credits as a separate line (each valued
    at what the person says it is worth, setting `credit_values`); the rules that matter here (a
    cancelled redemption removed, purchased points counted once, unredeemed points excluded).

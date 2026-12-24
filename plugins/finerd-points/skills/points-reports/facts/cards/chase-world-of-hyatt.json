@@ -166,7 +166,8 @@
         "H1",
         "H2",
         "H3"
-      ]
+      ],
+      "typical_points": 12000
     },
     {
       "id": "spending-free-night",
@@ -192,7 +193,9 @@
       "sources": [
         "H1",
         "H2"
-      ]
+      ],
+      "goal": "Category 1-4 free night",
+      "benefit": "One more Category 1-4 free night."
     },
     {
       "id": "5k-elite-nights",
@@ -202,7 +205,11 @@
       "sources": [
         "H1",
         "H2"
-      ]
+      ],
+      "adds": {
+        "metric": "nights",
+        "amount": 2
+      }
     }
   ],
   "disagreements": [],
