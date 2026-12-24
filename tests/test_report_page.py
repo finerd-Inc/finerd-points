@@ -223,6 +223,71 @@ class Flow(unittest.TestCase):
         self.assertIsNone(pf.trip_proposals(trips)[0]["fallback"])
 
 
+class SmallRows(unittest.TestCase):
+
+    def test_a_row_kept_as_a_sentence_still_counts(self):
+        rows = pf.account_rows([
+            {"id": "a", "date": "2026-02-01", "type": "earning", "metrics": {"detail": "Welcome gift +750 points, Lakeside Inn"}},
+            {"id": "b", "date": "2026-02-02", "type": "duty_free_qpoints", "metrics": {"miles": 7}},
+            {"id": "c", "date": "2026-02-03", "type": "tier_bonus", "metrics": {"tier_bonus": 40}}])
+        self.assertEqual([(r["id"], r["points"]) for r in rows], [("a", 750), ("c", 40)])
+
+    def test_a_hotels_welcome_is_a_stay_and_a_cards_welcome_is_not(self):
+        led = household()
+        history(led, "hyatt-site", "hyatt", [("2026-04-01", 500, "Welcome bonus, Lakeside Inn", None), ("2026-04-02", 60000, "Welcome bonus, new account", None)])
+        got = {r[1]: r[3] for r in pf.flow(led, TODAY)["rows"]}
+        self.assertEqual(got, {"stays": 500, "signup_bonus": 60000})
+
+    def test_labels_keep_what_is_too_small_to_draw(self):
+        led = household()
+        history(led, "hyatt-site", "hyatt", [("2026-04-01", 100000, "Stay at Lakeside Inn", None)])
+        put(led, [{"op": "add_inventory", "id": "hilton1", "kind": "program", "label": "Hilton Honors", "person": "me"},
+                  {"op": "add_account", "id": "hilton1", "person": "me", "program": "hilton-honors", "nickname": "Hilton", "unit": "points"}])
+        history(led, "hilton-site", "hilton1", [("2026-04-02", 1000, "Stay at Harbour Hotel", None)])
+        data = rd.build(led, CATALOG, TODAY)
+        page = report_page.Page(data)
+        view = 0
+        full = sum(page.worth(p, n, view) for y, s, p, n in data["flow"])
+        text = visible(page.flow(2026, view))
+        self.assertEqual(len(data["flow"]), 2)
+        self.assertNotIn("Hilton", text)
+        self.assertIn(f"{full:,.0f}", text)
+
+
+class Fees(unittest.TestCase):
+
+    def test_a_fee_from_before_the_first_trip_is_in_its_year_and_in_all_years(self):
+        def older(led):
+            put(led, [{"op": "add_cost", "id": "fee-old", "date": "2024-05-20", "kind": "annual_fee", "amount": 71, "currency": "USD", "card": "hy"}])
+        data = page_data(change=older)
+        page = report_page.Page(data)
+        view = 0
+        self.assertNotIn(2024, data["resultYears"])
+        self.assertIn("$71", visible(page.cards(2024, view)))
+        self.assertIn(f"${71 + 95 + 325}", visible(page.cards(None, view)))
+        self.assertIn("$420", visible(page.cards(2026, view)))
+
+
+class Terms(unittest.TestCase):
+
+    def test_a_credit_counts_only_from_the_day_it_existed(self):
+        def held(led):
+            put(led, [{"op": "add_card", "id": "plat", "person": "me", "nickname": "Business Platinum", "catalog_ref": "amex-business-platinum", "held_from": "2025-01-01"},
+                      {"op": "add_card", "id": "ihg", "person": "me", "nickname": "IHG Premier", "catalog_ref": "chase-ihg-premier", "held_from": "2025-01-01"}])
+        accounts, _ = transactions(household(), [])
+        led = household()
+        held(led)
+        accounts, txns = transactions(led, [("gold", "2025-04-01", 10.0, "debit", "purchase", "Grocer"), *SPEND])
+        face = {(r["card"], r["year"], r["name"]): r["face"] for r in rd.build(led, CATALOG, TODAY, accounts, txns)["records"]}
+        self.assertNotIn(("plat", 2025, "ChatGPT Business credit"), face)
+        self.assertEqual(face["plat", 2026, "ChatGPT Business credit"], 300)
+        self.assertEqual([face["plat", 2025, n] for n in ("Dell credit, terms until June 2025", "Dell credit", "Adobe credit, terms until June 2025")], [200, 150, 150])
+        self.assertNotIn(("plat", 2026, "Dell credit, terms until June 2025"), face)
+        self.assertEqual(face["plat", 2025, "Lodging credit"], 300)
+        self.assertFalse([k for k in face if k[:2] == ("ihg", 2025) and ("voucher" in k[2] or "Airline" in k[2])])
+        self.assertEqual(face["ihg", 2026, "IHG food-and-beverage voucher"], 25)
+
+
 class Goals(unittest.TestCase):
 
     def _hyatt(self, nights):

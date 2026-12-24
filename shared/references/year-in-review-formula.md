@@ -60,6 +60,10 @@ other costs − opportunity cost (the cash-back rate × net purchases, cash-back
 - Points are valued by `facts/valuations.json`: six published sources and their average, «Blended average». Tiers and
   goals come from `facts/status.json` and the cards' thresholds. A goal is «next» when it is nearly done or this
   year's pace reaches it.
+- Face value of a card's credits is what its terms gave for the days it was held and the credit existed. A credit that
+  opens only after a set amount of spending counts once it is used. Lounge visits and phone cover count when used.
+- A card fee counts in the year it was paid, also in a year without any trip or spending on record.
+- The points diagram draws programs from 1% of the total; its labels carry the full totals.
 
 Where each input comes from. Nothing is filled in silently: what is unknown is listed under «Still missing».
 

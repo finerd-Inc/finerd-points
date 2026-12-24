@@ -44,7 +44,7 @@ function draw() {
   $('#overview').className = $('#wallet').hidden ? 'alone' : '';
   var only = p && D.resultYears.indexOf(p) < 0;
   $('#noResult').hidden = !only;
-  $('#noResult').textContent = only ? 'For ' + p + ' only points sources are on record. Fees, spending and trips start in ' + D.resultYears[0] + '.' : '';
+  $('#noResult').textContent = only ? 'For ' + p + ' only points sources and card fees are on record. Spending and trips start in ' + D.resultYears[0] + '.' : '';
   links.forEach(function (a) { a.hidden = $(a.hash).hidden; });
 }
 

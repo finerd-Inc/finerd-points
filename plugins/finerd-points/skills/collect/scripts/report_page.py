@@ -171,7 +171,7 @@ class Page:
 
     def wallet(self, view):
         b = self.d["balances"]
-        rows = sorted(({**r, "value": math.floor(self.worth(r["program"], r["amount"], view) + .5)} for r in b["rows"]), key=lambda r: -r["value"])  # rounded first: the rows add up to the total
+        rows = sorted(({**r, "value": self.worth(r["program"], r["amount"], view)} for r in b["rows"]), key=lambda r: -r["value"])
         if not rows:
             return ""
         total = sum(r["value"] for r in rows)
@@ -233,9 +233,10 @@ class Page:
             old["points"] += r["points"]
             old["value"] += r["value"]
         rows = list(merged.values())
-        ps = {k for k, v in by("p").items() if v >= total * .01}
+        S, P = by("s"), by("p")  # labels carry the full totals, also of what is too thin to draw
+        ps = {k for k, v in P.items() if v >= total * .01}
         rows = [r for r in rows if r["p"] in ps]
-        S, P = by("s"), by("p")
+        S, P = {k: v for k, v in S.items() if any(r["s"] == k for r in rows)}, {k: v for k, v in P.items() if k in ps}
         top = {(k, n): max(r["value"] for r in rows if r[k] == n) for k, book in (("s", S), ("p", P)) for n in book}
         left, right = sorted(S, key=lambda k: -S[k]), sorted(P, key=lambda k: -P[k])
 
@@ -317,13 +318,13 @@ class Page:
         return self.program(award)["color"] if award else CARD_HUES[list(self.card).index(cid) % len(CARD_HUES)]
 
     def cards(self, period, view):
-        d, years = self.d, self.shown_years(period)
-        if not years or not d["cards"]:
+        d, years = self.d, [y for y in self.years if not period or y == period]  # fees may be older than any trip or spending
+        if not d["cards"] or not self.shown_years(period) and not any(d["fees"].get(str(y)) for y in years):
             return ""
         records = [r for r in d["records"] if r["year"] in years]
         used = lambda rows: sum(r["used"] for r in rows)  # noqa: E731
         face = lambda rows: sum(self.face(r, view) for r in rows)  # noqa: E731
-        cards = [{**c, "fee": sum(d["money"][str(y)]["fees"].get(c["id"], 0) for y in years), "rows": [r for r in records if r["card"] == c["id"]]}
+        cards = [{**c, "fee": sum(d["fees"].get(str(y), {}).get(c["id"], 0) for y in years), "rows": [r for r in records if r["card"] == c["id"]]}
                  for c in d["cards"]]
         on = sorted((c for c in cards if c["fee"] or used(c["rows"]) or face(c["rows"])), key=lambda c: (-c["fee"], c["name"]))
         idle = [c["name"] for c in cards if c["id"] not in {x["id"] for x in on}]
@@ -372,11 +373,11 @@ class Page:
             look = f'background:linear-gradient(135deg,{mix(color, .62, "#0b0e0e")},{mix(color, .26, "#0b0e0e")})'
             heads += f'<th scope="col">{button(f"""<span class="cardFace" style="{look}">{escape(c["name"])}</span>""", c["id"], "", c["name"] + " · all credits", "cardCoverage")}</th>'
         table = (f'<table style="--cards:{len(on)}"><thead><tr><th scope="col">Per card</th><th class="mxTotal" scope="col">Total</th>{heads}</tr></thead><tbody class="financial">'
-                 + row("Net fee", "After credits &amp; benefits", f'<b>{self.cur(total - won)}</b><small>{f"{won / total * 100:.1f}% covered" if total else ""}</small>',
+                 + row("Net fee", "After credits &amp; benefits" if records else "No credits on record", f'<b>{self.cur(total - won)}</b><small>{f"{won / total * 100:.1f}% covered" if total and won else ""}</small>',
                        lambda c: f'<b>{self.cur(c["fee"] - used(c["rows"]))}</b>')
                  + row("Annual fee", f"Next renewal · {next_years}" if next_years else "Paid", f"<b>{self.cur(total)}</b>",
                        lambda c: f'<b>{self.cur(c["fee"])}</b><small>{day(renew[c["id"]]) if c["id"] in renew else ""}</small>')
-                 + row("Credits &amp; benefits used", "Face value", pair(won, self.cur(face(records))), lambda c: pair(used(c["rows"]), self.cur(face(c["rows"]))))
+                 + row("Credits &amp; benefits used", "Face value", pair(won, self.cur(face(records))), lambda c: pair(used(c["rows"]), self.cur(face(c["rows"])))) * bool(records)  # a year with fees only says nothing about credits
                  + f'</tbody><tbody id="creditRows">{body}</tbody></table>') if on else '<p class="note">No annual fees or card credits on record.</p>'
         note = f'<p class="note" id="cardNote">No fees or credits{f" in {period}" if period else ""}: {escape(", ".join(idle))}.</p>' if idle else ""
         return (f'<h2>Card fees and credits</h2><div class="mxLegend">{legend}</div>'

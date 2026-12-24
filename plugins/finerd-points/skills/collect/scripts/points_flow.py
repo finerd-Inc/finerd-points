@@ -39,6 +39,7 @@ BOUGHT = re.compile(r"points\.com|by ?poin|\b(buy|bought|purchas\w+)\b.{0,20}\b(
                     r"\b(points|miles|avios) (purchase|bought)\b", I)
 WELCOME = re.compile(r"welcome|sign-?up|new (card|account)|intro\w* (bonus|offer)|card ?member (bonus|offer)", I)
 BUSINESS = re.compile(r"\b(business|biz|ink)\b", I)
+HOTEL = re.compile(r"\b(hotels?|inn|resort|suites|stay|nights?)\b", I)
 CARD = re.compile(r"\b(card|visa|mastercard|spend|purchases?|everyday)\b", I)
 RULES = [  # first match wins; purchase, welcome and card spend are decided before these
     ("annual_grant", re.compile(r"anniversary|annual (grant|bonus|points)", I)),
@@ -141,6 +142,11 @@ def account_rows(rows):
             continue
         nums = {k: v for k, v in m.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
         kind, text = r.get("type"), " ".join(notes)
+        stated = re.search(r"\+ ?([\d,]+) (points|miles|avios)\b", str(m.get("detail") or ""), I)  # a row kept as one sentence
+        if stated and not nums:
+            nums, text = {"points": int(stated[1].replace(",", ""))}, m["detail"]
+        if re.search(r"q-?points|(tier|status|qualifying)_(points|credits|miles)", kind or "", I):  # these count toward a status and cannot be spent
+            continue
         if kind == "purchase":
             pts = sum(v for k, v in nums.items() if k.startswith("purchase"))
         else:
@@ -235,6 +241,8 @@ def flow(led, today, people=None, skip=(), segments=None):
                 other = any(p != acc[aid]["program"] and rx.search(r["text"]) for p, rx in names.items())
                 source = TYPED.get(r["type"]) or classify(r["text"], r["bonus"],
                                                           segments.get(r.get("card")))
+                if source in ("signup_bonus", "business_signup_bonus") and r["points"] <= 1000 and not r.get("card") and HOTEL.search(r["text"]):
+                    source = "stays"  # hotels greet members with 250 to 1,000 points at check-in; card offers are far larger
                 if other and source in ("stays", "unsorted"):
                     source = "partners"
             elif r["points"] < 0 and r["type"] is None and r["bonus"]:  # spending returned: the bonus is taken back

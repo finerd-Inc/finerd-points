@@ -370,7 +370,7 @@ def cash_back(led, names, txns, year, today):
 def money(led, catalog, names, accounts, txns, today, year):
     cards = {c["id"]: c for c in led["cards"]}
     s = sp.summarize(led, catalog, accounts, txns, year, until=today)
-    fees, bought, other = {}, [], []
+    bought, other = [], []
     report = led["_meta"]["setup"]["report_currency"]
     points = {m["cost"]["id"]: m["entry"]["points"] for m in pf.purchases(led, txns, today)["matched"] if m["entry"]}
     for c in sorted(led["costs"], key=lambda c: c["date"]):
@@ -380,7 +380,7 @@ def money(led, catalog, names, accounts, txns, today, year):
         if amount is None:
             continue
         if c["kind"] == "annual_fee" and c.get("card"):
-            fees[c["card"]] = round(fees.get(c["card"], 0) + amount, 2)
+            continue  # counted for every year in build(), also where nothing else is on record
         elif c["kind"] == "points_purchase":
             d = _date(c["date"])
             who = c.get("person")
@@ -399,7 +399,7 @@ def money(led, catalog, names, accounts, txns, today, year):
              if cards[x["card"]].get("rewards") != "cashback" and (x["spend"] or x["coverage"] != "none")]
     back = {c["nickname"] for c in led["cards"] if c.get("rewards") == "cashback"}
     notes = [n for n in s["notes"] if "no transactions supplied" not in n and n.split(": ")[0] not in back]
-    return {"notes": [names.clean(n) for n in notes], "fees": fees, "bought": bought, "other": other, "spend": spent,
+    return {"notes": [names.clean(n) for n in notes], "bought": bought, "other": other, "spend": spent,
             "excluded": [names.card(c) for c in led["cards"] if c.get("rewards") == "cashback"],
             "cashback": cash_back(led, names, txns, year, today)}
 
@@ -556,7 +556,13 @@ def build(led, catalog, today, accounts=None, txns=None):
     flow = pf.flow(led, today, {names.owner}, tuple(p for p in names.accounts if names.key(p) in names.cash), segments)
     covered = {int(t["date"][:4]) for t in txns if t["kind"] == "purchase"}
     result_years = sorted(y for y in covered | {t["year"] for t in trip_rows} if y <= today.year) or [today.year]
-    years = sorted(set(result_years) | {r[0] for r in flow["rows"]} | {today.year})
+    fees = {}
+    for c in led["costs"]:
+        amount = _amt(c, "amount", led["_meta"]["setup"]["report_currency"])
+        if c["kind"] == "annual_fee" and c.get("card") and amount is not None and c["date"] <= today.isoformat():
+            year = fees.setdefault(c["date"][:4], {})
+            year[c["card"]] = round(year.get(c["card"], 0) + amount, 2)
+    years = sorted(set(result_years) | {r[0] for r in flow["rows"]} | {int(y) for y in fees} | {today.year})
     records = card_records(led, catalog, names, accounts, txns, today, result_years, trip_rows)
     prog_of = {a["id"]: names.key(a["program"]) for a in led["accounts"]}
     rows = {}
@@ -595,11 +601,13 @@ def build(led, catalog, today, accounts=None, txns=None):
             g["notes"] = [names.clean(n) for n in g["notes"]]
     by_year = {str(y): money(led, catalog, names, accounts, txns, today, y) for y in result_years}
     notes = [n for m in by_year.values() for n in m.pop("notes")]
+    for y, m in by_year.items():
+        m["fees"] = fees.get(y, {})
     return {
         "as_of": today.isoformat(), "version": led.get("version"),
         "currency": led["_meta"]["setup"]["report_currency"], "players": len(names.player), "years": years,
         "resultYears": result_years, "valuations": views, "valuationsChecked": names.v.get("checked_on"), "programs": book,
-        "rate": RATE if rate is None else rate, "money": by_year,
+        "rate": RATE if rate is None else rate, "money": by_year, "fees": fees,
         "cards": [{"id": c["id"], "name": names.card(c), "person": names.player.get(c.get("person")) if c.get("person") != names.owner else None,
                    "segment": segments[c["id"]]} for c in led["cards"]],
         "renewals": renewals(led, today), "records": records, "trips": trip_rows, "balances": held,

@@ -53,14 +53,17 @@
         "posting_lag_days": 28
       },
       "shared_group": null,
-      "effective_from": null,
+      "effective_from": "2026-10-01",
       "effective_to": "2027-12-31",
-      "note": "Offered through 2027-12-31. Typically posts in about 3 business days; allow up to 4 weeks.",
+      "note": "Offered through 2027-12-31. Typically posts in about 3 business days; allow up to 4 weeks. New with the refresh of 2026-10-01, for existing cardholders too.",
       "sources": [
         "I1",
         "I2",
-        "I3"
-      ]
+        "I3",
+        "I4",
+        "I5"
+      ],
+      "checked_on": "2026-12-24"
     },
     {
       "id": "ihg-food-beverage-voucher",
@@ -76,14 +79,16 @@
       "evidence": "wallet",
       "match": null,
       "shared_group": null,
-      "effective_from": null,
+      "effective_from": "2026-10-01",
       "effective_to": null,
-      "note": "Expires at quarter-end and the unused remainder is forfeited. Shows in the IHG wallet and on the hotel folio, not as a card statement credit.",
+      "note": "Expires at quarter-end and the unused remainder is forfeited. Shows in the IHG wallet and on the hotel folio, not as a card statement credit. New with the refresh of 2026-10-01, for existing cardholders too.",
       "sources": [
         "I1",
         "I2",
-        "I4"
-      ]
+        "I4",
+        "I5"
+      ],
+      "checked_on": "2026-12-24"
     },
     {
       "id": "united-travelbank",

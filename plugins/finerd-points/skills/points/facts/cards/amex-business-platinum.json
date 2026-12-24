@@ -43,13 +43,15 @@
         "posting_lag_days": 90
       },
       "shared_group": null,
-      "effective_from": null,
+      "effective_from": "2025-09-18",
       "effective_to": null,
       "note": "Processed by period end (11:59 p.m. Central). Amex terms effective 2026-10-22 broadened the older $600 Hotel Credit to include Airbnb Luxe; the product page still uses the old name in places. One-night Fine Hotels + Resorts stays stay eligible until the two-night minimum starts 2027-01-01.",
       "sources": [
         "BP1",
-        "BP5"
-      ]
+        "BP5",
+        "BP4"
+      ],
+      "checked_on": "2026-12-24"
     },
     {
       "id": "airbnb-experiences-credit",
@@ -231,14 +233,45 @@
         ]
       },
       "shared_group": null,
-      "effective_from": null,
+      "effective_from": "2025-07-01",
       "effective_to": null,
       "note": "Resets January 1.",
       "sources": [
         "BP1",
         "BP2",
-        "BP3"
-      ]
+        "BP3",
+        "BP4",
+        "TPG2"
+      ],
+      "checked_on": "2026-12-24"
+    },
+    {
+      "id": "dell-credit-until-2025-06",
+      "name": "Dell credit, terms until June 2025",
+      "kind": "statement_credit",
+      "amount": 200,
+      "period": "half_year",
+      "annual_max": 400,
+      "carryover": false,
+      "enrollment": "required",
+      "enrollment_how": "Enroll the benefit in the Amex account.",
+      "qualifying": "Eligible U.S. purchases made directly with Dell.",
+      "evidence": "statement_credit",
+      "match": {
+        "keywords": [
+          "DELL"
+        ]
+      },
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": "2025-06-30",
+      "note": "The issuer's page no longer shows these terms; the amounts come from two reviews written at the change.",
+      "sources": [
+        "TPG2",
+        "DOC2"
+      ],
+      "checked_on": "2026-12-24",
+      "unverified": true
     },
     {
       "id": "dell-spend-credit",
@@ -258,18 +291,21 @@
         ]
       },
       "shared_group": null,
-      "effective_from": null,
+      "effective_from": "2025-07-01",
       "effective_to": null,
       "note": "Unlocked by $5,000 of qualifying Dell purchases in the calendar year; resets January 1.",
       "sources": [
         "BP1",
         "BP2",
-        "BP3"
+        "BP3",
+        "BP4",
+        "TPG2"
       ],
       "requires": {
         "kind": "spend_threshold",
         "note": "$5,000 of qualifying Dell purchases in the calendar year"
-      }
+      },
+      "checked_on": "2026-12-24"
     },
     {
       "id": "adobe-credit",
@@ -289,18 +325,49 @@
         ]
       },
       "shared_group": null,
-      "effective_from": null,
+      "effective_from": "2025-07-01",
       "effective_to": null,
       "note": "Unlocked by $600 of qualifying Adobe purchases in the calendar year.",
       "sources": [
         "BP1",
         "BP2",
-        "BP3"
+        "BP3",
+        "BP4",
+        "TPG2"
       ],
       "requires": {
         "kind": "spend_threshold",
         "note": "$600 of qualifying Adobe purchases in the calendar year"
-      }
+      },
+      "checked_on": "2026-12-24"
+    },
+    {
+      "id": "adobe-credit-until-2025-06",
+      "name": "Adobe credit, terms until June 2025",
+      "kind": "statement_credit",
+      "amount": 150,
+      "period": "calendar_year",
+      "annual_max": 150,
+      "carryover": false,
+      "enrollment": "required",
+      "enrollment_how": "Enroll the benefit in the Amex account.",
+      "qualifying": "Selected annual Adobe subscriptions bought directly from Adobe in the U.S.",
+      "evidence": "statement_credit",
+      "match": {
+        "keywords": [
+          "ADOBE"
+        ]
+      },
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": "2025-06-30",
+      "note": "The issuer's page no longer shows these terms; the amounts come from two reviews written at the change.",
+      "sources": [
+        "TPG2",
+        "DOC2"
+      ],
+      "checked_on": "2026-12-24",
+      "unverified": true
     },
     {
       "id": "indeed-credit",
@@ -374,13 +441,15 @@
         ]
       },
       "shared_group": null,
-      "effective_from": null,
+      "effective_from": "2026-05-12",
       "effective_to": null,
-      "note": "Amex documented this benefit on 2026-06-05; its first effective date was not found.",
+      "note": "Launched on 2026-05-12.",
       "sources": [
         "BP1",
-        "BG7"
-      ]
+        "BG7",
+        "TPG3"
+      ],
+      "checked_on": "2026-12-24"
     },
     {
       "id": "zo-membership",
@@ -1003,6 +1072,30 @@
       "kind": "issuer",
       "published": null,
       "checked_on": "2026-11-02"
+    },
+    "DOC2": {
+      "title": "Business Platinum Dell and Adobe credits change on July 1, 2025",
+      "url": "https://www.doctorofcredit.com/american-express-business-platinum-dell-credit-going-down-from-400-to-150-and-more/",
+      "publisher": "Doctor of Credit",
+      "kind": "review",
+      "published": null,
+      "checked_on": "2026-12-24"
+    },
+    "TPG2": {
+      "title": "Business Platinum: Dell and Adobe credits before and after July 1, 2025",
+      "url": "https://thepointsguy.com/news/amex-business-platinum-enhances-adobe-dell-statement-credits",
+      "publisher": "The Points Guy",
+      "kind": "review",
+      "published": null,
+      "checked_on": "2026-12-24"
+    },
+    "TPG3": {
+      "title": "ChatGPT Business credit launch",
+      "url": "https://thepointsguy.com/news/american-express-business-chat-gpt-credits-launch/",
+      "publisher": "The Points Guy",
+      "kind": "review",
+      "published": "2026-05-12",
+      "checked_on": "2026-12-24"
     }
   },
   "terms_from": "2025-09-18"
