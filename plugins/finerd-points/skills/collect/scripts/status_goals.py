@@ -11,6 +11,8 @@ import fpledger as fl
 
 NAME_FIELDS = ("status_tier", "status", "elite_status", "tier")
 UNTIL_FIELDS = ("status_valid_until", "status_expiry", "status_through_month")
+SINCE_FIELDS = ("status_since", "status_reached_on")
+BASIS_FIELDS = ("status_basis",)
 DEADLINE_FIELDS = ("qualification_deadline", "collection_year_end")
 BASE = re.compile(r"\b(member|basic|base|blue|classic|cl[aá]sica|burgundy|trueblue|none|no status)\b", re.I)
 NEAR = .85      # this far along is worth showing whatever the pace
@@ -73,6 +75,23 @@ def _path(tier, values):
     return best[0], best[2]
 
 
+def _reached(led, subj, obs):
+    """When and how a tier was reached, as far as the ledger says: a recorded date or way, what was noted with the
+    status, and the first day it was seen. Nothing is concluded from these."""
+    get = lambda fields: next((o for f in fields for o in [fl.current(led, subj, f, obs)] if o), None)  # noqa: E731
+    now, since, basis = get(NAME_FIELDS), get(SINCE_FIELDS), get(BASIS_FIELDS)
+    seen = sorted(o["as_of"] for o in obs if now and o["subject"] == subj and o["field"] in NAME_FIELDS and
+                  str(o["value"]).lower() == str(now["value"]).lower())
+    return {"since": str(since["value"]) if since else None, "seen": seen[0] if seen else None,
+            "basis": str(basis["value"]) if basis else (now or {}).get("note")}
+
+
+def _gives(rule, tier):
+    src = [s for s in rule["sources"].values()]
+    return {"benefits": tier.get("benefits") or [], "page": rule.get("page"),
+            "from": sorted({s["publisher"] for s in src if s["kind"] != "program"}), "checked": max(s["checked_on"] for s in src)}
+
+
 def in_reach(value, target, start, end, today):
     if not target or value >= target:
         return False
@@ -109,7 +128,7 @@ def compute(led, catalog, today, spend_in=None, label=None, renewals=None, cards
         if not rule:
             if now and isinstance(now, str) and not BASE.search(now):
                 held.append({"program": a["program"], "name": label(a["program"].replace("-", " ").title(), a["person"]), "tier": now,
-                             "until": until, "lines": [], "or": [], "notes": []})
+                             "until": until, "lines": [], "or": [], "notes": [], **_reached(led, subj, obs)})
             continue
         name = label(rule["name"], a["person"])
         start, end = _period(rule, a["id"], led, obs, today)
@@ -125,10 +144,10 @@ def compute(led, catalog, today, spend_in=None, label=None, renewals=None, cards
             entry = {**base, "tier": tier["name"], "until": until, "lines": _lines(path, values, rule),
                      "or": [" and ".join(f"{amount(values.get(k, 0), rule['metrics'][k])} of {words(t, rule['metrics'][k])}"
                                          for k, t in p.items()) for p in tier["any_of"] if p is not path],
-                     "share": round(share, 4), "notes": []}
+                     "share": round(share, 4), "notes": [], **_reached(led, subj, obs), **_gives(rule, tier)}
             (wins if values and share >= 1 else held).append(entry)
         elif now and isinstance(now, str) and not BASE.search(now):
-            held.append({**base, "tier": now, "until": until, "lines": [], "or": [], "notes": []})
+            held.append({**base, "tier": now, "until": until, "lines": [], "or": [], "notes": [], "page": rule.get("page"), **_reached(led, subj, obs)})
         goals = []
         ahead = rule["tiers"][(-1 if rank is None else rank) + 1:]
         if ahead and values:

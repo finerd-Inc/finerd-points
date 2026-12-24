@@ -311,6 +311,97 @@ class Missed(unittest.TestCase):
         self.assertEqual(rd.results(rd.build(led, CATALOG, TODAY, accounts, txns), 2026)["credits"], 45)
 
 
+class Prices(unittest.TestCase):
+    """Trip prices changed on the page and their way back into the ledger."""
+
+    def test_the_page_offers_every_counted_trip_for_editing(self):
+        data = page_data()
+        page = report_page.render(data)
+        shown = re.search(r'<section id="redemptions".*?</section>', page, re.S)[0]
+        keys = {t["name"].split(" ")[0]: t["key"] for t in data["trips"]}
+        self.assertIn(f'data-trip={keys["Lake"]}', shown)
+        self.assertNotIn(f'data-trip={keys["Never"]}', shown)      # a cancelled trip has no price to change
+        self.assertIn('data-price="fallback" value="520"', shown)  # readable without scripts too
+        self.assertIn('data-price="fees" value="20"', shown)
+        self.assertNotIn("t1", keys.values())
+
+    def test_changes_go_back_to_the_ledger_and_into_the_next_report(self):
+        led = household()
+        put(led, [{"op": "amend", "target": "redemptions", "id": "t1", "field": "price_note", "value": "Old guess", "reason": "test"}])
+        before = rd.results(rd.build(led, CATALOG, TODAY), 2026)["trips"]
+        key = next(t["key"] for t in rd.build(led, CATALOG, TODAY)["trips"] if t["id"] == "t1")
+        got = rd.changed_prices(led, f"Please save these.\n\nLake Hotel, booked May 2026: … [{key} fallback=900.5 fees=20]\n[0123456789 fees=1]")
+        self.assertEqual(got["not_found"], ["0123456789"])
+        self.assertEqual([(o["field"], o["value"]) for o in got["operations"]], [("fallback", 900.5), ("price_source", "person"), ("price_note", None)])
+        put(led, got["operations"])
+        data = rd.build(led, CATALOG, TODAY)
+        self.assertAlmostEqual(rd.results(data, 2026)["trips"] - before, 900.5 - 520)
+        self.assertEqual(next(t["key"] for t in data["trips"] if t["id"] == "t1"), key)
+        self.assertEqual(rd.changed_prices(led, f"[{key} fallback=900.5]")["operations"], [])  # pasted twice: nothing new
+
+    def test_a_trip_in_another_currency_is_turned_back_with_its_rate(self):
+        led = household()
+        led["redemptions"][-1]["fx_rate"] = 1.1
+        key = next(t["key"] for t in rd.build(led, CATALOG, TODAY)["trips"] if t["id"] == "t4")
+        self.assertEqual(rd.changed_prices(led, f"[{key} fallback=220]")["operations"][0]["value"], 200)
+
+
+class PaidWith(unittest.TestCase):
+
+    def test_only_what_the_tile_does_not_say_is_named(self):
+        names = rd.Names(household(), CATALOG)
+        for program, points, text, short in (
+                ("world-of-hyatt", 45000, "45,000 Hyatt points + suite upgrade", "45,000 + SUA"),
+                ("world-of-hyatt", 45000, "45,000 World of Hyatt points", "45,000"),
+                ("world-of-hyatt", 0, "Hyatt free night (Cat 1–4)", "Free night (Cat 1–4)"),
+                ("world-of-hyatt", 0, "2 × Hyatt free night", "2 × free night"),
+                ("world-of-hyatt", 20000, "20,000 Hyatt points + $75", "20,000 + $75"),
+                ("world-of-hyatt", 20000, "20,000 Bilt points", "20,000 Bilt points"),
+                ("aeroplan", 30000, "30,000 United miles", "30,000 United miles"),
+                ("bilt-cash", 0, "$50 Bilt Cash", "$50 Bilt Cash"),
+                ("world-of-hyatt", 0, "Hyatt", "—")):
+            self.assertEqual(names.paid({"program": program, "points": points}, text), short, text)
+
+
+class Explained(unittest.TestCase):
+
+    def test_balances_say_their_day_and_the_value_of_a_point(self):
+        page = report_page.Page(page_data())
+        text = visible(page.wallet(0))
+        self.assertIn("Balances on November 15, 2026", text)
+        self.assertIn("40,000 " + format(page.program("world-of-hyatt")["rates"][0], ".2f"), text)
+
+    def test_an_older_balance_has_its_own_date(self):
+        def two(led):
+            put(led, [{"op": "add_inventory", "id": "ihg", "kind": "program", "label": "IHG", "person": "me"},
+                      {"op": "add_account", "id": "ihg", "person": "me", "program": "ihg-one-rewards", "nickname": "IHG", "unit": "points"},
+                      {"op": "observe", "subject": "account:ihg", "field": "balance", "value": 90000, "unit": "points", "source": {"kind": "person"},
+                       "as_of": "2026-10-02", "confidence": "confirmed"}])
+        text = visible(report_page.Page(page_data(change=two)).wallet(0))
+        self.assertIn("IHG One Rewards on Oct 2", text)
+        self.assertNotIn("on Nov 15 ", text)
+
+    def test_a_secured_status_tells_what_it_gives_and_what_is_not_known(self):
+        def top(led):
+            put(led, [{"op": "observe", "subject": "account:hyatt", "field": f, "value": v, "source": {"kind": "person"}, "as_of": "2026-11-15",
+                       "confidence": "confirmed"} for f, v in (("status_tier", "Globalist"), ("qualifying_nights_2026", 61))])
+        page = report_page.Page(page_data(change=top))
+        text = visible(page.status())
+        self.assertIn("Secured for 2027", text)
+        body = next(i["html"] for i in page.infos if i["title"].endswith("Globalist"))
+        self.assertIn("30% bonus points", body)
+        self.assertIn("61 of 60 nights", body)
+        self.assertIn("The day you reached it is not on record.", body)
+        self.assertIn('href="https://world.hyatt.com/', body)
+
+    def test_every_mark_has_its_meaning(self):
+        page = report_page.Page(page_data())
+        shown = set(re.findall(r'class="matrixCell (\w*)"', page.cards(2026, 0)))
+        self.assertTrue(shown)
+        for s in shown:
+            self.assertIn(report_page.STATES[s][0], visible(page.cards(2026, 0)))
+
+
 class Command(unittest.TestCase):
 
     def test_the_command_writes_the_page(self):

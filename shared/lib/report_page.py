@@ -14,11 +14,21 @@ import re
 from html import escape
 from pathlib import Path
 
+import status_goals as sg
+
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
-OTHER = {"name": "Other", "color": "#69757c", "initials": "+", "rates": None}
+OTHER = {"name": "Other", "color": "#69757c", "initials": "+", "label": "Other", "rates": None}
 CARD_HUES = ("#5b7fa6", "#8a7a4e", "#6d6f86", "#4f8a7a", "#94666a", "#7a6a9c", "#5f8a55", "#a07650")
-STATES = {"check": "Possible missed opportunity", "open": "Available", "expired": "Expired unused",
-          "redeemed": "Fully used", "partial": "Partly used", "unknown": "Unverified"}
+# What a cell's colour means for the reader: its name in the legend, and the sentence its pop-up starts with.
+STATES = {
+    "redeemed": ("Used in full", "Green: used in full, nothing left to do."),
+    "open": ("You can still use it", "Blue: you can still use this, or a part of it. The last day is below."),
+    "partial": ("Used in part", "No color: you used a part, and the rest cannot be used any more or could not be checked."),
+    "expired": ("Expired unused", "Red: the time to use it passed, and you did not use it."),
+    "check": ("Maybe missed: you had a matching purchase", "Yellow: a purchase of yours looks like it would have fitted this credit, but the credit was not used for it. If a part can still be used, its last day is below."),
+    "unknown": ("Could not be checked", "“?”: it could not be checked if you used this."),
+    "": ("", "No color: nothing is on record as used, expired or still open.")}
+SUA = "SUA is a suite upgrade award: a certificate that turns a standard room into a suite, on top of the points for the night."
 PRICES = {"person": "You gave the prices.", "looked_up": "The prices were looked up.", "estimate": "The prices are estimates."}
 
 
@@ -62,7 +72,7 @@ class Page:
         self.latest = self.with_results[-1]
         self.symbol = {"USD": "$", "EUR": "€", "GBP": "£"}.get(d["currency"], d["currency"] + " ")
         self.card = {c["id"]: c for c in d["cards"]}
-        self.infos = []
+        self.infos, self.asked = [], {}
 
     # ---- small pieces
 
@@ -70,16 +80,23 @@ class Page:
         return cash(n, self.symbol)
 
     def program(self, key):
-        return OTHER if key == "other" else self.d["programs"].get(key) or {**OTHER, "name": key, "initials": "?"}
+        return OTHER if key == "other" else self.d["programs"].get(key) or {**OTHER, "name": key, "initials": "?", "label": key}
 
     def worth(self, key, points, view):
         rates = self.program(key)["rates"]
         return points * rates[view] / 100 if rates else None
 
-    def tile(self, key, cls="", style=""):
+    def tile(self, key, cls="", style="", text=None):
         p = self.program(key)
-        return (f'<i aria-hidden="true" class="tile{cls and " " + cls}" style="background:{mix(p["color"], .34, "#11181a")};'
-                f'color:{mix(p["color"], .3, "#ffffff")}{style and ";" + style}">{escape(p["initials"])}</i>')
+        return (f'<i{"" if text else " aria-hidden=true"} class="tile{cls and " " + cls}{" named" if text else ""}" style="background:{mix(p["color"], .34, "#11181a")};'
+                f'color:{mix(p["color"], .3, "#ffffff")}{style and ";" + style}">{escape(text or p["initials"])}</i>')
+
+    def ask(self, key, title, html):
+        """A question mark that opens an explanation. The same one is kept once, however many periods show it."""
+        if key not in self.asked:
+            self.infos.append({"title": title, "html": html})
+            self.asked[key] = len(self.infos) - 1
+        return f'&nbsp;<button type="button" class="ask" data-info="{self.asked[key]}" aria-haspopup="dialog" aria-label="{escape(title)}">?</button>'
 
     def periods(self):
         return sorted(self.years, reverse=True) + ([0] if len(self.years) > 1 else [])
@@ -143,13 +160,27 @@ class Page:
         business = any(c["segment"] == "business" for c in d["cards"])
         partial = any(s["partial"] for s in spent.values())
         unknown = sum(R[y]["unknown"] for y in years)
+        why = self.ask("results", "What the lines mean", "".join(f"<h4>{n}</h4><p>{t}</p>" for n, t in (
+            ("Income", "What points and cards brought you: cash avoided, credits and cashback together."),
+            ("Cash avoided", "The money your trips would have cost you without points. For each trip it is the price you would really have paid in cash (the "
+                             "“cash fallback price”) minus the taxes, fees and copay you did pay. Example: a hotel you would have paid $500 for, with $40 in fees, avoids $460. "
+                             "A trip counts in the year you booked it. Cancelled trips do not count. The fallback price is personal, so you can change it: press a trip under “Trips paid with points”."),
+            ("Redeemed credits &amp; benefits", "Card credits you used, such as dining or airline credits, and an estimate for lounge visits and phone cover. A free night that paid for a trip is already in cash avoided, so it is not added here again."),
+            ("Cashback", "Rewards you took as money."),
+            ("Expenses", "What it cost to get all this: the next lines together."),
+            ("Point purchases", "What you paid for points and miles you bought."),
+            ("Annual fees", "Card fees paid in the year."),
+            *([("Other costs", "Other costs on record, such as paid tools or cancellation fees.")] if any(sum(x["amount"] for x in m["other"]) for m in d["money"].values()) else []),
+            ("Opportunity cost", f"What you gave up by collecting points. With a simple cashback card, the same spending would have paid you money, here {d['rate'] * 100:g}% of it. "
+                                 "It is your card purchases after refunds, times that rate. Cashback cards are left out, since they already paid you. Open the line to change the rate."),
+            ("Net profit", "Income minus expenses. Above zero, points paid off better than a simple cashback card."))))
         only = f" ({years[0]}–{str(years[-1])[2:]} only)" if not period and len(years) > 1 and years[0] > self.years[0] else ""
         return (
-            f'<h2>Financial results{only}</h2><div class="lines{" single" if len(years) == 1 else ""}">'
+            f'<h2>Financial results{only}{why}</h2><div class="lines{" single" if len(years) == 1 else ""}">'
             f'<div class="line years"><span>{escape(d["currency"])}</span>'
             + "".join(f'<span>{y}{" YTD" if d["as_of"].startswith(str(y)) else ""}</span>' for y in years) + "</div>"
-            + line("Income", lambda y: R[y]["income"], "sum")
-            + line("Cash avoided", lambda y: R[y]["trips"], href="#redemptions")
+            + line("Income", lambda y: R[y]["income"], "sum", key="income")
+            + line("Cash avoided", lambda y: R[y]["trips"], href="#redemptions", key="trips")
             + line("Redeemed credits &amp; benefits", lambda y: R[y]["credits"], href="#overlap")
             + group("Cashback", "cashback", "cashback", "name")
             + line("Expenses", lambda y: R[y]["expenses"], "sum", key="expenses")
@@ -164,7 +195,7 @@ class Page:
             + (f' Cashback cards are excluded: {escape(", ".join(left))}.' if left else "")
             + (" * Not the whole year is on record." if partial else "") + " Changes apply to this view only.</p></details>"
             + line("Net profit", lambda y: R[y]["profit"], "net", key="profit")
-            + (f'<p class="costNote">{plural(unknown, "trip")} without a cash price {"is" if unknown == 1 else "are"} not in the income yet.</p>' if unknown else "")
+            + (f'<p class="costNote" id="unpriced">{plural(unknown, "trip")} without a cash price {"is" if unknown == 1 else "are"} not in the income yet.</p>' if unknown else "")
             + "</div>")
 
     # ---- balances
@@ -191,10 +222,15 @@ class Page:
             marks += self.tile(p["program"], "ringLogo" + (" out" if out else ""), f"left:{50 + math.cos(angle) * far:.2f}%;top:{50 + math.sin(angle) * far:.2f}%")
             at += share
 
+        read = max(r["as_of"] for r in rows)
+        at_day = dt.date.fromisoformat(read)
+
         def item(r):
-            name = escape(self.program(r["program"])["name"])
-            return (f'<li title="{name} · read on {day(r["as_of"], True)}">{self.tile(r["program"])}<div class="pwName">{name}{"*" if r["stale"] else ""}</div>'
-                    f'<div class="pwQty">{num(r["amount"])}</div><div class="pwVal">{cash(r["value"])}</div></li>')
+            look = self.program(r["program"])
+            name, old = escape(look["name"]), day(r["as_of"], r["as_of"][:4] != read[:4])
+            cpp = "—" if look.get("money") else f"{look['rates'][view]:.2f}"
+            return (f'<li title="{name} · read on {day(r["as_of"], True)}">{self.tile(r["program"])}<div class="pwName">{name}{f"<small>on {old}</small>" if r["as_of"] < read else ""}</div>'
+                    f'<div class="pwQty">{num(r["amount"])}</div><div class="pwCpp">{cpp}</div><div class="pwVal">{cash(r["value"])}</div></li>')
         notes = []
         if b["others"]:
             notes.append(f"{plural(b['others'], 'balance')} of other players {'is' if b['others'] == 1 else 'are'} not in this total.")
@@ -202,13 +238,15 @@ class Page:
             notes.append(f"No published value for {', '.join(b['unpriced'])}.")
         if b.get("cash"):
             notes.append(f"Cashback points are not counted here: {', '.join(b['cash'])}.")
-        if any(r["stale"] for r in rows):
-            notes.append("* Read more than a month ago.")
-        other = (f'<details class="pwOther"><summary>{self.tile("other")}<div class="pwName"><span class="more">Other</span></div><div class="pwQty">—</div>'
+        other = (f'<details class="pwOther"><summary>{self.tile("other")}<div class="pwName"><span class="more">Other</span></div><div class="pwQty">—</div><div class="pwCpp">—</div>'
                  f'<div class="pwVal">{cash(rest)}</div></summary><ul>{"".join(map(item, small))}</ul></details>') if small else ""
-        return (f'<div class="pwHead"><h2>Balances</h2></div><div class="pwView"><div class="pwTotal"><span>Total value</span><strong>{cash(total)}</strong>'
+        source = escape(self.d["valuations"][view]["name"])
+        why = self.ask(f"wallet/{view}", "How balances are valued", f"<p>The title has the day the balances were read. A program read earlier has its own date.</p><h4>CPP</h4>"
+                       f"<p>Cents per point: what one point is worth, by {source}. You can choose another source at the top of the page.</p><h4>Value</h4><p>Points times CPP. "
+                       "It is an estimate of what the points are worth when you use them for travel. You cannot cash them out at this price.</p>")
+        return (f'<div class="pwHead"><h2>Balances on {at_day:%B} {at_day.day}, <span class="nb">{at_day.year}{why}</span></h2></div><div class="pwView"><div class="pwTotal"><span>Total value</span><strong>{cash(total)}</strong>'
                 f'<svg class="balanceRing" viewBox="0 0 376 376" aria-hidden="true">{ring}</svg>{marks}</div><div class="balanceLegend">'
-                f'<div class="pwCols"><span>Program</span><span>Available</span><span>Value</span></div><ul>{"".join(map(item, big))}</ul>{other}</div></div>'
+                f'<div class="pwCols"><span>Program</span><span>Available</span><span>CPP</span><span>Value</span></div><ul>{"".join(map(item, big))}</ul>{other}</div></div>'
                 + (f'<p class="note">{escape(" ".join(notes))}</p>' if notes else ""))
 
     # ---- where the points came from
@@ -301,16 +339,17 @@ class Page:
 
     @staticmethod
     def state(rows):
+        still = any(r["open"] > 0 or (r.get("award") and r["until"]) for r in rows)
         if any(r.get("seen") and r["used"] < r["face"] for r in rows):
             return "check"
         if any(r["unsure"] > 0 for r in rows) and not any(r["used"] > 0 or r["open"] > 0 for r in rows):
             return "unknown"
         if all(r["taken"] if r.get("award") else r["used"] >= r["face"] - .005 for r in rows):
             return "redeemed"
+        if still:
+            return "open"
         if any(r["used"] > 0 for r in rows):
             return "partial"
-        if any(r["open"] > 0 or (r.get("award") and r["until"]) for r in rows):
-            return "open"
         return "expired" if any(r["lost"] > 0 for r in rows) else ""
 
     def card_color(self, cid):
@@ -334,8 +373,14 @@ class Page:
         order = sorted(groups.items(), key=lambda g: (all(r.get("estimate") for r in g[1]), -used(g[1]), -face(g[1]), g[0]))
         total, won, states = sum(c["fee"] for c in on), used(records), set()
 
-        def pair(n, sub):
-            return f'<b{"" if whole(n) else " class=zero"}>{self.cur(n)}</b><small>{sub}</small>'
+        def used_cell(n, card="", group="", minus=None):
+            """A number that follows the trip a free night paid for: report.js adds what a changed trip price changes."""
+            show = n if minus is None else minus - n
+            kind = "" if whole(show) or minus is not None else " class=zero"
+            return f'<b{kind} data-used="{escape(card)}|{escape(group)}|{round(show, 2)}|{1 if minus is None else -1}">{self.cur(show)}</b>'
+
+        def pair(n, sub, card="", group=""):
+            return f"{used_cell(n, card, group)}<small>{sub}</small>"
 
         def button(body, card, group, label, cls=""):
             return (f'<button type="button"{cls and f" class={cls}"} data-card="{escape(card)}" data-group="{escape(group)}" aria-haspopup="dialog" '
@@ -343,7 +388,7 @@ class Page:
         body = ""
         for name, rows in order:
             body += (f'<tr><th scope="row">{button(escape(name), "", name, name, "mxExpand")}</th>'
-                     f'<td class="mxTotal">{button(pair(used(rows), self.cur(face(rows))), "", name, name + " · Total")}</td>')
+                     f'<td class="mxTotal">{button(pair(used(rows), self.cur(face(rows)), "", name), "", name, name + " · Total")}</td>')
             for c in on:
                 own = [r for r in rows if r["card"] == c["id"]]
                 if not own:
@@ -354,13 +399,16 @@ class Page:
                 if s == "unknown":
                     text = f"<b>?</b><small>{self.cur(face(own))}</small>"
                 elif all(r.get("award") and r["taken"] for r in own):
-                    text = pair(used(own), f"{len(own)} awards" if len(own) > 1 else "Free night" if "night" in own[0]["name"].lower() else "Award")
+                    text = pair(used(own), f"{len(own)} awards" if len(own) > 1 else "Free night" if "night" in own[0]["name"].lower() else "Award", c["id"], name)
                 else:
-                    text = pair(used(own), self.cur(face(own)))
-                body += f'<td class="matrixCell {s}">{button(text, c["id"], name, " · ".join(filter(None, [c["name"], name, STATES.get(s)])))}</td>'
+                    text = pair(used(own), self.cur(face(own)), c["id"], name)
+                body += f'<td class="matrixCell {s}">{button(text, c["id"], name, " · ".join(filter(None, [c["name"], name, STATES[s][0]])))}</td>'
             body += "</tr>"
-        legend = "".join(f'<span class="{s}">{STATES[s]}</span>' for s in ("redeemed", "open", "expired", "check") if s in states)
-        legend += "<span>? Unverified</span>" if "unknown" in states else ""
+        legend = "".join(f'<span class="{s}">{STATES[s][0]}</span>' for s in ("redeemed", "open", "partial", "expired", "check") if s in states)
+        legend += f"<span>? {STATES['unknown'][0]}</span>" if "unknown" in states else ""
+        why = self.ask("book", "How to read the coupon book", "<p>Each cell is one kind of credit on one card. The upper number is what you used, the lower one is the full face value.</p>"
+                       + "".join(f'<p><span class="swatch {s}"></span>{STATES[s][1]}</p>' for s in ("redeemed", "open", "partial", "expired", "check"))
+                       + f"<p>{STATES['unknown'][1]}</p><p>An empty cell: the card has no credit of this kind.</p><p>Press a cell to see each credit and until when it can be used.</p>")
         now = self.is_now(period)
         renew = {k: v for k, v in d["renewals"].items() if now}
         next_years = "–".join(sorted({renew[c["id"]][:4] for c in on if c["id"] in renew}))
@@ -373,14 +421,14 @@ class Page:
             look = f'background:linear-gradient(135deg,{mix(color, .62, "#0b0e0e")},{mix(color, .26, "#0b0e0e")})'
             heads += f'<th scope="col">{button(f"""<span class="cardFace" style="{look}">{escape(c["name"])}</span>""", c["id"], "", c["name"] + " · all credits", "cardCoverage")}</th>'
         table = (f'<table style="--cards:{len(on)}"><thead><tr><th scope="col">Per card</th><th class="mxTotal" scope="col">Total</th>{heads}</tr></thead><tbody class="financial">'
-                 + row("Net fee", "After credits &amp; benefits" if records else "No credits on record", f'<b>{self.cur(total - won)}</b><small>{f"{won / total * 100:.1f}% covered" if total and won else ""}</small>',
-                       lambda c: f'<b>{self.cur(c["fee"] - used(c["rows"]))}</b>')
+                 + row("Net fee", "After credits &amp; benefits" if records else "No credits on record", f'{used_cell(won, minus=total)}<small>{f"<span data-covered={total}>{won / total * 100:.1f}</span>% covered" if total and won else ""}</small>',
+                       lambda c: used_cell(used(c["rows"]), c["id"], minus=c["fee"]))
                  + row("Annual fee", f"Next renewal · {next_years}" if next_years else "Paid", f"<b>{self.cur(total)}</b>",
                        lambda c: f'<b>{self.cur(c["fee"])}</b><small>{day(renew[c["id"]]) if c["id"] in renew else ""}</small>')
-                 + row("Credits &amp; benefits used", "Face value", pair(won, self.cur(face(records))), lambda c: pair(used(c["rows"]), self.cur(face(c["rows"])))) * bool(records)  # a year with fees only says nothing about credits
+                 + row("Credits &amp; benefits used", "Face value", pair(won, self.cur(face(records))), lambda c: pair(used(c["rows"]), self.cur(face(c["rows"])), c["id"])) * bool(records)  # a year with fees only says nothing about credits
                  + f'</tbody><tbody id="creditRows">{body}</tbody></table>') if on else '<p class="note">No annual fees or card credits on record.</p>'
         note = f'<p class="note" id="cardNote">No fees or credits{f" in {period}" if period else ""}: {escape(", ".join(idle))}.</p>' if idle else ""
-        return (f'<h2>Card fees and credits</h2><div class="mxLegend">{legend}</div>'
+        return (f'<h2>Coupon book: card fees and <span class="nb">credits{why}</span></h2><div class="mxLegend">{legend}</div>'
                 f'<div class="mxScroll" role="region" aria-label="Fees and credits by card" tabindex="0">{table}</div>{note}')
 
     def credit_notes(self):
@@ -390,13 +438,14 @@ class Page:
             facts = []
             if r.get("award"):
                 value = f'Its estimated value is <span data-worth="{escape(r["award"])}|{r["worth"]}">{cash(self.worth(r["award"], r["worth"], 0))}</span>.' if r.get("worth") else ""
-                facts.append(f"The award covered a cost of {self.cur(r['used'])}. {value}" if r["taken"] else f"Not used yet. {value} Ends {day(r['until'], True)}.")
+                covered = f'<span data-award="{r["trip"]}|{r["nights"]}">{self.cur(r["used"])}</span>'
+                facts.append(f"The award covered a cost of {covered}. {value}" if r["taken"] else f"Not used yet. You can use it until {day(r['until'], True)}. {value}")
             elif r.get("estimate"):
                 facts.append("Estimate: " + escape(r["note"]))
             else:
                 facts.append(f"{self.cur(r['used'])} used of {self.cur(r['face'])} face value.")
                 facts += [f"{self.cur(r['lost'])} expired unused."] if r["lost"] else []
-                facts += [f"{self.cur(r['open'])} remains through {day(r['until'], True)}."] if r["open"] else []
+                facts += [f"You can still use {self.cur(r['open'])} until {day(r['until'], True)}."] if r["open"] else []
                 facts += [f"{self.cur(r['unsure'])} could not be checked."] if r["unsure"] else []
             if r.get("note") and not r.get("estimate"):
                 facts.append(escape(r["note"]))
@@ -422,36 +471,48 @@ class Page:
         def metric(name, value):
             return f"<div><small>{name}</small><b>{value}</b></div>"
 
+        def field(t, key, name):
+            v = t[key]
+            text = "" if v is None else f"{v:.2f}".replace(".00", "")
+            was = "No price yet" if v is None else f"It was {self.cur(v)}"
+            return (f'<label>{name}<span class="price">{escape(self.symbol)}<input type="number" min="0" step="any" inputmode="decimal" autocomplete="off" data-price="{key}" value="{text}"></span>'
+                    f"<small hidden>{was}</small></label>")
+
         def row(t, dim):
             net = None if t["normalized"] is None else t["normalized"] - (t["fees"] or 0)
             title, *rest = t["name"].split(" · ")
+            look = self.program(t["program"])
             label = "".join(f" · {x}" for x in rest) + (f" · {plural(t['nights'], 'night')}" if t["nights"] else "")
-            head = " · ".join(filter(None, [f"Booked {t['month']}", t["when"], t["person"], "For a guest" if t["guest"] else ""]))
+            head = " · ".join(filter(None, [f"Booked {t['month']}", t["when"], t["person"], "For a guest" if t["guest"] else "", look["name"], f"Paid with {t['paidWith']}" if t["paidWith"] != "—" else ""]))
             if t["off"]:
                 inside = '<p class="note">Cancelled, so it does not count.</p>'
             else:
-                points = f'<span data-worth="{escape(t["program"])}|{t["points"]}">{cash(self.worth(t["program"], t["points"], 0))}</span>' if t["points"] and self.program(t["program"])["rates"] else "—"
-                cpp = f"{100 * net / t['points']:.2f}" if net is not None and t["points"] and not t["certificates"] else "—"
-                inside = ("".join(['<div class="rhFields">'] + [f"<div>{n}<b>{self.cur(v)}</b></div>" for n, v in (
-                    ("Cash fallback price", t["fallback"]), ("Normalized cash price", t["normalized"]), ("Fees &amp; copay", t["fees"]))])
-                    + f'</div><p class="note">Cash avoided is the fallback price minus fees. {PRICES.get(t["price"], "Prices are estimates.")} {escape(t["priceNote"])}</p>'
-                    + f'<div class="rhResults">{metric("Points value", points)}{metric("Cents per point", cpp)}{metric("Value redeemed", self.cur(None if net is None else net - (t["cost"] or 0)))}</div>')
-            return (f'<tbody class="rhItem{" earlier" if dim else ""}"{" data-excluded" if t["off"] else ""}><tr class="bookLine"><td><button type="button" class="bookToggle" aria-expanded="false">'
-                    f'{self.tile(t["program"])}<span class="rhName">{escape(title)}<span class="tripLabel">{escape(label)}</span></span></button></td><td class="rhPaid">{escape(t["paid"])}</td>'
-                    f'<td class="rhVal">{"" if t["off"] else self.cur(t["cash"])}</td></tr><tr class="bookDetail" hidden><td colspan="3"><div class="rhBody"><small>{escape(head)}</small>{inside}</div></td></tr></tbody>')
+                points = f'<span data-worth="{escape(t["program"])}|{t["points"]}">{cash(self.worth(t["program"], t["points"], 0))}</span>' if t["points"] and look["rates"] else "—"
+                cpp = '<span data-out="cpp">' + (f"{100 * net / t['points']:.2f}" if net is not None and t["points"] and not t["certificates"] else "—") + "</span>"
+                worth = f'<span data-out="value">{self.cur(None if net is None else net - (t["cost"] or 0))}</span>'
+                inside = ('<div class="rhFields">' + field(t, "fallback", "Cash fallback price") + field(t, "normalized", "Normalized cash price") + field(t, "fees", "Fees &amp; copay")
+                          + f'</div><p class="note">The fallback price is what you would really have paid in cash. Cash avoided is that price minus fees. The normalized price is the fair price of the same room or seat, for the value of your points. '
+                          f'{PRICES.get(t["price"], "Prices are estimates.")} {escape(t["priceNote"])} <span class="tryIt">Your own number is better than a guess, so you can change any of these.</span></p>'
+                          + (f'<p class="note">{SUA}</p>' if "SUA" in t["paid"] else "")
+                          + f'<div class="rhResults">{metric("Points value", points)}{metric("Cents per point", cpp)}{metric("Value redeemed", worth)}</div>'
+                          '<button type="button" class="back" data-back hidden>Undo my changes to this trip</button>')
+            avoided = "" if t["off"] else f'<span data-out="cash">{self.cur(t["cash"])}</span><small class="mine" hidden>your price</small>'
+            return (f'<tbody class="rhItem{" earlier" if dim else ""}"{" data-excluded" if t["off"] else " data-trip=" + t["key"]}><tr class="bookLine"><td><button type="button" class="bookToggle" aria-expanded="false">'
+                    f'{self.tile(t["program"], text=look["label"])}<span class="rhName">{escape(title)}<span class="tripLabel">{escape(label)}</span></span></button></td><td class="rhPaid">{escape(t["paid"])}</td>'
+                    f'<td class="rhVal">{avoided}</td></tr><tr class="bookDetail" hidden><td colspan="3"><div class="rhBody"><small>{escape(head)}</small>{inside}</div></td></tr></tbody>')
 
         def block(name, rows, total=True, dim=False):
             if not rows:
                 return ""
             label = f"{name} <small>{len(rows)}</small>"
             if total:
-                return (f'<tbody class="rhGroup"><tr><th colspan="2" scope="rowgroup">{label}</th><td>{self.cur(sum(t["cash"] or 0 for t in rows))}</td></tr></tbody>'
+                return (f'<tbody class="rhGroup"><tr><th colspan="2" scope="rowgroup">{label}</th><td data-sum>{self.cur(sum(t["cash"] or 0 for t in rows))}</td></tr></tbody>'
                         + "".join(row(t, dim) for t in rows))
             inner = "".join(row(t, dim) for t in rows).replace('<tbody class="rhItem', '<tbody hidden class="rhItem')
             return f'<tbody class="rhGroup"><tr><th colspan="2" scope="rowgroup"><button type="button" aria-expanded="false">{label}</button></th><td></td></tr></tbody>{inner}'
         when = f"in {period}" if period else f"since {self.with_results[0]}"
         by_date = lambda t: t["sort"]  # noqa: E731
-        return (f'<h2>Trips paid with points avoided {self.cur(sum(t["cash"] or 0 for t in counted))} in cash {when}</h2><table id="redeemTable">'
+        return (f'<h2>Trips paid with points avoided <span id="avoided">{self.cur(sum(t["cash"] or 0 for t in counted))}</span> in cash {when}</h2><p class="note" id="changed" hidden><span></span> <button type="button" class="back" data-save>Save to my records</button></p><table id="redeemTable">'
                 "<thead><tr><th>Trip</th><th>Paid with</th><th>Cash avoided</th></tr></thead>"
                 + block("Still ahead", sorted((t for t in counted if t["ahead"]), key=by_date))
                 + block("Trips to date", sorted((t for t in counted if not t["ahead"]), key=by_date, reverse=True))
@@ -466,21 +527,36 @@ class Page:
             return ""
         bar = lambda share: f'<i style="width:{min(1, share) * 100:.2f}%"></i>'  # noqa: E731
 
-        def info(g):
-            until = g.get("until")
-            if until and re.fullmatch(r"\d{4}-\d\d-\d\d", until):
-                until = day(until, True)
-            elif until and re.fullmatch(r"\d{4}-\d\d", until):
-                until = f"{dt.date.fromisoformat(until + '-01'):%b %Y}"
-            body = f"<p>Valid through {escape(until)}.</p>" if until else "<p>No end date on record.</p>" if g.get("tier") else ""
-            body += f"<b>Keep {escape(g['tier'])}</b>" if g.get("tier") and g["lines"] else ""
-            for x in g["lines"]:
-                state = "Done" if x["value"] >= x["target"] else escape(x["left"]) + " left"
-                body += (f'<div class="stBar">{bar(x["value"] / x["target"])}</div><div class="stLine"><b>{escape(x["text"])}</b>'
-                         f'<span>{state}{" · " + day(g["by"]) if g.get("by") else ""}</span></div>')
-            body += f'<div class="stNote">Or {escape(", or ".join(g["or"]))}</div>' if g["or"] else ""
-            body += "".join(f'<div class="stNote">{escape(n)}</div>' for n in [g.get("action"), *g["notes"]] if n)
-            self.infos.append({"title": f"{g['name']} · {g.get('title') or g['tier']}", "html": body})
+        def when(x):
+            """2027-03-31 → Mar 31, 2027; 2027-03 → Mar 2027; other words stay."""
+            return day(x, True) if re.fullmatch(r"\d{4}-\d\d-\d\d", x) else f"{dt.date.fromisoformat(x + '-01'):%b %Y}" if re.fullmatch(r"\d{4}-\d\d", x) else x
+
+        def info(g, won=False):
+            tier, notes = g.get("tier"), [g.get("action"), *g["notes"]]
+            body = ""
+            if tier:
+                gives = "".join(f"<li>{escape(b)}</li>" for b in g.get("benefits") or [])
+                body += f"<h4>What it gives you</h4><ul>{gives}</ul>" if gives else "<h4>What it gives you</h4><p>The plugin has no list for this program yet.</p>"
+                done = [x["text"] for x in g["lines"] if x["value"] >= x["target"]]
+                how = f"You met this year’s requirement: {', '.join(done)}." if won else ""
+                if g.get("basis"):
+                    how += (" " if how else "") + f"Noted with the status: “{g['basis'].rstrip('.')}.”"
+                since = f"You have had it since {when(g['since'])}." if g.get("since") else "The day you reached it is not on record." + (f" Your account already showed it on {day(g['seen'], True)}, the first day on record." if g.get("seen") else "")
+                body += f"<h4>How and when you reached it</h4><p>{escape(how or 'How you got it is not on record.')}</p><p>{escape(since)}</p>"
+                body += f"<h4>How long it lasts</h4><p>{'Valid through ' + escape(when(g['until'])) + '.' if g.get('until') else 'No end date on record.'}</p>"
+            if g["lines"] and not won:
+                body += f"<h4>To keep {escape(tier)}</h4>" if tier else ""
+                for x in g["lines"]:
+                    state = "Done" if x["value"] >= x["target"] else escape(x["left"]) + " left"
+                    body += (f'<div class="stBar">{bar(x["value"] / x["target"])}</div><div class="stLine"><b>{escape(x["text"])}</b>'
+                             f'<span>{state}{" · " + day(g["by"]) if g.get("by") else ""}</span></div>')
+                body += f'<div class="stNote">Or {escape(", or ".join(g["or"]))}</div>' if g["or"] else ""
+            body += "".join(f'<div class="stNote">{escape(n)}</div>' for n in notes if n)
+            if g.get("page"):
+                body += f'<p><a href="{escape(g["page"])}" target="_blank" rel="noopener noreferrer">Full rules on the program’s page</a></p>'
+            if g.get("benefits"):
+                body += f'<p>Checked on {day(g["checked"], True)}{", also with " + escape(" and ".join(g["from"])) if g["from"] else ""}. Hotels, airlines and countries can differ.</p>'
+            self.infos.append({"title": f"{g['name']} · {g.get('title') or tier}", "html": body})
             return len(self.infos) - 1
 
         def goal(g):
@@ -491,7 +567,8 @@ class Page:
         def win(g):
             c = self.program(g["program"])["color"]
             a, b = mix(c, .22, "#0b0e0e"), mix(c, .46, "#0b0e0e")
-            return f'<div class="win" style="background:linear-gradient(120deg,{a},{b} 55%,{a})">{self.tile(g["program"])}<span>{escape(g["name"])}</span><b>{escape(g["tier"])}</b></div>'
+            return (f'<button type="button" class="win" data-info="{info(g, True)}" aria-haspopup="dialog" style="background:linear-gradient(120deg,{a},{b} 55%,{a})">'
+                    f'{self.tile(g["program"])}<span>{escape(g["name"])}</span><b>{escape(g["tier"])}</b></button>')
 
         def held(g):
             return f'<button type="button" class="tierBtn" data-info="{info(g)}" aria-haspopup="dialog">{self.tile(g["program"])}<span>{escape(g["name"])}<b>{escape(g["tier"])}</b></span></button>'
@@ -503,10 +580,13 @@ class Page:
 
         def block(title, cls, rows, f):
             return f'<h3>{title}</h3><div class="{cls}">{"".join(map(f, rows))}</div>' if rows else ""
-        out = (block("Next goals", "stActive", s["next"], goal) + block(f"Top tiers through {int(self.d['as_of'][:4]) + 1}", "stWins", s["wins"], win)
+        why = self.ask("goals", "How next goals are chosen", "<p>These are the goals that are nearly done, or that you will reach in time at the speed you are going.</p>"
+                       f"<p>A goal is here when at least {sg.NEAR * 100:.0f}% of it is done. It is also here when at least {sg.EARLY * 100:.0f}% is done and your speed so far this period, if it stays the same, gets you there before the deadline.</p>"
+                       "<p>All other status goals are under “Goals further away”.</p>")
+        out = (block("Next goals" + why, "stActive", s["next"], goal) + block(f"Secured for {int(self.d['as_of'][:4]) + 1}", "stWins", s["wins"], win)
                + block("Other tiers you have", "stLinked", s["held"], held))
         out += f'<details><summary>Goals further away</summary><div class="stGrid">{"".join(map(further, s["further"]))}</div></details>' if s["further"] else ""
-        return f'<h2>Status</h2><div id="statusProgress">{out}</div>'
+        return f'<h2>Status chase</h2><div id="statusProgress">{out}</div>'
 
     # ---- deadlines
 
@@ -532,7 +612,7 @@ def _hash(text):
     return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode() + "'"
 
 
-NAV = (("overview", "Overview"), ("inflow", "Sources"), ("overlap", "Cards"), ("redemptions", "Trips"), ("status", "Status"), ("awards", "Deadlines"))
+NAV = (("overview", "Overview"), ("inflow", "Sources"), ("overlap", "Coupon book"), ("redemptions", "Trips"), ("status", "Status"), ("awards", "Deadlines"))
 CLOSE = '<button type="button" class="mxClose" aria-label="Close" autofocus>×</button>'
 
 
@@ -570,7 +650,10 @@ def render(data, notes=()):
     missing = (f'<details id="coverage"><summary>What is still missing · {len(lines)}</summary>{"".join(f"<p>{escape(x)}</p>" for x in lines)}</details>' if lines else "")
     script_data = {"pieces": pieces, "book": book, "start": start, "years": page.years, "resultYears": page.with_results, "symbol": page.symbol, "rate": data["rate"],
                    "rates": {k: p["rates"] for k, p in data["programs"].items() if p["rates"]}, "credits": page.credit_notes(), "infos": page.infos,
-                   "results": {str(y): page.result(y) for y in page.with_results}, "cards": {k: c["name"] for k, c in page.card.items()}}
+                   "results": {str(y): page.result(y) for y in page.with_results}, "cards": {k: c["name"] for k, c in page.card.items()}, "why": {k: f'<p><span class="swatch {k or "partial"}"></span>{t}</p>' for k, (_, t) in STATES.items()},
+                   "trips": {t["key"]: {"year": t["year"], "name": t["name"], "month": t["month"], "cash": t["cash"], "cost": t["cost"] or 0, "mine": t["price"] == "person",
+                                        "points": 0 if t["certificates"] else t["points"], "was": [t["fallback"], t["normalized"], t["fees"]]} for t in data["trips"] if not t["off"]},
+                   "awards": [{"year": r["year"], "card": r["card"], "group": r["category"], "trip": r["trip"], "nights": r["nights"], "used": r["used"]} for r in data["records"] if r.get("trip")]}
     css = (ASSETS / "fw-tokens.css").read_text(encoding="utf-8") + (ASSETS / "report.css").read_text(encoding="utf-8")
     js = (ASSETS / "report.js").read_text(encoding="utf-8")
     payload = json.dumps(script_data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
@@ -594,7 +677,7 @@ def render(data, notes=()):
 {section("status")}
 {section("awards")}
 {missing}
-<footer>Version {data["version"]} · Data as of {day(data["as_of"], True)}{checked}<br>Trip prices and the cashback rate are assumptions. Changing the rate affects this view only. Points sources under 1% are left out of the diagram.</footer>
+<footer>Version {data["version"]} · Data as of {day(data["as_of"], True)}{checked}<br>Trip prices and the cashback rate are assumptions, and you can change them. A changed rate affects this view only. Points sources under 1% are left out of the diagram.</footer>
 <dialog id="details" aria-labelledby="detailsTitle"><div class="mxHead"><h3 id="detailsTitle"></h3>{CLOSE}</div><div id="detailsBody"></div></dialog>
 </main>
 <script type="application/json" id="data">{payload}</script>

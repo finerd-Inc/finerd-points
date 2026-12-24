@@ -208,7 +208,11 @@ def check_status(path, d, errs):
             errs.append(f"{w}: {pid} needs the program's own page, or unverified: true")
         if p.get("period_ends") and not is_date("2024-" + p["period_ends"]):
             errs.append(f"{w}: {pid} period_ends must be MM-DD or null")
+        if not str(p.get("page") or "").startswith("https://"):
+            errs.append(f"{w}: {pid} needs page, the https address of the program's own page about its tiers")
         for t in p.get("tiers") or []:
+            if not t.get("benefits") or any(not isinstance(b, str) or not b.strip() for b in t["benefits"]):
+                errs.append(f"{w}: {pid}/{t.get('name')} needs benefits, what the tier gives in short lines")
             for alt in t.get("any_of") or [{}]:
                 if not alt or set(alt) - set(p.get("metrics") or {}) or any(v <= 0 for v in alt.values()):
                     errs.append(f"{w}: {pid}/{t.get('name')} has a target without a known metric")

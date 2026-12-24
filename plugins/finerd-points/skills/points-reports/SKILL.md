@@ -14,9 +14,15 @@ The ledger is `<folder>/ledger.json` (default folder `~/finerd points`); every c
 `python3 scripts/report.py --ledger <folder>/ledger.json` (add `--transactions *.txns.json` only for card
 data that is not in the folder's archive yet). It prints the report and writes the page to
 `<folder>/reports/report-<YYYY-MM-DD>.html`: financial results, balances at published point values, where the
-points came from, card fees and credits, trips, status goals and deadlines, with a menu for the year and for the
+points came from, the coupon book (card fees and credits), trips, status and deadlines, with a menu for the year and for the
 source of point values. The page is finished as it is: never edit the HTML and never type a number into it. A wrong
 or missing number is corrected in the ledger, then the report is built again.
+
+The person can change a trip's prices on the page: press a trip, type another number. The page recalculates and the
+browser remembers it, but the ledger does not know. Tell them this when you show the report. «Save to my records» on
+the page gives a text to paste here; its lines end like `[1a2b3c4d5e fallback=500 fees=40]`. When it arrives, write it to a file,
+`python3 scripts/report_data.py --ledger <folder>/ledger.json --prices <file> > batch.json`, then preview, apply and
+build the report again. The old price stays in the trip's history, and the new one counts as given by the person.
 
 Before you show it, close the gaps the script lists under «Still missing»:
 1. `python3 scripts/points_flow.py --ledger <folder>/ledger.json propose` compares the program histories of

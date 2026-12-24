@@ -32,6 +32,11 @@
       {
        "base": 25000
       }
+     ],
+     "benefits": [
+      "10% bonus points on stays",
+      "A better room of the type you booked, when one is free",
+      "Checkout at 2 p.m., when possible"
      ]
     },
     {
@@ -43,6 +48,11 @@
       {
        "base": 50000
       }
+     ],
+     "benefits": [
+      "20% bonus points on stays",
+      "A room upgrade when one is free, suites and club rooms not included",
+      "Checkout at 2 p.m., when possible"
      ]
     },
     {
@@ -54,6 +64,13 @@
       {
        "base": 100000
       }
+     ],
+     "benefits": [
+      "30% bonus points on stays",
+      "The best free room at check-in, up to a standard suite",
+      "Club lounge access, or full breakfast for two adults and two children where there is no lounge",
+      "Checkout at 4 p.m. on request, at resorts when possible",
+      "No resort fees on award nights and eligible rates, and free parking on award nights"
      ]
     }
    ],
@@ -74,7 +91,8 @@
     "from": 20,
     "to": 150,
     "name": "{n}-night award"
-   }
+   },
+   "page": "https://world.hyatt.com/content/gp/en/tiers-and-benefits.html"
   },
   "atmos-rewards": {
    "name": "Alaska Atmos",
@@ -96,6 +114,13 @@
       {
        "points": 20000
       }
+     ],
+     "benefits": [
+      "25% bonus points on flights",
+      "Upgrades on Alaska and Hawaiian from 48 hours before departure, when seats are free",
+      "One free checked bag for you and your companions",
+      "Priority check-in and boarding, free preferred seats",
+      "oneworld Ruby"
      ]
     },
     {
@@ -104,6 +129,13 @@
       {
        "points": 40000
       }
+     ],
+     "benefits": [
+      "50% bonus points on flights",
+      "Upgrades on Alaska and Hawaiian from 72 hours before departure, when seats are free",
+      "Two free checked bags for you and your companions",
+      "Free same-day flight changes and standby",
+      "oneworld Sapphire, with business class lounges on many international trips"
      ]
     },
     {
@@ -112,6 +144,12 @@
       {
        "points": 80000
       }
+     ],
+     "benefits": [
+      "100% bonus points on flights",
+      "Upgrades on Alaska and Hawaiian from 120 hours before departure, when seats are free",
+      "Three free checked bags for you and your companions",
+      "oneworld Emerald, with first class lounges on many international trips"
      ]
     },
     {
@@ -120,6 +158,12 @@
       {
        "points": 135000
       }
+     ],
+     "benefits": [
+      "150% bonus points on flights",
+      "Upgrades on Alaska and Hawaiian from 120 hours before departure, on the day of travel also to business class on long flights",
+      "Three free checked bags for you and your companions, and a free meal in Main Cabin on Alaska",
+      "oneworld Emerald, with first class lounges on many international trips"
      ]
     }
    ],
@@ -137,10 +181,18 @@
      "publisher": "The Points Guy",
      "kind": "review",
      "checked_on": "2026-12-24"
+    },
+    "S3": {
+     "title": "The Complete Guide to Atmos Rewards Benefits and Elite Status",
+     "url": "https://www.nerdwallet.com/travel/learn/atmos-rewards-elite-status-benefits",
+     "publisher": "NerdWallet",
+     "kind": "review",
+     "checked_on": "2026-12-24"
     }
    },
    "unverified": true,
-   "note": null
+   "note": null,
+   "page": "https://news.alaskaair.com/loyalty/atmos-rewards-2026/"
   },
   "united-mileageplus": {
    "name": "United",
@@ -182,6 +234,11 @@
        "pqf": 15,
        "flights": 4
       }
+     ],
+     "benefits": [
+      "One free checked bag in Economy",
+      "Economy Plus seats at check-in for you and one companion",
+      "Star Alliance Silver"
      ]
     },
     {
@@ -196,6 +253,12 @@
        "pqf": 30,
        "flights": 4
       }
+     ],
+     "benefits": [
+      "Two free checked bags in Economy",
+      "Economy Plus seats at booking for you and one companion",
+      "Free upgrades from 48 hours before the flight, when seats are free",
+      "Star Alliance Gold"
      ]
     },
     {
@@ -210,6 +273,13 @@
        "pqf": 45,
        "flights": 4
       }
+     ],
+     "benefits": [
+      "Three free checked bags in Economy",
+      "Economy Plus seats at booking for you and eight companions",
+      "Free upgrades from 72 hours before the flight, when seats are free",
+      "40 PlusPoints for confirmed upgrades",
+      "Star Alliance Gold"
      ]
     },
     {
@@ -224,6 +294,13 @@
        "pqf": 60,
        "flights": 4
       }
+     ],
+     "benefits": [
+      "Three free checked bags in Economy",
+      "Economy Plus seats at booking for you and eight companions",
+      "Free upgrades from 96 hours before the flight, when seats are free",
+      "280 PlusPoints for confirmed upgrades",
+      "Boarding before everyone else, and Star Alliance Gold"
      ]
     }
    ],
@@ -237,7 +314,8 @@
     }
    },
    "unverified": false,
-   "note": null
+   "note": null,
+   "page": "https://www.united.com/en/us/fly/mileageplus/premier/benefits.html"
   },
   "aadvantage": {
    "name": "AAdvantage",
@@ -259,6 +337,12 @@
       {
        "lp": 40000
       }
+     ],
+     "benefits": [
+      "40% bonus miles",
+      "One free checked bag",
+      "Upgrades from 24 hours before the flight, when seats are free",
+      "oneworld Ruby"
      ]
     },
     {
@@ -267,6 +351,13 @@
       {
        "lp": 75000
       }
+     ],
+     "benefits": [
+      "60% bonus miles",
+      "Two free checked bags",
+      "Preferred and Main Cabin Extra seats at booking",
+      "Upgrades from 48 hours before the flight, when seats are free",
+      "oneworld Sapphire"
      ]
     },
     {
@@ -275,6 +366,13 @@
       {
        "lp": 125000
       }
+     ],
+     "benefits": [
+      "80% bonus miles",
+      "Three free checked bags",
+      "Preferred and Main Cabin Extra seats at booking",
+      "Upgrades from 72 hours before the flight, when seats are free",
+      "oneworld Emerald"
      ]
     },
     {
@@ -283,6 +381,13 @@
       {
        "lp": 200000
       }
+     ],
+     "benefits": [
+      "120% bonus miles",
+      "Three free checked bags",
+      "Preferred and Main Cabin Extra seats at booking",
+      "Upgrades from 100 hours before the flight, also on award tickets, when seats are free",
+      "oneworld Emerald"
      ]
     }
    ],
@@ -296,7 +401,8 @@
     }
    },
    "unverified": false,
-   "note": null
+   "note": null,
+   "page": "https://www.aa.com/i18n/aadvantage-program/discover/member-statuses.html"
   },
   "skymiles": {
    "name": "Delta",
@@ -317,6 +423,12 @@
       {
        "mqd": 5000
       }
+     ],
+     "benefits": [
+      "7 miles per dollar on Delta",
+      "Free upgrades from 24 hours before the flight, when seats are free",
+      "No checked bag fees on standard bags, and free preferred seats",
+      "SkyTeam Elite, and Hertz Five Star"
      ]
     },
     {
@@ -325,6 +437,12 @@
       {
        "mqd": 10000
       }
+     ],
+     "benefits": [
+      "8 miles per dollar on Delta",
+      "Free upgrades from 72 hours before the flight, when seats are free",
+      "Priority check-in, security and boarding",
+      "SkyTeam Elite Plus, with lounges on international trips"
      ]
     },
     {
@@ -333,6 +451,12 @@
       {
        "mqd": 15000
       }
+     ],
+     "benefits": [
+      "9 miles per dollar on Delta",
+      "Delta Comfort soon after you buy the ticket, other upgrades from 120 hours before the flight, when seats are free",
+      "One Choice Benefit a year, such as four regional upgrade certificates",
+      "SkyTeam Elite Plus, and Hertz President’s Circle"
      ]
     },
     {
@@ -341,6 +465,12 @@
       {
        "mqd": 28000
       }
+     ],
+     "benefits": [
+      "11 miles per dollar on Delta",
+      "First in line for free upgrades",
+      "Three Choice Benefits a year, such as global upgrade certificates or a Sky Club membership",
+      "SkyTeam Elite Plus, and Hertz President’s Circle"
      ]
     }
    ],
@@ -354,7 +484,8 @@
     }
    },
    "unverified": false,
-   "note": null
+   "note": null,
+   "page": "https://www.delta.com/us/en/skymiles/medallion-program/medallion-benefits"
   },
   "trueblue": {
    "name": "JetBlue",
@@ -376,6 +507,12 @@
       {
        "tiles": 50
       }
+     ],
+     "benefits": [
+      "3 points per dollar on JetBlue flights",
+      "One free checked bag for you and your companions",
+      "EvenMore seats for you and two companions from 36 hours before departure, when free",
+      "Priority security, check-in and boarding, and free same-day switches"
      ]
     },
     {
@@ -384,6 +521,12 @@
       {
        "tiles": 100
       }
+     ],
+     "benefits": [
+      "3 points per dollar on JetBlue flights",
+      "Two free checked bags for you and your companions",
+      "EvenMore seats for you and two companions at booking, when free",
+      "Priority security, check-in and boarding, and free same-day switches"
      ]
     },
     {
@@ -392,6 +535,12 @@
       {
        "tiles": 150
       }
+     ],
+     "benefits": [
+      "4 points per dollar on JetBlue flights",
+      "EvenMore seats for you and four companions at booking, when free",
+      "Four certificates for an upgrade to Mint or BlueFirst",
+      "Everything Mosaic 2 has"
      ]
     },
     {
@@ -400,6 +549,13 @@
       {
        "tiles": 250
       }
+     ],
+     "benefits": [
+      "5 points per dollar on JetBlue flights",
+      "Four more upgrade certificates, eight in all",
+      "BlueHouse lounge for you and a companion",
+      "Mosaic 1 status to give to someone",
+      "Everything Mosaic 3 has"
      ]
     }
    ],
@@ -413,7 +569,8 @@
     }
    },
    "unverified": true,
-   "note": null
+   "note": null,
+   "page": "https://www.jetblue.com/help/mosaic"
   },
   "aeroplan": {
    "name": "Aeroplan",
@@ -434,6 +591,13 @@
       {
        "sqc": 25000
       }
+     ],
+     "benefits": [
+      "One extra checked bag on Air Canada",
+      "Priority check-in and boarding",
+      "Preferred seats free at check-in",
+      "5 eUpgrade credits",
+      "Star Alliance Silver"
      ]
     },
     {
@@ -442,6 +606,13 @@
       {
        "sqc": 35000
       }
+     ],
+     "benefits": [
+      "Three free checked bags on Air Canada",
+      "Priority check-in, security, boarding and baggage",
+      "Preferred seats free at check-in",
+      "10 eUpgrade credits",
+      "Star Alliance Silver"
      ]
     },
     {
@@ -450,6 +621,13 @@
       {
        "sqc": 50000
       }
+     ],
+     "benefits": [
+      "Maple Leaf Lounges and Star Alliance Gold lounges",
+      "Three free checked bags on Air Canada",
+      "Priority check-in, security, boarding and baggage",
+      "15 eUpgrade credits",
+      "Star Alliance Gold"
      ]
     },
     {
@@ -458,6 +636,13 @@
       {
        "sqc": 75000
       }
+     ],
+     "benefits": [
+      "Maple Leaf Lounges and Star Alliance Gold lounges",
+      "Three free checked bags on Air Canada",
+      "Preferred seats free at booking",
+      "20 eUpgrade credits",
+      "Star Alliance Gold"
      ]
     },
     {
@@ -466,6 +651,13 @@
       {
        "sqc": 125000
       }
+     ],
+     "benefits": [
+      "Concierge service from Air Canada",
+      "Maple Leaf Lounges and Star Alliance Gold lounges",
+      "No fees to change or cancel Aeroplan award flights",
+      "30 eUpgrade credits",
+      "Star Alliance Gold"
      ]
     }
    ],
@@ -486,7 +678,8 @@
     }
    },
    "unverified": true,
-   "note": null
+   "note": null,
+   "page": "https://www.aircanada.com/ca/en/aco/home/aeroplan/status/tiers.html"
   },
   "british-airways-club": {
    "name": "British Airways",
@@ -508,6 +701,11 @@
       {
        "tp": 3500
       }
+     ],
+     "benefits": [
+      "7 Avios per pound spent on British Airways flights",
+      "Priority check-in and boarding",
+      "oneworld Ruby"
      ]
     },
     {
@@ -516,6 +714,13 @@
       {
        "tp": 7500
       }
+     ],
+     "benefits": [
+      "8 Avios per pound spent on British Airways flights",
+      "Business lounges with British Airways and partner airlines",
+      "Free seat choice at booking, long-haul exit rows not included",
+      "Extra baggage allowance",
+      "oneworld Sapphire"
      ]
     },
     {
@@ -524,6 +729,13 @@
       {
        "tp": 20000
       }
+     ],
+     "benefits": [
+      "9 Avios per pound spent on British Airways flights",
+      "First lounges and first class check-in desks",
+      "Free seat choice at booking",
+      "Extra baggage allowance",
+      "oneworld Emerald"
      ]
     }
    ],
@@ -537,7 +749,8 @@
     }
    },
    "unverified": false,
-   "note": null
+   "note": null,
+   "page": "https://www.britishairways.com/content/the-british-airways-club/about-the-club/tiers-and-benefits/compare-the-tiers"
   },
   "qatar-privilege-club": {
    "name": "Qatar Airways",
@@ -558,6 +771,13 @@
       {
        "qp": 135
       }
+     ],
+     "benefits": [
+      "25% bonus Avios on Qatar Airways flights",
+      "15 kg or one piece of extra baggage",
+      "Business lounge in Doha for you",
+      "Priority check-in and boarding",
+      "oneworld Ruby"
      ]
     },
     {
@@ -566,6 +786,13 @@
       {
        "qp": 270
       }
+     ],
+     "benefits": [
+      "75% bonus Avios on Qatar Airways flights",
+      "20 kg or one piece of extra baggage",
+      "Lounges for you and one guest",
+      "40 Qcredits for upgrades or extra baggage",
+      "oneworld Sapphire"
      ]
     },
     {
@@ -574,6 +801,13 @@
       {
        "qp": 540
       }
+     ],
+     "benefits": [
+      "100% bonus Avios on Qatar Airways flights",
+      "25 kg or two pieces of extra baggage",
+      "Lounges for you and two guests",
+      "60 Qcredits for upgrades or extra baggage, and your Avios do not expire",
+      "oneworld Emerald"
      ]
     }
    ],
@@ -587,7 +821,8 @@
     }
    },
    "unverified": false,
-   "note": "Thresholds from December 19, 2026, within 12 months."
+   "note": "Thresholds from December 19, 2026, within 12 months.",
+   "page": "https://www.qatarairways.com/en/Privilege-Club/membership-tiers.html"
   },
   "flying-blue": {
    "name": "Flying Blue",
@@ -608,6 +843,12 @@
       {
        "xp": 100
       }
+     ],
+     "benefits": [
+      "6 miles per euro on Air France and KLM",
+      "One extra checked bag on SkyTeam flights",
+      "Free standard seats",
+      "Priority check-in and bag drop"
      ]
     },
     {
@@ -616,6 +857,12 @@
       {
        "xp": 180
       }
+     ],
+     "benefits": [
+      "7 miles per euro on Air France and KLM",
+      "SkyTeam lounges for you and one guest",
+      "One extra checked bag on SkyTeam flights",
+      "SkyPriority at the airport, and SkyTeam Elite Plus"
      ]
     },
     {
@@ -624,6 +871,13 @@
       {
        "xp": 300
       }
+     ],
+     "benefits": [
+      "8 miles per euro on Air France and KLM",
+      "SkyTeam lounges for you and one guest",
+      "Up to two extra checked bags on Air France and KLM",
+      "Any seat for free",
+      "A phone line for Platinum members, and SkyTeam Elite Plus"
      ]
     }
    ],
@@ -637,7 +891,8 @@
     }
    },
    "unverified": true,
-   "note": "The year runs 12 months from the last level change."
+   "note": "The year runs 12 months from the last level change.",
+   "page": "https://www.flyingblue.com/en/programme/more-info/status"
   },
   "accor": {
    "name": "Accor ALL",
@@ -669,6 +924,11 @@
       {
        "sp": 2000
       }
+     ],
+     "benefits": [
+      "24% bonus points on stays",
+      "A welcome drink",
+      "Priority welcome and late checkout, when possible"
      ]
     },
     {
@@ -680,6 +940,13 @@
       {
        "sp": 7000
       }
+     ],
+     "benefits": [
+      "48% bonus points on stays",
+      "A room upgrade when one is free",
+      "Early check-in or late checkout, when possible",
+      "A guaranteed room",
+      "A welcome drink"
      ]
     },
     {
@@ -691,6 +958,13 @@
       {
        "sp": 14000
       }
+     ],
+     "benefits": [
+      "76% bonus points on stays",
+      "Suite Night Upgrades",
+      "Lounge access",
+      "Early check-in and late checkout, when possible",
+      "Everything Gold has"
      ]
     },
     {
@@ -699,6 +973,13 @@
       {
        "sp": 26000
       }
+     ],
+     "benefits": [
+      "100% bonus points on stays",
+      "Free breakfast on weekends",
+      "Dining and spa rewards",
+      "Gold status to give to someone",
+      "Everything Platinum has"
      ]
     }
    ],
@@ -712,7 +993,8 @@
     }
    },
    "unverified": true,
-   "note": null
+   "note": null,
+   "page": "https://all.accor.com/loyalty-program/cards-status-benefits-details/index.en.shtml"
   },
   "hilton-honors": {
    "name": "Hilton Honors",
@@ -756,6 +1038,10 @@
       {
        "spend": 2500
       }
+     ],
+     "benefits": [
+      "20% bonus points on stays",
+      "Every fifth night free on standard award stays"
      ]
     },
     {
@@ -770,6 +1056,12 @@
       {
        "spend": 6000
       }
+     ],
+     "benefits": [
+      "80% bonus points on stays",
+      "A daily food and drink credit or continental breakfast, depending on the hotel",
+      "A room upgrade when one is free",
+      "Every fifth night free on standard award stays"
      ]
     },
     {
@@ -784,6 +1076,13 @@
       {
        "spend": 11500
       }
+     ],
+     "benefits": [
+      "100% bonus points on stays",
+      "Executive lounge access",
+      "A daily food and drink credit or continental breakfast, depending on the hotel",
+      "A room upgrade when one is free",
+      "Every fifth night free on standard award stays"
      ]
     },
     {
@@ -797,6 +1096,13 @@
        "stays": 40,
        "spend": 18000
       }
+     ],
+     "benefits": [
+      "120% bonus points on stays",
+      "A suite or premium room confirmed at booking, once a year for up to seven nights",
+      "Checkout at 4 p.m., guaranteed",
+      "Executive lounges and Premium Clubs",
+      "Everything Diamond has"
      ]
     }
    ],
@@ -817,7 +1123,8 @@
     }
    },
    "unverified": true,
-   "note": null
+   "note": null,
+   "page": "https://www.hilton.com/en/hilton-honors/member-benefits/"
   },
   "ihg-one-rewards": {
    "name": "IHG One Rewards",
@@ -845,6 +1152,10 @@
       {
        "nights": 10
       }
+     ],
+     "benefits": [
+      "20% bonus points on stays",
+      "Points do not expire"
      ]
     },
     {
@@ -856,6 +1167,12 @@
       {
        "qp": 40000
       }
+     ],
+     "benefits": [
+      "40% bonus points on stays",
+      "Hertz Five Star",
+      "Extra nights carry over to next year",
+      "Points do not expire"
      ]
     },
     {
@@ -867,6 +1184,13 @@
       {
        "qp": 60000
       }
+     ],
+     "benefits": [
+      "60% bonus points on stays",
+      "A room upgrade when one is free",
+      "A welcome gift at check-in, usually points or a drink and a snack",
+      "A guaranteed room when you book 72 hours ahead",
+      "Early check-in, when possible"
      ]
     },
     {
@@ -878,6 +1202,13 @@
       {
        "qp": 120000
       }
+     ],
+     "benefits": [
+      "100% bonus points on stays",
+      "Free breakfast for two as the welcome gift, if you choose it",
+      "A room upgrade when one is free",
+      "Hertz President’s Circle",
+      "A phone line for Diamond members"
      ]
     }
    ],
@@ -891,7 +1222,8 @@
     }
    },
    "unverified": true,
-   "note": null
+   "note": null,
+   "page": "https://www.ihg.com/onerewards/content/us/en/member-benefits"
   },
   "marriott-bonvoy": {
    "name": "Marriott Bonvoy",
@@ -920,6 +1252,10 @@
       {
        "nights": 10
       }
+     ],
+     "benefits": [
+      "10% bonus points on stays",
+      "Late checkout, when possible"
      ]
     },
     {
@@ -928,6 +1264,12 @@
       {
        "nights": 25
       }
+     ],
+     "benefits": [
+      "25% bonus points on stays",
+      "A better room when one is free",
+      "Checkout at 2 p.m., when possible",
+      "A few points as a welcome gift"
      ]
     },
     {
@@ -936,6 +1278,13 @@
       {
        "nights": 50
       }
+     ],
+     "benefits": [
+      "50% bonus points on stays",
+      "An upgrade when one is free, some suites included",
+      "Lounge access with breakfast at brands that have lounges",
+      "Checkout at 4 p.m., at resorts when possible",
+      "Points, breakfast or a small gift at check-in, and a yearly choice such as five Nightly Upgrade Awards"
      ]
     },
     {
@@ -944,6 +1293,12 @@
       {
        "nights": 75
       }
+     ],
+     "benefits": [
+      "75% bonus points on stays",
+      "A second yearly choice, such as five Nightly Upgrade Awards",
+      "A guaranteed room when you book 48 hours ahead",
+      "Everything Platinum has"
      ]
     },
     {
@@ -953,6 +1308,12 @@
        "nights": 100,
        "spend": 23000
       }
+     ],
+     "benefits": [
+      "75% bonus points on stays",
+      "A personal ambassador",
+      "You choose your own 24-hour check-in and checkout time",
+      "Everything Titanium has"
      ]
     }
    ],
@@ -966,7 +1327,8 @@
     }
    },
    "unverified": true,
-   "note": null
+   "note": null,
+   "page": "https://www.marriott.com/loyalty/member-benefits.mi"
   },
   "bilt-rewards": {
    "name": "Bilt",
@@ -1000,6 +1362,12 @@
       {
        "spend": 10000
       }
+     ],
+     "benefits": [
+      "Bigger Rent Day transfer bonuses than Blue",
+      "10% off BLADE flights booked in the Bilt app",
+      "Status match to Hertz Five Star and SIXT ONE Gold",
+      "Extra points on a new lease or renewal in Bilt buildings"
      ]
     },
     {
@@ -1011,6 +1379,12 @@
       {
        "spend": 25000
       }
+     ],
+     "benefits": [
+      "Bigger Rent Day transfer bonuses than Silver",
+      "Upgrades, breakfast and a $100 credit at Home Away From Home hotels",
+      "BLADE lounges, also when you are not flying",
+      "Status match to Hertz Five Star and SIXT ONE Gold"
      ]
     },
     {
@@ -1022,6 +1396,13 @@
       {
        "spend": 50000
       }
+     ],
+     "benefits": [
+      "The biggest Rent Day transfer bonuses",
+      "One free BLADE flight a year between Manhattan and JFK or Newark",
+      "Flying Blue Gold for 12 months once you move 10,000 points there",
+      "Status match to Hertz President’s Circle and SIXT ONE Platinum",
+      "Upgrades, breakfast and a $100 credit at Home Away From Home hotels"
      ]
     }
    ],
@@ -1032,10 +1413,18 @@
      "publisher": "Bilt",
      "kind": "program",
      "checked_on": "2026-12-24"
+    },
+    "S2": {
+     "title": "Bilt Elite Status",
+     "url": "https://awardwallet.com/credit-cards/bilt-rewards/bilt-elite-status/",
+     "publisher": "AwardWallet",
+     "kind": "review",
+     "checked_on": "2026-12-24"
     }
    },
    "unverified": false,
-   "note": null
+   "note": null,
+   "page": "https://support.biltrewards.com/hc/en-us/articles/5536520671117-How-do-you-earn-Bilt-Elite-Status"
   },
   "national-emerald": {
    "name": "National",
@@ -1066,6 +1455,11 @@
       {
        "rentals": 12
       }
+     ],
+     "benefits": [
+      "Any car from the Executive Area at the midsize price in the US and Canada",
+      "A free upgrade when you book full-size to luxury in the US and Canada",
+      "A free rental day for every 6 credits"
      ]
     },
     {
@@ -1077,6 +1471,12 @@
       {
        "rentals": 25
       }
+     ],
+     "benefits": [
+      "Any car from the Executive Area at the midsize price in the US and Canada",
+      "A free upgrade when you book full-size to luxury in the US and Canada",
+      "A free rental day for every 5 credits, on any car class and any date",
+      "A guaranteed car with 24 hours’ notice in the US and Canada"
      ]
     }
    ],
@@ -1090,7 +1490,8 @@
     }
    },
    "unverified": false,
-   "note": null
+   "note": null,
+   "page": "https://www.nationalcar.com/en/emerald-club/benefits.html"
   },
   "hertz-gold": {
    "name": "Hertz",
@@ -1122,6 +1523,11 @@
       {
        "spend": 1000
       }
+     ],
+     "benefits": [
+      "25% bonus points on rentals",
+      "A one-class upgrade when a car is free",
+      "An additional driver for free"
      ]
     },
     {
@@ -1133,6 +1539,12 @@
       {
        "spend": 3000
       }
+     ],
+     "benefits": [
+      "50% bonus points on rentals",
+      "A guaranteed upgrade, up to full-size",
+      "An additional driver for free",
+      "Its own car area and phone line"
      ]
     }
    ],
@@ -1146,7 +1558,8 @@
     }
    },
    "unverified": false,
-   "note": null
+   "note": null,
+   "page": "https://www.hertz.com/us/en/gold-plus-rewards/membership-benefits"
   },
   "sixt-one": {
    "name": "SIXT ONE",
@@ -1168,6 +1581,10 @@
       {
        "sp": 2000
       }
+     ],
+     "benefits": [
+      "Up to 20% off with member prices",
+      "10% bonus rental points"
      ]
     },
     {
@@ -1176,6 +1593,11 @@
       {
        "sp": 4000
       }
+     ],
+     "benefits": [
+      "Up to 20% off with member prices",
+      "20% bonus rental points",
+      "A one-class upgrade when a car is free"
      ]
     },
     {
@@ -1184,6 +1606,12 @@
       {
        "sp": 6000
       }
+     ],
+     "benefits": [
+      "Up to 20% off with member prices",
+      "30% bonus rental points",
+      "A one-class upgrade when a car is free",
+      "Diamond Lounge at some branches"
      ]
     }
    ],
@@ -1197,7 +1625,8 @@
     }
    },
    "unverified": false,
-   "note": null
+   "note": null,
+   "page": "https://www.sixt.com/help-center/articles/how-do-the-sixt-one-tiers-from-silver-to-diamond-work/"
   }
  }
 }

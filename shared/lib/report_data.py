@@ -4,6 +4,7 @@
 Usage:
   report_data.py --ledger <folder>/ledger.json [--today YYYY-MM-DD]     the data; `missing` lists what to ask
   report_data.py --ledger <folder>/ledger.json --missed                 charges that may have fitted an unused credit
+  report_data.py --ledger <folder>/ledger.json --prices <file>          trip prices changed on the page, as ledger operations
 
 The rules (references/year-in-review-formula.md, «The report page»):
 - Net profit = cash avoided on trips + cash back + credits used + estimated services
@@ -14,6 +15,7 @@ The rules (references/year-in-review-formula.md, «The report page»):
 - What is not known is null and is listed in `missing`; nothing is filled in silently."""
 import argparse
 import datetime as dt
+import hashlib
 import json
 import re
 import sys
@@ -42,6 +44,7 @@ CATEGORIES = [(n, re.compile(rx, re.I)) for n, rx in (
 CASH_BACK = re.compile(r"cash ?back|travel credit|rewards? (redemption|credit)|statement credit.*reward", re.I)
 WHOLE = re.compile(r"(miles|points|avios)_(expiry|expires|expiration)$|^expires_on$")
 DATED = re.compile(r"(.+?)_(expires|expiry|expiration|choice_due|use_by)$")
+GENERIC = {"points", "point", "miles", "mile", "rewards", "travel", "customized", "free", "night", "award", "club", "one", "cash", "the", "all"}
 ISO = re.compile(r"\d{4}-\d\d-\d\d")
 
 
@@ -93,6 +96,28 @@ class Names:
         words = program.replace("-", " ").title()
         return words if words else self.clean(a["nickname"])
 
+    def label(self, program):
+        """The shortest name that still says which program it is: «World of Hyatt» → «Hyatt»."""
+        name = self.program(program)
+        return " ".join(re.sub(r"\b(World of|One Rewards|Honors|Bonvoy|Rewards|ALL|Privilege Club)\b", " ", name).split()) or name
+
+    def paid(self, r, text):
+        """«45,000 Hyatt points + suite upgrade» → «45,000 + SUA»: the tile beside it names the program, so its points
+        are the bare number. A free night, a wallet, cash and another program's points keep their names."""
+        own = self.key(r["program"])
+        mine = set(re.findall(r"\w+", self.program(own).lower()))
+        others = {w for k in {**self.programs, **self.fixed, **self.cash, **self.status} if k != own
+                  for w in re.findall(r"\w{3,}", self.program(k).lower())} - mine - GENERIC
+        out = []
+        for part in text.split(" + "):
+            n = re.match(r"([\d,]+) (?!×|x )(.+)", part)
+            if n and int(n[1].replace(",", "") or 0) == r["points"] and not others & set(re.findall(r"\w+", n[2].lower())):
+                part = n[1]
+            part = re.sub(r"\bsuite upgrade( award)?s?\b", "SUA", part, flags=re.I)
+            part = re.sub(rf"\b{re.escape(self.label(own))} (?=(free|certificate|award|companion)\b)", "", part, flags=re.I)
+            out.append("" if part.lower() in (self.label(own).lower(), self.program(own).lower()) else part[:1].upper() + part[1:] if not out else part)
+        return " + ".join(filter(None, out)) or "—"
+
     def of(self, name, person):
         return name if person in (None, self.owner) or len(self.player) < 2 else f"{name} · {self.player.get(person, person)}"
 
@@ -137,6 +162,41 @@ def _category(name, card=""):
 
 # ---------------------------------------------------------------- trips
 
+def trip_key(led, r):
+    """Names a trip on the page and in the browser's memory without showing the ledger's own id."""
+    return hashlib.sha256(f"{led.get('ledger_id')}|{r['id']}".encode()).hexdigest()[:10]
+
+
+PRICE_FIELDS = ("fallback", "normalized", "fees")
+CHANGED = re.compile(r"\[([0-9a-f]{10})((?: (?:fallback|normalized|fees)=\d+(?:\.\d+)?)+)\]")
+
+
+def changed_prices(led, text):
+    """The lines the page's «Save to my records» gives → amend operations for the ledger. The page speaks the report
+    currency; a trip in another currency is turned back with its own rate."""
+    report, ops, unknown = led["_meta"]["setup"]["report_currency"], [], []
+    trips_ = {trip_key(led, r): r for r in led["redemptions"]}
+    for key, values in CHANGED.findall(text):
+        r = trips_.get(key)
+        fx = _fx(r, report) if r else None
+        if not fx:
+            unknown.append(key)
+            continue
+        new = {}
+        for pair in values.split():
+            f, v = pair.split("=")
+            v = round(float(v) / fx, 2)
+            if r.get(f) is None or abs(v - r[f]) >= .01:
+                new[f] = v
+        if {"fallback", "normalized"} & set(new) and r.get("price_source") != "person":
+            new["price_source"] = "person"
+        if "fallback" in new and r.get("price_note"):
+            new["price_note"] = None  # it explained the old price
+        ops += [{"op": "amend", "target": "redemptions", "id": r["id"], "field": f, "value": v, "reason": "The person changed it on the report page."}
+                for f, v in new.items()]
+    return {"operations": ops, "not_found": unknown}
+
+
 def trips(led, names, today):
     out, report = [], led["_meta"]["setup"]["report_currency"]
     for r in led["redemptions"]:
@@ -157,9 +217,9 @@ def trips(led, names, today):
             when = f"{'Checkout' if kind == 'hotel' else 'Arrival' if kind == 'flight' else 'Ends'} {end:%b} {end.day}, {end.year}"
         booked = _date(r["booked_on"])
         out.append({
-            "id": r["id"], "year": booked.year, "month": f"{booked:%b %Y}", "sort": (end or start or booked).isoformat(),
+            "id": r["id"], "key": trip_key(led, r), "year": booked.year, "month": f"{booked:%b %Y}", "sort": (end or start or booked).isoformat(),
             "travel": (end or start or booked).year, "name": names.clean(r.get("description") or "Trip"), "kind": kind,
-            "nights": r.get("nights"), "guest": bool(r.get("for_guest")), "paid": names.clean(paid),
+            "nights": r.get("nights"), "guest": bool(r.get("for_guest")), "paidWith": names.clean(paid), "paid": names.clean(names.paid(r, paid)),
             "program": names.key(r["program"]), "points": r["points"], "certificates": r.get("certificates") or 0,
             "wallet": bool(r.get("wallet_credit")), "fallback": _amt(r, "fallback", report), "normalized": _amt(r, "normalized", report),
             "fees": _amt(r, "fees", report), "cost": _amt(r, "purchased_points_cost", report), "cash": cash, "ahead": ahead, "off": off,
@@ -299,6 +359,7 @@ def _awards(led, catalog, names, today, year, trip_rows):
             out.append({"card": c["id"], "year": year, "name": cert["name"], "award": program,
                         "category": "Loyalty awards", "worth": cert.get("typical_points"),
                         "used": round(max(0, best["cash"]) / best["certificates"], 2) if best else 0, "taken": bool(best),
+                        "trip": best["key"] if best else None, "nights": best["certificates"] if best else 0,
                         "face": 0, "open": 0, "lost": 0, "unsure": 0, "until": None if best else ends.isoformat(),
                         "period": "Every year", "inTrips": True,
                         "note": f"Matched to {best['name']}" + (", the lowest cost per eligible night." if len(fit) > 1 else ".")
@@ -589,7 +650,7 @@ def build(led, catalog, today, accounts=None, txns=None):
     for i, p in enumerate(sorted(used)):
         fact = names.programs.get(p) or names.fixed.get(p) or {}
         name = names.program(p)
-        book[p] = {"name": name, "color": fact.get("color") or PALETTE[i % len(PALETTE)], "rates": rates(p),
+        book[p] = {"name": name, "label": names.label(p), "color": fact.get("color") or PALETTE[i % len(PALETTE)], "rates": rates(p),
                    "initials": (re.findall(r"[A-Za-z]{2}", name.replace("World of ", "")) or ["?"])[0]}  # «Ac», «Ae», «Al»: first letters alone would all read AA
         if p in names.fixed:
             book[p]["money"] = True
@@ -599,6 +660,7 @@ def build(led, catalog, today, accounts=None, txns=None):
             g["program"] = names.key(g["program"])
             g["name"], g["sub"] = names.clean(g["name"]), names.clean(g.get("sub") or "")
             g["notes"] = [names.clean(n) for n in g["notes"]]
+            g["basis"] = re.sub(r"\d{6,}", "…", names.clean(g.get("basis") or ""))
     by_year = {str(y): money(led, catalog, names, accounts, txns, today, y) for y in result_years}
     notes = [n for m in by_year.values() for n in m.pop("notes")]
     for y, m in by_year.items():
@@ -654,9 +716,17 @@ def main():
     ap.add_argument("--today")
     ap.add_argument("--facts")
     ap.add_argument("--missed", action="store_true", help="only: charges that may have fitted an unused credit")
+    ap.add_argument("--prices", metavar="FILE", help="only: the ledger operations for trip prices changed on the page; - reads them from the input")
     a = ap.parse_args()
     today = dt.date.fromisoformat(a.today) if a.today else dt.date.today()
     try:
+        if a.prices:
+            text = sys.stdin.read() if a.prices == "-" else Path(a.prices).read_text(encoding="utf-8")
+            found = changed_prices(fl.load(a.ledger), text)
+            if found["not_found"]:
+                print(f"Not in this ledger, or without a currency rate: {', '.join(found['not_found'])}. Ask the person which trips these are.", file=sys.stderr)
+            print(json.dumps(found["operations"], indent=1, ensure_ascii=False))
+            return
         d = load(a.ledger, today, a.facts, a.transactions, a.missed)
     except fl.LedgerError as e:
         print(json.dumps({"refused": str(e)}))
