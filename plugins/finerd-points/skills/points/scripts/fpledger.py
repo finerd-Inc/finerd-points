@@ -259,6 +259,16 @@ def new_ledger(person_name, currency="USD", timezone="UTC", storage="file",
     return led
 
 
+def path_part(rid):
+    """A record id as one file or folder name. Ids may hold «:» and «/»; those get a readable name with a checksum."""
+    rid = str(rid)
+    if re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,120}", rid):
+        return rid
+    if not ID_RE.match(rid):
+        raise LedgerError(f"{rid[:60]!r} cannot name a file.")
+    return re.sub(r"[^a-z0-9._-]", "_", rid) + "-" + hashlib.sha256(rid.encode()).hexdigest()[:10]
+
+
 def validate(led):
     """Raise LedgerError on anything that would make the ledger unsafe to use."""
     if not isinstance(led, dict) or led.get("format") != FORMAT:

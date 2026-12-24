@@ -218,3 +218,57 @@ class ArchiveTests(unittest.TestCase):
         self.add()
         self.assertEqual(len(self.data()["transactions"]), 1)
         self.assertEqual(len(self.data()["transactions"][0]["evidence"]), 2)
+
+    def daily(self, days, dated=True):
+        rows = "".join(f"2026-01-{d:02d}," + (f"2026-01-{d + 1:02d}," if dated else "") + "Subway,-2.90\n" for d in days)
+        cols = dict(self.spec["columns"], **({"posted_date": "Posted"} if dated else {}))
+        return dict(raw=("Date,Posted," if dated else "Date,") + "Description,Amount\n" + rows,
+                    columns=cols, row_count=len(days))
+
+    def test_same_fare_on_neighbouring_days_is_never_added_twice(self):
+        import itertools
+        days = [5, 6, 7, 8]
+        orders = list(itertools.permutations(days))
+        for first, dated in [(days, True), (days[::-1], True), ([7, 5, 8, 6], True), (days, False)]:
+            for second in orders:
+                self.card = dict(self.card, id=f"c{'-'.join(map(str, [*first, dated, *second]))}".lower())
+                self.add(**self.daily(first, dated))
+                result = self.add(**self.daily(second), to="2026-02-01")
+                self.assertEqual((result["new_rows"], result["review"]), (0, 0), (first, dated, second))
+        one_more = self.add(**self.daily([5, 6, 7, 8, 8]), to="2026-02-02")
+        self.assertEqual(one_more["new_rows"], 1)
+
+    def test_every_valid_ledger_id_has_its_own_file(self):
+        found = set()
+        for cid in ("chase.gold", "card:gold", "card/gold", "card_gold"):
+            self.card = dict(self.card, id=cid)
+            self.add()
+            found.add(cs.location(self.root, self.card).name)
+        self.assertEqual(len(found), 4)
+        loyalty_person = cs.location(self.root, dict(self.card, person="loyalty"))
+        self.assertNotIn(self.root / "transactions" / "loyalty", loyalty_person.parents)
+
+    def test_damaged_archive_is_refused_in_words(self):
+        self.add()
+        cs.location(self.root, self.card).write_text("{")
+        for tool, args in [("report", []), ("credits", []), ("spend", ["--year", "2026"])]:
+            run = subprocess.run([sys.executable, str(LIB / (tool + ".py")), "--ledger", str(self.ledger)] + args,
+                                 capture_output=True, text=True)
+            self.assertEqual(run.returncode, 2, run.stderr)
+            self.assertIn("damaged", json.loads(run.stdout)["refused"])
+
+    def test_archive_does_not_undo_what_was_read(self):
+        import progress
+        self.add()
+        self.led["_meta"]["setup"]["history_from"] = "2026-01-01"
+        def state(link, imported):
+            d = self.data()
+            d["documents"][0]["imported_at"] = imported
+            cs.location(self.root, self.card).write_text(json.dumps(d))
+            self.card["finance_link"] = link
+            cs.local_inputs(self.led, self.ledger, [])
+            return progress._credits(self.led, self.card, [], [], dt.date(2026, 12, 1))
+        self.assertEqual(state(None, "2026-02-02T00:00:00Z"), {"state": "read", "via": "card_activity"})
+        self.assertEqual(state(None, "2026-03-02T00:00:00Z")["state"], "partly")
+        self.assertEqual(state(dict(app="finerd", account_id="x"), "2026-03-02T00:00:00Z"),
+                         {"state": "read", "via": "finance_app"})

@@ -71,6 +71,51 @@ def load_txns(paths):
     return accounts, txns
 
 
+def same_event(date, amount, direction, currency, t, days=3):
+    """How far apart (in days) a dated amount and a transaction are when they can be one event, else None. Two
+    sources may date one row by purchase and by posting."""
+    if (t["direction"], t["currency"]) != (direction, currency) or abs(t["amount"] - amount) >= EPS:
+        return None
+    day = dt.date.fromisoformat(date)
+    gap = min(abs((day - dt.date.fromisoformat(d)).days) for d in (t["date"], t.get("posted_date")) if d)
+    return gap if gap <= days else None
+
+
+def keep_recorded_ids(led, txns):
+    """A credit recorded in the ledger names the row it came from. When the card's archive now supplies the same
+    credit under its own id, give it the recorded one, so it is neither counted nor proposed a second time."""
+    links = {(c.get("finance_link") or {}).get("account_id"): c["id"] for c in led["cards"]
+             if (c.get("finance_link") or {}).get("app") == "cardstore"}
+    of_card = {}
+    for i, t in enumerate(txns):
+        if t["account_id"] in links and not t.get("pending"):
+            of_card.setdefault(links[t["account_id"]], []).append(i)
+    if not of_card:
+        return txns
+    out, used = list(txns), {t["id"] for t in txns}
+    recorded = [o for o in fl.active_observations(led) if o["field"] in ("credited", "reversed")
+                and o["subject"].startswith("benefit:") and o["source"].get("ref")]
+    free = {i for rows in of_card.values() for i in rows} - {
+        i for rows in of_card.values() for i in rows if txns[i]["id"] in {o["source"]["ref"] for o in recorded}}
+    report_cur = led["_meta"]["setup"]["report_currency"]
+    for o in sorted(recorded, key=lambda o: (o["as_of"], str(o["source"]["ref"]))):
+        ref = o["source"]["ref"]
+        if ref in used:
+            continue
+        near = []
+        for i in of_card.get(o["subject"][len("benefit:"):].split("/")[0], []):
+            gap = same_event(o["as_of"], float(o["value"]), "credit" if o["field"] == "credited" else "debit",
+                             o.get("unit") or report_cur, txns[i]) if i in free else None
+            if gap is not None:
+                near.append((gap, i))
+        if near:
+            i = min(near)[1]
+            free.discard(i)
+            used.add(ref)
+            out[i] = {**txns[i], "id": ref}
+    return out
+
+
 def coverage_state(acc, start, end):
     if not acc or not acc["coverage"].get("from") or not acc["coverage"].get("to"):
         return "none"
@@ -157,6 +202,7 @@ def _periods(b, start, horizon_end, anniv, ys, lookback=None):
 
 
 def analyze(led, catalog, accounts, txns, today, year, only_card=None):
+    txns = keep_recorded_ids(led, txns)
     obs = [o for o in fl.active_observations(led) if o["as_of"] <= today.isoformat()]  # evidence as of today
     ys, ye = dt.date(year, 1, 1), dt.date(year, 12, 31)
     horizon_end = min(ye, today) if year < today.year else today

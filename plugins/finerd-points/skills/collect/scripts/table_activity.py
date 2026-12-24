@@ -10,7 +10,6 @@ import fpledger as fl
 
 def assemble(pages, card, issuer, start, end, currency):
     cs.span(start, end)
-    cs.slug(card)
     cs.slug(issuer)
     cs.require(re.fullmatch('[A-Z]{3}', currency), 'Invalid currency')
     rows, ranges, fingerprints = [], [], set()
@@ -72,4 +71,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (ValueError, KeyError, TypeError, IndexError, ArithmeticError, OSError, fl.LedgerError) as e:
+        raise SystemExit(f'Activity pages not imported: {type(e).__name__}: {e}') from None

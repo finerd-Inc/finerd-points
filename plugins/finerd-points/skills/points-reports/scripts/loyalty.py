@@ -32,9 +32,7 @@ def sha(data):
 def filename(root, owner, aid, digest):
     check(re.fullmatch(r"[a-f0-9]{64}", digest), "Invalid loyalty checksum")
     p = Path(root)
-    check(re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9._-]*", aid), "Invalid account identifier")
-    for name in ("transactions", "loyalty", owner, aid + "." + digest[:16] + ".json"):
-        check(re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9._-]*", name), "Invalid loyalty path")
+    for name in ("transactions", "loyalty", fl.path_part(owner), fl.path_part(aid) + "." + digest[:16] + ".json"):
         p = p / name
         check(not p.is_symlink(), "Refusing symbolic link in loyalty history")
     return p
@@ -378,8 +376,9 @@ def main():
         return
     check(KEY in led, "Migrate this ledger first")
     if args.action == "verify":
-        check(split(led)[0][KEY] == led[KEY], "Manifest differs from history")
-        print(json.dumps(dict(verified=len(led[KEY]), version=bv)))
+        # st.read has checked every file against the manifest. A chat adds observations to ledger.json only;
+        # the next write from the folder moves them into the account files.
+        print(json.dumps(dict(verified=len(led[KEY]), version=bv, to_be_moved=split(led)[0][KEY] != led[KEY])))
 
 
 if __name__ == "__main__":

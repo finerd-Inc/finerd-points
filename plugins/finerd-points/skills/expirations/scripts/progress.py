@@ -157,12 +157,22 @@ def _credits(led, card, links, obs, today=None):
     """Read = the issuer's benefits page was read (a `benefits` read), the card's own activity was read
     completely, or a finance app is linked. Credits recorded one by one, without the page read, are not."""
     link = card.get("finance_link") or {}
-    if link.get("app") == "cardstore" and not _coverages(links, "benefits"):
-        start = led["_meta"]["setup"].get("history_from")
-        if start and any(a <= start and b >= (today or _dt.date.today()).isoformat() for a, b in link.get("intervals", [])):
-            return {"state": "read", "via": "card_activity"}
+    if link.get("app") == "cardstore":
+        if not _coverages(links, "benefits"):
+            # As for a program's history: read up to within a week of the latest import, however old that is now.
+            start = led["_meta"]["setup"].get("history_from")
+            if start and fl.is_date(card.get("opened_on")):
+                start = max(start, card["opened_on"])
+            latest = _dt.date.fromisoformat(link["read_at"]) if link.get("read_at") else today or _dt.date.today()
+            reach = (latest - _dt.timedelta(days=REACH_DAYS)).isoformat()
+            if start and any(a <= start and b >= reach for a, b in link.get("intervals", [])):
+                return {"state": "read", "via": "card_activity"}
+        # An incomplete archive does not undo what was read another way.
+        rest = _credits(led, {**card, "finance_link": link.get("replaces")}, links, obs, today)
+        if rest["state"] == "read" or _coverages(links, "benefits"):
+            return rest
         return _partly({"via": "card_activity", "why": "Local card history has gaps or unresolved rows."}, True)
-    if link.get("app") != "cardstore" and link.get("account_id"):
+    if link.get("account_id"):
         return {"state": "read", "via": "finance_app"}
     page = _coverages(links, "benefits")
     if page:

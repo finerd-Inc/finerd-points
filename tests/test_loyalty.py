@@ -113,6 +113,31 @@ class LoyaltyTests(unittest.TestCase):
         self.assertEqual(st.newest_good_backup(self.root)[0], self.led)
         self.assertEqual(st.check(self.root)["chain"], "ok 2")
 
+    def test_ids_with_colon_or_slash(self):
+        self.led["accounts"][0]["id"], self.led["accounts"][1]["id"] = "acct:hyatt", "acct/hyatt"
+        self.led["sources"], self.led["records"] = [], []
+        core, docs = self.verify()
+        self.assertEqual(len({p for _, p in lt.files(self.root, core)}), 2)
+
+    def test_removed_person_leaves_old_copies_with_damaged_history(self):
+        st.install(self.root)
+        self.led["people"].append(dict(id="ana", name="Ana", role="member", consent={"given": True}))
+        self.led["accounts"].append(dict(account("ana:hyatt"), person="ana"))
+        self.led[lt.KEY] = {}
+        self.assertEqual(st.create(self.root, self.led)["result"], "committed")
+        led, h, v = st.read(self.root)
+        observe(led, "transfer_in_20260101", 5, "ana:hyatt")
+        self.assertEqual(st.publish(self.root, led, h, v)["result"], "committed")
+        backup = next((self.root / "backups").glob("ledger.v1-*.json"))
+        old = json.loads(backup.read_text())
+        old[lt.KEY]["other"]["sha256"] = "0" * 64
+        backup.write_text(json.dumps(old))
+        now = st.read(self.root)[0]
+        fl.apply_redaction(now, "ana")
+        st.scrub_person(self.root, "ana", now)
+        self.assertNotIn("ana:hyatt", backup.read_text())
+        self.assertFalse(list(self.root.glob("transactions/loyalty/ana*")))
+
     def test_unsafe_account_rejected(self):
         self.led["accounts"][1]["id"] = "../escape"
         with self.assertRaises(fl.LedgerError):

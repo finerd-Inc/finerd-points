@@ -102,7 +102,8 @@ and other observations in the ledger as usual. Never put the originals in a ledg
   files named by closing date or date range and a checksum suffix. These folders are outside work/.
   Back up both alongside the ledger. The ordinary ledger export does not include them.
 - Use report.py, credits.py and spend.py beside the ledger without --transactions for automatic
-  discovery. An explicit linked feed for a card takes precedence. Do not supply overlapping feeds.
+  discovery. Rows the card's own site already gave the ledger still count for dates the archive
+  lacks, and a row in both counts once. An explicit linked feed for a card takes precedence. Do not supply overlapping feeds.
   In a chat with file access only, use the authorized card JSON files with --transactions and
   the matching ledger. Do not upload originals automatically or claim to update the user's disk.
   In read-only mode hand back any requested portable files and identify missing history.

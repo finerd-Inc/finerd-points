@@ -21,14 +21,23 @@ LIMIT = 20 * 1024 * 1024
 KINDS = {"csv": "exports", "statement": "statements", "guide": "benefits", "activity": "activity"}
 
 
+class ArchiveError(fl.LedgerError, ValueError):
+    """Shown to the person as it is, like every other refusal."""
+
+
 def require(ok, message):
     if not ok:
-        raise ValueError(message)
+        raise ArchiveError(message)
 
 
 def slug(s):
     require(isinstance(s, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}", s), "Unsafe identifier")
     return s
+
+
+def owner_dir(person):
+    """transactions/loyalty/ belongs to the account histories, so a person with that id gets another folder."""
+    return "_loyalty" if person == "loyalty" else fl.path_part(person)
 
 
 def path(root, *parts):
@@ -74,15 +83,18 @@ def missing(ranges, start, end):
 
 
 def location(root, card):
-    return path(root, "transactions", slug(card["person"]), slug(card["id"]) + ".json")
+    return path(root, "transactions", owner_dir(card["person"]), fl.path_part(card["id"]) + ".json")
 
 
 def read(root, card):
     p = location(root, card)
     if p.exists():
-        d = json.loads(p.read_text(encoding="utf-8"))
-        require(d["contract"] == nz.CONTRACT and d["card"] == card["id"] and
-                d["owner"] == card["person"], "Wrong card archive")
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except ValueError as e:
+            raise ArchiveError(f"The card archive {p.name} is damaged: {e}") from e
+        require(isinstance(d, dict) and d.get("contract") == nz.CONTRACT and d.get("card") == card["id"] and
+                d.get("owner") == card["person"], "Wrong card archive")
         return d
     return dict(contract=nz.CONTRACT, owner=card["person"], card=card["id"],
                 source={"app": "cardstore"}, documents=[], transactions=[], accounts=[], review=[])
@@ -177,6 +189,39 @@ def normalize(r, cid, currency, ref):
                 bank_id=digest(str(r["site_id"]).encode()) if r.get("site_id") else None, evidence=[ref])
 
 
+def pair(rows, candidates):
+    """Match each new row to an earlier transaction, as many as possible, closest dates first. A fare charged every
+    day fits both its own day and a neighbour's, so taking the first fit would leave one over and add it twice."""
+    owner, chosen = {}, {}
+    def distance(i, x):
+        t = rows[i]
+        return (x["date"] != t["date"]) + (x["posted_date"] != t["posted_date"])
+    options = [sorted(c, key=lambda x: distance(i, x)) for i, c in enumerate(candidates)]
+    for level in range(3):
+        for i, c in enumerate(options):
+            for x in c:
+                if i not in chosen and x["id"] not in owner and distance(i, x) == level:
+                    owner[x["id"]], chosen[i] = i, x
+    for start in range(len(rows)):  # move earlier choices along when that makes room for one more row
+        if start in chosen or not options[start]:
+            continue
+        came, queue, free = {}, [start], None
+        while queue and free is None:
+            i = queue.pop(0)
+            for x in options[i]:
+                if x["id"] not in came:
+                    came[x["id"]] = (i, x)
+                    if x["id"] not in owner:
+                        free = x["id"]
+                        break
+                    queue.append(owner[x["id"]])
+        while free is not None:
+            i, x = came[free]
+            free = chosen[i]["id"] if i in chosen else None
+            owner[x["id"]], chosen[i] = i, x
+    return chosen
+
+
 def reconcile(d, rows, doc):
     """Match against earlier imports only. Identical charges within one file retain multiplicity."""
     by_day, by_id = defaultdict(list), defaultdict(list)
@@ -185,18 +230,25 @@ def reconcile(d, rows, doc):
             by_day[day, old["currency"], old["direction"], old["amount"]].append(old)
         if old.get("bank_id"):
             by_id[old["bank_id"]].append(old)
-    taken = set()
+    near = []
     for t in rows:
-        day = date.fromisoformat(t["date"])
         key = (t["currency"], t["direction"], t["amount"])
         candidates = {}
-        for ds in {t["date"], t["posted_date"]} - {None}:
+        for ds in sorted({t["date"], t["posted_date"]} - {None}):
             for x in by_day[(ds,) + key]:
                 if not (x.get("bank_id") and t["bank_id"] and x["bank_id"] != t["bank_id"]):
                     candidates[x["id"]] = x
+        near.append(candidates)
+    known = {x["id"] for t in rows for x in by_id.get(t["bank_id"], [])}
+    exact = pair(rows, [[] if by_id.get(t["bank_id"]) else
+                        [x for x in near[i].values() if fc.norm_desc(x["description"]) == fc.norm_desc(t["description"])
+                         and x["pending"] == t["pending"] and x["id"] not in known] for i, t in enumerate(rows)])
+    taken = {x["id"] for x in exact.values()}
+    for i, t in enumerate(rows):
+        day = date.fromisoformat(t["date"])
+        key = (t["currency"], t["direction"], t["amount"])
+        candidates = near[i]
         direct = by_id.get(t["bank_id"], [])
-        exact = [x for x in candidates.values() if fc.norm_desc(x["description"]) == fc.norm_desc(t["description"])
-                 and x["pending"] == t["pending"] and x["id"] not in taken]
         pending = []
         if not t["pending"]:
             for delta in range(8):
@@ -210,8 +262,8 @@ def reconcile(d, rows, doc):
                     (x["currency"], x["direction"], x["amount"]) == key and
                     (x["pending"] or x["id"] in candidates)):
                 match = x
-        elif exact:
-            match = exact[0]
+        elif i in exact:
+            match = exact[i]
         elif len(pending) == 1 and not candidates:
             match = pending[0]
         if match:
@@ -318,7 +370,7 @@ def prepare(d, raw, spec):
 
 
 def original(root, d, doc):
-    return path(root, "archive", slug(d["owner"]), slug(doc["issuer"]), slug(d["card"]),
+    return path(root, "archive", owner_dir(d["owner"]), slug(doc["issuer"]), fl.path_part(d["card"]),
                 KINDS[doc["kind"]], doc["file"])
 
 
@@ -399,7 +451,7 @@ def local_inputs(ledger, ledger_path, explicit):
     """Link only the in-memory view. Explicit input for the same card wins."""
     root = Path(ledger_path).parent
     paths = list(explicit or [])
-    supplied = {}
+    supplied, ranges, reviews = {}, {}, {}
     for p in paths:
         doc = json.loads(Path(p).read_text(encoding="utf-8"))
         for account in doc["accounts"]:
@@ -408,11 +460,13 @@ def local_inputs(ledger, ledger_path, explicit):
                 owner = allowed(ledger).get(doc["card"], {}).get("person")
                 require(owner == doc["owner"] and aid == "card:" + doc["card"], "Wrong card archive")
             supplied[aid] = account
+            ranges[aid], reviews[aid] = doc.get("ranges", []), len(doc.get("review", []))
     for card in allowed(ledger).values():
         aid = "card:" + card["id"]
         if aid in supplied:
             card["finance_link"] = dict(app="cardstore", account_id=aid, account_name=card["nickname"],
-                                        intervals=supplied[aid].get("intervals", []))
+                                        intervals=supplied[aid].get("intervals", []), ranges=ranges.get(aid, []),
+                                        review=reviews.get(aid, 0), replaces=card.get("finance_link"))
             continue
         if not (root / "transactions").is_dir():
             continue
@@ -425,8 +479,11 @@ def local_inputs(ledger, ledger_path, explicit):
         if not d["transactions"] and not d.get("ranges"):
             continue
         paths.append(p)
+        reads = [(x["to"], x["imported_at"][:10]) for x in d["documents"] if x["complete"]]
         card["finance_link"] = dict(app="cardstore", account_id=aid, account_name=card["nickname"],
-                                    intervals=d["accounts"][0]["intervals"], review=len(d["review"]))
+                                    intervals=d["accounts"][0]["intervals"], review=len(d["review"]),
+                                    ranges=d.get("ranges", []), replaces=card.get("finance_link"),
+                                    read_at=max(reads)[1] if reads else None)
     return paths
 
 

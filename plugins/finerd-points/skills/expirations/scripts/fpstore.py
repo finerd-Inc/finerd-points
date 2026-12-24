@@ -20,6 +20,7 @@ import secrets
 import subprocess
 from pathlib import Path
 
+import cardstore
 import fpledger as fl
 import loyalty
 import fpcollect  # noqa: F401  (registers the schema-2 operations)
@@ -413,10 +414,10 @@ def scrub_person(folder, person_id, led_now):
     # Per-person archives are kept separate so an approved privacy withdrawal
     # can also remove their private exports without touching other people.
     import shutil
-    if (person_id and Path(person_id).name == person_id and person_id not in (".", "..")
-            and not any(person["id"] == person_id for person in led_now["people"])):
+    removed = person_id and not any(person["id"] == person_id for person in led_now["people"])
+    if removed:
         for bucket in ("transactions", "archive"):
-            p = root / bucket / person_id
+            p = root / bucket / cardstore.owner_dir(person_id)
             if (root / bucket).is_symlink() or p.is_symlink():
                 raise StoreError("Refusing to scrub through a symbolic link")
             if p.is_dir():
@@ -433,16 +434,22 @@ def scrub_person(folder, person_id, led_now):
                 return None
             gone_accounts.update(f"{s_['id']}/{a['id']}" for s_ in led.get("sources", []) for a in s_["accounts"]
                                  if a.get("person") == person_id)
-            led = loyalty.hydrate(root, led)
+            try:
+                led = loyalty.hydrate(root, led)
+            except fl.LedgerError:  # an old copy whose history files are damaged or gone must lose this person too
+                fl.apply_redaction(led, person_id)
+                left = {a["id"] for a in led["accounts"]}
+                led[loyalty.KEY] = {k: v for k, v in led[loyalty.KEY].items() if k in left}
+                return led
             fl.apply_redaction(led, person_id)
             return loyalty.stage(root, led) if loyalty.KEY in led else led
         _rewrite_json(path, scrub_ledger)
-    if person_id and Path(person_id).name == person_id and person_id not in (".", ".."):
+    if removed:
         folder = root / "transactions" / "loyalty"
-        old = folder / person_id
+        old = folder / fl.path_part(person_id)
         if folder.is_symlink() or old.is_symlink():
             raise StoreError("Refusing to remove a linked loyalty folder")
-        if old.is_dir() and not any(p["id"] == person_id for p in led_now["people"]):
+        if old.is_dir():
             shutil.rmtree(old)
             changed.append(str(old.relative_to(root)))
     gone_accounts.update(f"{s_['id']}/{a['id']}" for s_ in led_now.get("sources", []) for a in s_["accounts"]
