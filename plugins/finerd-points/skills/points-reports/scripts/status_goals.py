@@ -11,6 +11,8 @@ import fpledger as fl
 
 NAME_FIELDS = ("status_tier", "status", "elite_status", "tier")
 UNTIL_FIELDS = ("status_valid_until", "status_expiry", "status_through_month")
+SINCE_FIELDS = ("status_since", "status_reached_on")
+BASIS_FIELDS = ("status_basis",)
 DEADLINE_FIELDS = ("qualification_deadline", "collection_year_end")
 BASE = re.compile(r"\b(member|basic|base|blue|classic|cl[aá]sica|burgundy|trueblue|none|no status)\b", re.I)
 NEAR = .85      # this far along is worth showing whatever the pace
@@ -73,6 +75,23 @@ def _path(tier, values):
     return best[0], best[2]
 
 
+def _reached(led, subj, obs):
+    """When and how a tier was reached, as far as the ledger says: a recorded date or way, what was noted with the
+    status, and the first day it was seen. Nothing is concluded from these."""
+    get = lambda fields: next((o for f in fields for o in [fl.current(led, subj, f, obs)] if o), None)  # noqa: E731
+    now, since, basis = get(NAME_FIELDS), get(SINCE_FIELDS), get(BASIS_FIELDS)
+    seen = sorted(o["as_of"] for o in obs if now and o["subject"] == subj and o["field"] in NAME_FIELDS and
+                  str(o["value"]).lower() == str(now["value"]).lower())
+    return {"since": str(since["value"]) if since else None, "seen": seen[0] if seen else None,
+            "basis": str(basis["value"]) if basis else (now or {}).get("note")}
+
+
+def _gives(rule, tier):
+    src = [s for k, s in rule["sources"].items() if k not in (rule.get("milestones") or {}).get("sources", ())]
+    return {"benefits": tier.get("benefits") or [], "page": rule.get("page"),
+            "from": sorted({s["publisher"] for s in src if s["kind"] != "program"}), "checked": max(s["checked_on"] for s in src)}
+
+
 def in_reach(value, target, start, end, today):
     if not target or value >= target:
         return False
@@ -99,7 +118,7 @@ def compute(led, catalog, today, spend_in=None, label=None, renewals=None, cards
     label = label or (lambda name, person: name)
     cards = cards or {c["id"]: c["nickname"] for c in led["cards"]}
     spend_in = spend_in or (lambda card, start, end: None)
-    nxt, wins, held, further = [], [], [], []
+    nxt, wins, held, further, milestones = [], [], [], [], []
     boosts = _card_boosts(led, catalog, today, spend_in, cards)
     for a in led["accounts"]:
         rule = rules.get(a["program"])
@@ -109,7 +128,7 @@ def compute(led, catalog, today, spend_in=None, label=None, renewals=None, cards
         if not rule:
             if now and isinstance(now, str) and not BASE.search(now):
                 held.append({"program": a["program"], "name": label(a["program"].replace("-", " ").title(), a["person"]), "tier": now,
-                             "until": until, "lines": [], "or": [], "notes": []})
+                             "until": until, "lines": [], "or": [], "notes": [], **_reached(led, subj, obs)})
             continue
         name = label(rule["name"], a["person"])
         start, end = _period(rule, a["id"], led, obs, today)
@@ -118,6 +137,7 @@ def compute(led, catalog, today, spend_in=None, label=None, renewals=None, cards
         if rank is None and now is None and values:  # no tier recorded, but the numbers say it
             rank = max((i for i, t in enumerate(rule["tiers"]) if _path(t, values)[0] >= 1), default=None)
         by = f" · by {day_words(end.isoformat())}" if end else ""
+        milestones += _milestones(led, rule, subj, name, a["program"], values, obs, today.year, boosts, a["person"])
         base = {"program": a["program"], "name": name, "by": end.isoformat() if end else None}
         if rank is not None:
             tier = rule["tiers"][rank]
@@ -125,10 +145,10 @@ def compute(led, catalog, today, spend_in=None, label=None, renewals=None, cards
             entry = {**base, "tier": tier["name"], "until": until, "lines": _lines(path, values, rule),
                      "or": [" and ".join(f"{amount(values.get(k, 0), rule['metrics'][k])} of {words(t, rule['metrics'][k])}"
                                          for k, t in p.items()) for p in tier["any_of"] if p is not path],
-                     "share": round(share, 4), "notes": []}
+                     "share": round(share, 4), "notes": [], **_reached(led, subj, obs), **_gives(rule, tier)}
             (wins if values and share >= 1 else held).append(entry)
         elif now and isinstance(now, str) and not BASE.search(now):
-            held.append({**base, "tier": now, "until": until, "lines": [], "or": [], "notes": []})
+            held.append({**base, "tier": now, "until": until, "lines": [], "or": [], "notes": [], "page": rule.get("page"), **_reached(led, subj, obs)})
         goals = []
         ahead = rule["tiers"][(-1 if rank is None else rank) + 1:]
         if ahead and values:
@@ -152,9 +172,29 @@ def compute(led, catalog, today, spend_in=None, label=None, renewals=None, cards
             (nxt if reach else further).append(goal)
     nxt += _card_goals(led, catalog, obs, today, spend_in, label, renewals or {}, cards)
     nxt.sort(key=lambda g: (-g["share"], g["title"]))
+    wins.sort(key=lambda g: g["name"])
     held.sort(key=lambda g: (-(rules.get(g["program"], {}).get("tiers") or [{}]).__len__(), g["name"]))
     further.sort(key=lambda g: (-g["share"], g["name"]))
-    return {"next": nxt, "wins": wins, "held": held, "further": further}
+    return {"next": nxt, "wins": wins, "held": held, "further": further, "milestones": milestones}
+
+
+def _milestones(led, rule, subj, name, program, values, obs, year, boosts, person):
+    """The program's rewards on the way: what was received or chosen for each step reached, and what the next one gives."""
+    m = rule.get("milestones")
+    done = values.get(m["metric"]) if m else None
+    if done is None:
+        return []
+    listed = {r["at"]: r for r in m["years"].get(str(year), [])}
+    said = {int(o["field"].rsplit("_", 1)[1]): fl.current(led, subj, o["field"], obs)["value"] for o in obs
+            if o["subject"] == subj and re.fullmatch(rf"milestone_{year}_\d+", o["field"])}
+    ahead = min((n for n in listed if n > done), default=None)
+    rows = [{"at": n, "reached": n <= done, "got": str(said[n]) if n in said else None,
+             "gives": listed.get(n, {}).get("gives"), "choose": listed.get(n, {}).get("choose")}
+            for n in sorted({*said, *listed}) if n <= done or n in said or n == ahead]
+    if not any(r["reached"] or r["got"] for r in rows):
+        return []
+    return [{"program": program, "name": name, "title": m["title"], "unit": rule["metrics"][m["metric"]]["label"], "year": year, "rows": rows,
+             "notes": boosts.get((program, person, m["metric"]), [])}]
 
 
 def _windows(card, t, today, renewal=None):

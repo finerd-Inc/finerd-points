@@ -26,7 +26,7 @@ SKILLS = PLUGIN / "skills"
 # What each skill gets. scripts = shared/lib modules; facts = whole catalog; refs = shared/references.
 # Every skill with ledger.py writes through bin/commit and says what is left before the full report.
 STORE = ["loyalty.py", "cardstore.py", "normalize.py", "fpstore.py", "fp_commit.sh", "fpcollect.py", "progress.py", "fpfacts.py"]
-PAGE = ["points_flow.py", "status_goals.py", "report_data.py", "report_page.py"]  # the report page
+PAGE = ["points_flow.py", "status_goals.py", "report_data.py", "report_page.py", "pictures.py"]  # the report page
 PLAN = {
     "points":         {"scripts": ["fpledger.py", "ledger.py", "fpfacts.py", "balances.py"] + STORE,
                        "facts": True, "refs": True, "apps": True},
@@ -52,9 +52,9 @@ PLAN = {
 # short paths, and none of the text between github-build-only markers.
 TARGETS = {"github": None, "claude-directory": "claude", "chatgpt": "chatgpt"}
 LEGAL_TEXTS = {"TERMS.md", "PRIVACY.md"}
-ALLOWED_SUFFIXES = {".md", ".py", ".json", ".sh", ".css", ".js", ".png"}
+ALLOWED_SUFFIXES = {".md", ".py", ".json", ".sh", ".css", ".js", ".png", ".svg"}
 PNG_ALLOWED = {"assets/icon.png"}
-# The one image ships only as reviewed: any change to the icon must change this hash in a reviewed pull request
+# The icon ships only as reviewed, and so does every picture in facts/pictures.json: any change to the icon must change this hash in a reviewed pull request
 # (a valid PNG can still carry other data inside its own chunks).
 ICON_SHA256 = "baf436bdf18794b52c34411a5aa257e2b52a215001470f63ce6ce039339b10b1"
 GITHUB_ONLY = re.compile(r"\n?<!-- github-build-only:start -->.*?<!-- github-build-only:end -->\n?", re.S)
@@ -122,7 +122,7 @@ def sync():
 # What each shared source folder may hold. Anything else (a script disguised as an image, a loader) never
 # reaches a skill folder.
 SOURCE_FORMATS = {"lib": {".py", ".sh"}, "references": {".md"}, "facts": {".json", ".md"}, "apps": {".md"},
-                  "short-paths": {".md"}, "assets": {".css", ".js"}}
+                  "short-paths": {".md"}, "assets": {".css", ".js", ".png", ".svg"}}
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
@@ -148,8 +148,38 @@ def png_ok(data):
     return False
 
 
+SVG_REFUSED = re.compile(rb"<!|<script|<style|<image|<foreignObject|\son\w+\s*=|href|url\((?!#)|javascript:", re.I)
+
+
+def svg_ok(data):
+    """A plain drawing: no code, no styles block, nothing loaded from elsewhere."""
+    return data.startswith(b"<svg") and data.rstrip().endswith(b"</svg>") and not SVG_REFUSED.search(data)
+
+
+def picture_hashes():
+    """{path under assets/pictures: hash} of the reviewed pictures, from facts/pictures.json."""
+    listed = json.loads((SHARED / "facts" / "pictures.json").read_text(encoding="utf-8"))
+    return {f"{part}/{i}{'.svg' if part == 'wordmarks' else '.png'}": x["sha256"]
+            for part in ("programs", "cards", "wordmarks") for i, x in listed[part].items()}
+
+
+def picture_ok(rel, data, hashes):
+    """Only a listed picture, byte for byte as reviewed."""
+    return hashes.get(rel) == hashlib.sha256(data).hexdigest() and (svg_ok if rel.endswith(".svg") else png_ok)(data)
+
+
+def check_pictures():
+    folder, hashes = SHARED / "assets" / "pictures", picture_hashes()
+    have = {str(p.relative_to(folder)): p for p in folder.rglob("*") if p.is_file() and not (set(p.parts) & SKIP)}
+    out = [f"shared/assets/pictures/{r} is not the picture listed in shared/facts/pictures.json" for r, p in sorted(have.items())
+           if not picture_ok(r, p.read_bytes(), hashes)]
+    out += [f"shared/assets/pictures/{r} is listed in shared/facts/pictures.json but missing" for r in sorted(set(hashes) - set(have))]
+    return out + [f"shared/assets/{p.relative_to(SHARED / 'assets')}: pictures belong in shared/assets/pictures"
+                  for p in (SHARED / "assets").rglob("*") if p.suffix in (".png", ".svg") and folder not in p.parents]
+
+
 def check():
-    problems = []
+    problems = check_pictures()
     for sub, allowed in SOURCE_FORMATS.items():
         for p in (SHARED / sub).rglob("*"):
             if p.is_symlink():
@@ -220,7 +250,7 @@ def package(target):
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
     zpath = dist / f"finerd-points-{target}.zip"
-    manifest = {}
+    manifest, hashes = {}, picture_hashes()
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(PLUGIN.rglob("*")):
             if not p.is_file() or set(p.parts) & SKIP:
@@ -233,9 +263,11 @@ def package(target):
                     continue
             if p.suffix not in ALLOWED_SUFFIXES and p.name not in ("LICENSE", "NOTICE"):
                 sys.exit(f"The {target} build may not carry {rel} (only {', '.join(sorted(ALLOWED_SUFFIXES))})")
-            if p.suffix == ".png" and (str(rel) not in PNG_ALLOWED or not png_ok(p.read_bytes())
-                                       or hashlib.sha256(p.read_bytes()).hexdigest() != ICON_SHA256):
-                sys.exit(f"The {target} build may not carry {rel}: the only image is the PNG icon")
+            if p.suffix in (".png", ".svg"):
+                pic = "/".join(rel.parts).partition("/assets/pictures/")[2]
+                icon = str(rel) in PNG_ALLOWED and png_ok(p.read_bytes()) and hashlib.sha256(p.read_bytes()).hexdigest() == ICON_SHA256
+                if not icon and not (pic and picture_ok(pic, p.read_bytes(), hashes)):
+                    sys.exit(f"The {target} build may not carry {rel}: only the icon and the listed pictures")
             data = p.read_bytes()
             if directory is not None and p.suffix == ".md":
                 data = GITHUB_ONLY.sub("\n", data.decode("utf-8")).encode("utf-8")
@@ -254,7 +286,7 @@ def package(target):
             for name in z.namelist():
                 if "short-paths" in name:
                     bad.append(name)
-                elif not name.endswith(".png"):
+                elif not name.endswith((".png", ".svg")):
                     if name.rsplit("/", 1)[-1] in LEGAL_TEXTS:
                         continue  # the terms disclose that short paths exist; they load nothing
                     m = rx.search(z.read(name).decode("utf-8", "ignore"))

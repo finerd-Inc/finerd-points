@@ -134,11 +134,29 @@ copies match).
 }
 ```
 
+## Pictures (`pictures.json`)
+
+The logos and card pictures of the report page are files in `assets/pictures/<programs|cards|wordmarks>/<id>`. This
+list says where each one came from (`from`: `app:<number>` is the program's own app in Apple's App Store, anything else
+a public address) and holds its hash, so a build carries only reviewed files. Logos are PNG 120 px wide, cards 240 px,
+without metadata. They are trademarks of their owners: when an owner asks, delete the file and its line, and the page
+draws a tile. A program or card without a picture is fine. `wordmarks` are names drawn as a logo (SVG), for the tiles of
+secured statuses; `named` lists logos that already read as the program's name; `grounds` are the tile colors for tiers
+without a metal's name.
+
+## What a card gives beside yearly credits
+
+A benefit can say `every_years` (a `one_time` credit that comes back, such as Global Entry every 4 years) and `gives`:
+`{"what": "phone"}` for phone cover, `{"what": "lounge"}` for lounge entry, with `passes` when a fixed number comes every
+quarter. The coupon book shows these; only counted passes are part of the face value. In `status.json`, `milestones`
+holds a program's rewards on the way to and past its tiers, per year: `gives` is automatic, `choose` is a choice.
+
 ## Point values (`valuations.json`) and status tiers (`status.json`)
 
 `valuations.json` holds cents per point from independent published sources, one number per source and program, with
 the page and the day it was read. The report's «Blended average» is the plain average of the sources that name the
 program; a missing source is left out, never guessed. `status.json` holds each program's tiers, every way to reach
-them (`any_of`), when the period ends, and the ledger fields the progress is read from. Both follow the rules above:
+them (`any_of`), what it gives (`benefits`, up to five short lines in own words), the program's own page about its
+tiers (`page`), when the period ends, and the ledger fields the progress is read from. Both follow the rules above:
 own words, a source for everything, `checked_on`. A certificate in a card file may carry `typical_points`, the points
 a night or ticket of its category usually costs, for its estimated value.

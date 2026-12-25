@@ -42,7 +42,11 @@
       "sources": [
         "A1",
         "A2"
-      ]
+      ],
+      "gives": {
+        "what": "lounge",
+        "passes": 2
+      }
     },
     {
       "id": "wifi-passes",
@@ -228,7 +232,8 @@
         "A1",
         "A2",
         "A3"
-      ]
+      ],
+      "every_years": 4
     },
     {
       "id": "travel-delay-credit",

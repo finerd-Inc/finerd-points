@@ -12,8 +12,9 @@ not in public issues. We answer within five working days.
 - A build or release that ships files other than the reviewed ones.
 
 ## How the project protects people
-- Skills only, no server. Scripts use only the Python standard library and never open network
-  connections.
+- Skills only, no server. Scripts use only the Python standard library and never open the network. The
+  program logos and card pictures on the report page are files in the plugin; each one is listed with its
+  source and hash in `facts/pictures.json`, and the build refuses any other picture.
 - Every write is previewed as one batch; the ledger refuses a batch whose hash the person did not
   see, writes only with the writer lease, and never deletes (the one exception is a household
   member's privacy withdrawal, previewed).

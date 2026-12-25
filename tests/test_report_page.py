@@ -169,7 +169,7 @@ class Page(unittest.TestCase):
 
     def test_nothing_is_loaded_from_outside(self):
         self.assertIn("default-src 'none'", self.page)
-        self.assertNotRegex(self.page, r"""(?:src|href)=["']?(?:https?:)?//|url\(|@import""")
+        self.assertNotRegex(self.page, r"""(?:src|href)=["']?(?:https?:)?//|url\((?!"?data:image/)|@import""")
 
     def test_every_menu_choice_has_its_piece(self):
         d = json.loads(re.search(r'id="data">(.*?)</script>', self.page, re.S)[1])
@@ -311,6 +311,97 @@ class Missed(unittest.TestCase):
         self.assertEqual(rd.results(rd.build(led, CATALOG, TODAY, accounts, txns), 2026)["credits"], 45)
 
 
+class Prices(unittest.TestCase):
+    """Trip prices changed on the page and their way back into the ledger."""
+
+    def test_the_page_offers_every_counted_trip_for_editing(self):
+        data = page_data()
+        page = report_page.render(data)
+        shown = re.search(r'<section id="redemptions".*?</section>', page, re.S)[0]
+        keys = {t["name"].split(" ")[0]: t["key"] for t in data["trips"]}
+        self.assertIn(f'data-trip={keys["Lake"]}', shown)
+        self.assertNotIn(f'data-trip={keys["Never"]}', shown)      # a cancelled trip has no price to change
+        self.assertIn('data-price="fallback" value="520"', shown)  # readable without scripts too
+        self.assertIn('data-price="fees" value="20"', shown)
+        self.assertNotIn("t1", keys.values())
+
+    def test_changes_go_back_to_the_ledger_and_into_the_next_report(self):
+        led = household()
+        put(led, [{"op": "amend", "target": "redemptions", "id": "t1", "field": "price_note", "value": "Old guess", "reason": "test"}])
+        before = rd.results(rd.build(led, CATALOG, TODAY), 2026)["trips"]
+        key = next(t["key"] for t in rd.build(led, CATALOG, TODAY)["trips"] if t["id"] == "t1")
+        got = rd.changed_prices(led, f"Please save these.\n\nLake Hotel, booked May 2026: … [{key} fallback=900.5 fees=20]\n[0123456789 fees=1]")
+        self.assertEqual(got["not_found"], ["0123456789"])
+        self.assertEqual([(o["field"], o["value"]) for o in got["operations"]], [("fallback", 900.5), ("price_source", "person"), ("price_note", None)])
+        put(led, got["operations"])
+        data = rd.build(led, CATALOG, TODAY)
+        self.assertAlmostEqual(rd.results(data, 2026)["trips"] - before, 900.5 - 520)
+        self.assertEqual(next(t["key"] for t in data["trips"] if t["id"] == "t1"), key)
+        self.assertEqual(rd.changed_prices(led, f"[{key} fallback=900.5]")["operations"], [])  # pasted twice: nothing new
+
+    def test_a_trip_in_another_currency_is_turned_back_with_its_rate(self):
+        led = household()
+        led["redemptions"][-1]["fx_rate"] = 1.1
+        key = next(t["key"] for t in rd.build(led, CATALOG, TODAY)["trips"] if t["id"] == "t4")
+        self.assertEqual(rd.changed_prices(led, f"[{key} fallback=220]")["operations"][0]["value"], 200)
+
+
+class PaidWith(unittest.TestCase):
+
+    def test_only_what_the_tile_does_not_say_is_named(self):
+        names = rd.Names(household(), CATALOG)
+        for program, points, text, short in (
+                ("world-of-hyatt", 45000, "45,000 Hyatt points + suite upgrade", "45,000 + SUA"),
+                ("world-of-hyatt", 45000, "45,000 World of Hyatt points", "45,000"),
+                ("world-of-hyatt", 0, "Hyatt free night (Cat 1–4)", "Free night (Cat 1–4)"),
+                ("world-of-hyatt", 0, "2 × Hyatt free night", "2 × free night"),
+                ("world-of-hyatt", 20000, "20,000 Hyatt points + $75", "20,000 + $75"),
+                ("world-of-hyatt", 20000, "20,000 Bilt points", "20,000 Bilt points"),
+                ("aeroplan", 30000, "30,000 United miles", "30,000 United miles"),
+                ("bilt-cash", 0, "$50 Bilt Cash", "$50 Bilt Cash"),
+                ("world-of-hyatt", 0, "Hyatt", "—")):
+            self.assertEqual(names.paid({"program": program, "points": points}, text), short, text)
+
+
+class Explained(unittest.TestCase):
+
+    def test_balances_say_their_day_and_the_value_of_a_point(self):
+        page = report_page.Page(page_data())
+        text = visible(page.wallet(0))
+        self.assertIn("Balances on November 15, 2026", text)
+        self.assertIn("40,000 " + format(page.program("world-of-hyatt")["rates"][0], ".2f"), text)
+
+    def test_an_older_balance_has_its_own_date(self):
+        def two(led):
+            put(led, [{"op": "add_inventory", "id": "ihg", "kind": "program", "label": "IHG", "person": "me"},
+                      {"op": "add_account", "id": "ihg", "person": "me", "program": "ihg-one-rewards", "nickname": "IHG", "unit": "points"},
+                      {"op": "observe", "subject": "account:ihg", "field": "balance", "value": 90000, "unit": "points", "source": {"kind": "person"},
+                       "as_of": "2026-10-02", "confidence": "confirmed"}])
+        text = visible(report_page.Page(page_data(change=two)).wallet(0))
+        self.assertIn("IHG One Rewards on Oct 2", text)
+        self.assertNotIn("on Nov 15 ", text)
+
+    def test_a_secured_status_tells_what_it_gives_and_what_is_not_known(self):
+        def top(led):
+            put(led, [{"op": "observe", "subject": "account:hyatt", "field": f, "value": v, "source": {"kind": "person"}, "as_of": "2026-11-15",
+                       "confidence": "confirmed"} for f, v in (("status_tier", "Globalist"), ("qualifying_nights_2026", 61))])
+        page = report_page.Page(page_data(change=top))
+        text = visible(page.status())
+        self.assertIn("Secured for 2027", text)
+        body = next(i["html"] for i in page.infos if i["title"].endswith("Globalist"))
+        self.assertIn("30% bonus points", body)
+        self.assertIn("61 of 60 nights", body)
+        self.assertIn("The day you reached it is not on record.", body)
+        self.assertIn('href="https://world.hyatt.com/', body)
+
+    def test_every_mark_has_its_meaning(self):
+        page = report_page.Page(page_data())
+        shown = set(re.findall(r'class="matrixCell (\w*)"', page.cards(2026, 0)))
+        self.assertTrue(shown)
+        for s in shown:
+            self.assertIn(report_page.STATES[s][0], visible(page.cards(2026, 0)))
+
+
 class Command(unittest.TestCase):
 
     def test_the_command_writes_the_page(self):
@@ -319,9 +410,56 @@ class Command(unittest.TestCase):
             led = Path(d) / "ledger.json"
             led.write_text(json.dumps(household()))
             p = subprocess.run([sys.executable, str(ROOT / "shared" / "lib" / "report.py"), "--ledger", str(led), "--today", "2026-11-16",
-                                "--html", str(Path(d) / "r.html")], capture_output=True, text=True)
+                                "--no-pictures", "--html", str(Path(d) / "r.html")], capture_output=True, text=True)
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertIn("$680", visible((Path(d) / "r.html").read_text(encoding="utf-8")))
+
+
+class WhatElseTheCardsGive(unittest.TestCase):
+    """The coupon book shows what a card gives beside its yearly credits, and Hyatt's rewards on the way."""
+    @classmethod
+    def setUpClass(cls):
+        cls.catalog = ff.load_catalog(None)
+
+    def _page(self, *ops):
+        led = household()
+        put(led, [{"op": "add_card", "id": i, "nickname": n, "catalog_ref": r, "person": "me", "opened_on": "2025-01-15"} for i, n, r in (
+            ("summit", "Atmos Summit", "bofa-atmos-summit"), ("bilt", "Bilt Palladium", "bilt-palladium"))]
+            + [{"op": "add_cost", "id": f"fee-{i}", "date": "2026-01-15", "kind": "annual_fee", "amount": 395, "currency": "USD", "card": i, "person": "me",
+                "description": "Annual fee", "source": {"kind": "person"}} for i in ("summit", "bilt")] + list(ops))
+        return rd.build(led, self.catalog, TODAY)
+
+    def test_they_are_shown_and_never_added_to_the_face_value(self):
+        data = self._page()
+        also = {(r["card"], r["category"]): r for r in data["records"] if r.get("also") and r["year"] == 2026}
+        self.assertEqual(also["summit", "Airport security"]["offer"], (120, 4))
+        self.assertIn(("bilt", "Phone protection"), also)
+        self.assertEqual(also["bilt", "Airport lounges"]["offer"], "Included")
+        self.assertEqual({r[k] for r in also.values() for k in ("face", "used", "open", "lost", "unsure")}, {0})
+        table = report_page.Page(data).cards(2026, 0)
+        self.assertIn("$120 / 4 yrs", table)
+        self.assertIn("Included", table)
+
+    def test_counted_passes_have_a_value_and_a_last_day(self):
+        passes = next(r for r in self._page()["records"] if r["card"] == "summit" and r["category"] == "Airport lounges" and r["year"] == 2026)
+        self.assertEqual((passes["face"], passes["used"], passes["open"], passes["until"]), (8 * 15, 0, 2 * 15, "2026-12-31"))
+
+    def test_a_credit_used_in_the_years_before_is_not_offered_again(self):
+        data = self._page({"op": "observe", "subject": "benefit:summit/global-entry-tsa/2025", "field": "used_amount", "value": 120, "as_of": "2025-05-01",
+                           "source": {"kind": "person"}, "confidence": "confirmed"})
+        self.assertFalse([r for r in data["records"] if r["card"] == "summit" and r["category"] == "Airport security" and r["year"] == 2026 and r.get("also")])
+
+    def test_milestones_say_what_was_chosen_and_what_comes_next(self):
+        def see(f, v):
+            return {"op": "observe", "subject": "account:hyatt", "field": f, "value": v, "as_of": "2026-11-15", "source": {"kind": "person"}, "confidence": "confirmed"}
+        data = self._page(see("qualifying_nights_2026", 34), see("milestone_2026_20", "2026-05-02 | 2K Next Stay Award"))
+        block = next(m for m in data["status"]["milestones"] if m["program"] == "world-of-hyatt")
+        self.assertEqual([(r["at"], r["reached"], bool(r["got"])) for r in block["rows"]], [(20, True, True), (30, True, False), (40, False, False)])
+        page = report_page.Page(data).status()
+        self.assertIn("May 2, 2026 · 2K Next Stay Award", page)
+        self.assertIn("Not on record what you got", page)
+        self.assertIn("Next: A Guest of Honor Award", page)
+        self.assertEqual(self._page(see("qualifying_nights_2026", 6))["status"]["milestones"], [])
 
 
 if __name__ == "__main__":

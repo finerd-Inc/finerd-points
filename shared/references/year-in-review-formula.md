@@ -58,10 +58,16 @@ other costs − opportunity cost (the cash-back rate × net purchases, cash-back
   surely gave.
 - A trip counts in the year it was booked. Trips still ahead count too and are listed apart.
 - Points are valued by `facts/valuations.json`: six published sources and their average, «Blended average». Tiers and
-  goals come from `facts/status.json` and the cards' thresholds. A goal is «next» when it is nearly done or this
-  year's pace reaches it.
+  goals come from `facts/status.json` and the cards' thresholds. A goal is «next» when at least 85% of it is done, or
+  at least 20% and this period's pace reaches it before the deadline. The page explains the same rule.
+- «Paid with» leaves out the points' name when they are the program's own, since the tile beside it names the program. A free
+  night, Bilt Cash, cash and another program's points keep their names. SUA is a suite upgrade award.
+- Prices the person changes on the page stay in their browser until they are saved to the ledger (`report_data.py
+  --prices`). Once the ledger has another price for that trip, the ledger's price counts and the browser's is ignored.
 - Face value of a card's credits is what its terms gave for the days it was held and the credit existed. A credit that
-  opens only after a set amount of spending counts once it is used. Lounge visits and phone cover count when used.
+  opens only after a set amount of spending counts once it is used. Lounge visits and phone cover count when used;
+  lounge passes that come in a fixed number count as given. What a card gives without a yearly value (a credit once in
+  4 years, phone cover not used, open lounge entry) is shown and never added.
 - A card fee counts in the year it was paid, also in a year without any trip or spending on record.
 - The points diagram draws programs from 1% of the total; its labels carry the full totals.
 
