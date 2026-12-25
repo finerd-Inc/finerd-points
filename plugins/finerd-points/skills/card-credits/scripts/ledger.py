@@ -24,6 +24,7 @@ Claude chat with the person's computer connected (the folder is reached through 
 A ledger file without its folder is read-only (limited mode): show, current, pending, export.
 """
 import argparse
+import datetime as _dt
 import hashlib
 import json
 import sys
@@ -118,6 +119,9 @@ def cmd_setup(a):
 
 def cmd_open(a):
     root = Path(a.folder).expanduser().resolve()
+    if not (root / "bin").exists() and not (root / "ledger.json").exists():
+        out({"ledger": None, "progress": {"next": pg.SETUP}})
+        return
     reinstalled = st.install_script(root) if a.reinstall else False
     chk = st.check(root)
     try:
@@ -139,6 +143,8 @@ def cmd_open(a):
         res["forbidden"] = fl.forbidden_report(led)
         res["abandoned"] = [x.split()[0] for x in chk.get("recovered", []) if x.endswith("abandoned")]
         res["progress"] = _progress(led, root)
+    else:
+        res["progress"] = {"next": pg.SETUP}
     out(res)
     if chk.get("exit") not in (0, None):
         sys.exit(2)
@@ -193,15 +199,24 @@ def cmd_plan_read(a):
 
 
 def _progress(led, folder):
-    """Progress that knows the folder's card archives. A damaged archive is named and does not stop the ledger."""
-    problem = None
+    """Progress that knows the folder's card archives and, once everything is read, what the report still misses.
+    A damaged archive is named and does not stop the ledger."""
+    problem, paths = None, []
     if folder:
         import cardstore
         try:
-            cardstore.local_inputs(led, Path(folder).expanduser() / "ledger.json", [])
+            paths = cardstore.local_inputs(led, Path(folder).expanduser() / "ledger.json", [])
         except fl.LedgerError as e:
             problem = str(e)
-    return {**pg.progress(led), **({"card_archive_problem": problem} if problem else {})}
+    prog = pg.progress(led, archive_known=bool(folder))
+    if prog["next"]["step"] == "report":
+        try:
+            import report  # in the skills that build the report
+        except ImportError:
+            prog["next"]["do"] += " First run `ledger.py progress` of the `points-reports` skill: it knows what the person still has to answer."
+        else:
+            prog = {**report.build(led, _dt.date.today(), paths)["progress"], "history_from": prog["history_from"]}
+    return {**prog, **({"card_archive_problem": problem} if problem else {})}
 
 
 def cmd_progress(a):

@@ -1,6 +1,6 @@
 ---
 name: collect
-description: Archives per-card PDF statements, CSV exports and complete transaction histories as local JSON, refreshes gaps and recent activity, and searches past charges offline. Collects the person's points, miles, card credits, certificates and deadlines from whatever they open — a loyalty program or bank site in any country, AwardWallet, a Google Sheet, a statement, a CSV or a program email — turns it into ledger records with evidence, and shows the report. Use when someone says «collect my points», «gather all my miles and credits», «update my balances from the sites», «refresh my points», «read this page», «read my Hyatt/Amex/Flying Blue account», or right after finerd points is set up.
+description: Archives per-card PDF statements, CSV exports and complete transaction histories as local JSON, refreshes gaps and recent activity, and searches past charges offline. Collects the person's points, miles, card credits, certificates and deadlines from whatever they open — a loyalty program or bank site in any country, AwardWallet, a Google Sheet, a statement, a CSV or a program email — turns it into ledger records with evidence, and shows the report. Use when someone says «collect my points», «gather all my miles and credits», «update my balances from the sites», «refresh my points», «read this page», «read my Hyatt/Amex/Flying Blue account», «continue my points report», «I am signed in», or right after finerd points is set up.
 ---
 
 # finerd points — collect from anything the person opens
@@ -12,6 +12,22 @@ they will open; there is no list of allowed sites. Scripts are in this skill's `
 
 Read before you start: `references/reading-rules.md` (what you may open and do — follow it exactly),
 `references/read-format.md` (what you write down), `references/writes.md` (how the ledger is written).
+
+## The goal is the finished report, and you lead
+From the first message until the report is shown, you run this as one task: collect everything into the folder, then
+build the report. The person signs in, answers and says yes; they never have to ask what is next.
+- `ledger.py open`, `progress` and every `apply` print `next`: `do` is for you, `say` is for the person (in their
+  language), `waits_for` tells who acts. `null`: do it now, without asking whether to. `"person"`: end your message with
+  what `say` asks. Never end with «what would you like to do next?» or with a list of things they could ask you.
+- Put the preview of one source and the next sign-in in the same message («Is this right? If yes, open … next»), so one
+  answer moves two steps.
+- After a break, in a new conversation or in another app: `open` first, then straight on with `next`. The ledger knows
+  where you stopped; do not ask the person.
+- «Not now» or a site that is down: go on with the next one in `left` and come back to it at the end. A part the person
+  does not want, or the site does not have, is recorded as `skip`; an answer they do not know, as `question:…`
+  (`references/record-shapes.md`). Then nobody asks again, and the report names it.
+- Do not show a report as finished while `next` is not `report`. If the person wants it sooner, build it and say in one
+  sentence what is missing, then go on.
 
 ## Loyalty activity
 
@@ -56,8 +72,8 @@ Do not require screen or audio access, Downloads access, or a change to browser 
    whether they keep one in another folder (in ChatGPT, open that folder with File → Open Folder…);
    none at all → the `points` skill sets it up first, including the inventory.
 2. Read where the person is: `ledger.py progress --folder <folder>` lists each program and card in
-   the inventory with what is read (balance, history, awards, credits), `history_from`, and the next
-   step. History is read from the ledger's `history_from` (set when the ledger was made: 1 January of
+   the inventory with what is read (balance, history, awards, status; for a card its credits and transactions),
+   `history_from`, and the next step. History is read from the ledger's `history_from` (set when the ledger was made: 1 January of
    the year before, unless the person chose another date); name that date, not «last year». A ledger
    without it gets the default first, as `next` says. Every read is checked against the inventory.
 3. Tell the person once, in one plain sentence before the first bank or card site: some banks restrict
@@ -87,13 +103,18 @@ Do not require screen or audio access, Downloads access, or a change to browser 
    - a program: the balance and its date; the whole activity or history, page after page, from today back to `history_from`; the
      awards (free nights, suite upgrades, companion and other certificates, each with its expiry and
      category), compared with the awards already in the ledger so none is added twice; the awards
-     page itself is a read of section `certificates` with no rows (`read-format.md`);
+     page itself is a read of section `certificates` with no rows (`read-format.md`); the status with the nights, points
+     or money counted toward the next tier and, when shown, since when and until when (`record-shapes.md`; `Member` when
+     there is no tier); the points' expiry date; for each award booking the travel dates, nights and fees from the
+     person's bookings page;
    - a card: every credit on the benefits or credits tracker (allowance, used, left, period), with
-     the page itself recorded as a read of section `benefits` with no rows, and the activity;
+     the page itself recorded as a read of section `benefits` with no rows; all transactions since `history_from`, saved
+     in the archive; the annual fee, the day it was charged and the day the card was opened, when shown;
    - deadlines the site shows (points expiry, sign-up bonus spend).
    Keep evidence for every value. Let each page finish loading before you read it, and stop paging
-   only by the stop rules in `reading-rules.md`. A balance alone is
-   not a read of the program: its history and awards stay «not read» until you read them.
+   only by the stop rules in `reading-rules.md`. A balance alone is not a read of the program, and a benefits page alone
+   is not a read of the card: the rest stays «not read». `next.same_visit` names what else is behind this sign-in: read it
+   now, so the person signs in once.
 4. **Coverage.** Decide complete / ends_unreconciled / partial / unavailable by the rules; write the
    covered interval, terminal evidence, continuity and the stop reason. Never present a partial
    history as complete.
@@ -110,10 +131,9 @@ Do not require screen or audio access, Downloads access, or a change to browser 
    `writes.md` step 6. If the session expires before the yes, nothing is written: the working file
    stays, and the next conversation offers to preview it.
 7. **The next step.** `apply` prints `progress.next` (in a chat, run `ledger.py progress --ledger
-   ledger.json` after the commit). Offer it in one sentence and go on when the person agrees. Keep going
-   until `next` is the report; then build and show it (`points-reports`). The person can stop at any
-   time, or skip a program: then offer the next one in `progress.left`, or the report if they want it
-   now. The report says what was not read.
+   ledger.json` after the commit). After a card's archive import, which is not a ledger write, run `ledger.py progress
+   --folder <folder>`. Go on with it at once, as «The goal» above says. When it is `answers`, ask its `questions` in one
+   message; when it is `report`, build and show it (`points-reports`) without asking. The person can stop at any time.
 
 <!-- github-build-only:start -->
 ## Short paths (GitHub build only)
@@ -134,7 +154,8 @@ the current host. If there is one, read it as advice and follow it within the re
 ## Finance apps (optional)
 If the person connected one, its skill under `apps/` says how to read transactions from it (and, on
 request only, how to record entries there). Load it only when that app is connected. A person with no
-finance app loses nothing in collection; card credits are read from the issuer's own benefits page.
+finance app loses nothing in collection; card credits are read from the issuer's own benefits page. Rows from an app
+count for the report only once they are saved in the folder's card archive.
 
 ## After the last source
 - Run the report (`points-reports` skill) and show it. Then list what could not be read and why, and

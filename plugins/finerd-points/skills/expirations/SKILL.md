@@ -24,6 +24,9 @@ Every date comes from a source: a program account, an email, a statement, the ba
 card's terms in the catalog (credit periods) or the person. Never derive a points expiry date from
 a rule you remember; ask for it instead.
 
+When the answer is given, `ledger.py progress --folder <folder>` says whether the full report still misses something. If so,
+end with its `next.say` in one sentence and go on with it when the person agrees.
+
 ## Steps
 1. Credit deadlines need today's credits result
    (the scripts and facts are in this folder): for each card with a `finance_link`, fetch its

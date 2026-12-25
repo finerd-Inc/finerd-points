@@ -1,0 +1,24 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "trueblue",
+  "name": "JetBlue TrueBlue",
+  "unit": "points",
+  "kind": "airline",
+  "expiry": {
+    "rule": "never",
+    "note": "",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "JetBlue TrueBlue: when points or miles expire",
+      "url": "https://www.jetblue.com/help/trueblue-basics",
+      "publisher": "JetBlue",
+      "kind": "program",
+      "checked_on": "2026-12-25"
+    }
+  }
+}

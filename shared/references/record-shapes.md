@@ -50,6 +50,14 @@
   shows was received or chosen at that step, as `2026-05-02 | 2K Next Stay Award`, or `Choose by 2027-02-24 | the options`),
   `earned_<year>_<source>` (points by source when
   only a yearly total is known; sources are listed in `points_flow.py`).
+- What the person leaves out, and what they do not know, is recorded so that it is not asked again:
+  `{"op":"observe","subject":"inventory:<item id>","field":"skip","value":["history"],"source":{"kind":"person"},"as_of":"2026-11-02",
+  "confidence":"confirmed","note":"the bank shows 12 months only"}` (parts: balance, history, awards, status, credits, transactions,
+  and `rewards_program` on a card whose program the person does not have; `value` is the whole list, `[]` takes it back; a part
+  that is read later counts as read), and `{"op":"observe","subject":"question:<id from next.questions>","field":"answer",
+  "value":"unknown",…}`. Never record either without the person's word or a page that shows no more.
+- Subject `account:<id>`, status: `status_tier` as the program names it (`Member` when there is none), `status_valid_until`, and the
+  numbers toward the next tier under the names in `facts/status.json` (`metrics`, `fields`, with the year filled in).
 - `fallback` is what the person would really have paid in cash; `normalized` is the normalized
   price of an equivalent cash option. Leave them null (and say so) rather than guessing.
 - Settings: `{"op":"set_setting","key":"foregone_cashback_rate","value":0.02}`, also

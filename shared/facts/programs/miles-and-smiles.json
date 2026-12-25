@@ -1,0 +1,25 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "miles-and-smiles",
+  "name": "Miles&Smiles",
+  "unit": "miles",
+  "kind": "airline",
+  "expiry": {
+    "rule": "fixed",
+    "months": 36,
+    "note": "Miles expire at the end of the third full calendar year after they were credited, whatever the activity.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "Miles&Smiles: when points or miles expire",
+      "url": "https://www.turkishairlines.com/en-us/miles-and-smiles/terms-and-conditions/",
+      "publisher": "Turkish Airlines",
+      "kind": "program",
+      "checked_on": "2026-12-25"
+    }
+  }
+}

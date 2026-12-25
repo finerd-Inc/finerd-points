@@ -20,6 +20,9 @@ The ledger is `<folder>/ledger.json` (default folder `~/finerd points`); scripts
 - **Side effects:** new balance observations, after one preview.
 - **Stops when:** no ledger; input carries member numbers, passwords or codes (ask to remove).
 
+When the answer is given, `ledger.py progress --folder <folder>` says whether the full report still misses something. If so,
+end with its `next.say` in one sentence and go on with it when the person agrees.
+
 ## Steps
 1. Show what the ledger knows: `python3 scripts/balances.py --ledger <folder>/ledger.json --format md`.
    To read a program's site now (its balance, history and awards), hand over to `collect`.

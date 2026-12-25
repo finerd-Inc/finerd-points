@@ -1,0 +1,25 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "hertz-gold",
+  "name": "Hertz Gold Plus Rewards",
+  "unit": "points",
+  "kind": "other",
+  "expiry": {
+    "rule": "activity",
+    "months": 12,
+    "note": "Only a rental on which points are earned or redeemed counts. Outside Canada points also expire 5 years after they were earned.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "Hertz Gold Plus Rewards: when points or miles expire",
+      "url": "https://www.hertz.com/us/en/gold-plus-rewards/gpr-faq",
+      "publisher": "Hertz",
+      "kind": "program",
+      "checked_on": "2026-12-25"
+    }
+  }
+}

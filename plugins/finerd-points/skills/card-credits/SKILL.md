@@ -23,6 +23,9 @@ The ledger is `<folder>/ledger.json` (default folder `~/finerd points`); scripts
   refuses (show its message); amounts are in another currency without a rate (say they are left out);
   a card's terms are in another currency than the report (credits for it are not supported yet).
 
+When the answer is given, `ledger.py progress --folder <folder>` says whether the full report still misses something. If so,
+end with its `next.say` in one sentence and go on with it when the person agrees.
+
 ## Steps
 1. Load the ledger (`scripts/ledger.py show --folder <folder>`). The issuer's benefits page (Amex
    benefits tracker, Chase, Citi…) is read by `collect`; its «$X used» enters as issuer-reported usage

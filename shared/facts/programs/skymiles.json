@@ -1,0 +1,24 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "skymiles",
+  "name": "Delta SkyMiles",
+  "unit": "miles",
+  "kind": "airline",
+  "expiry": {
+    "rule": "never",
+    "note": "They are lost when the account is closed.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "Delta SkyMiles: when points or miles expire",
+      "url": "https://www.delta.com/us/en/skymiles/program-resources/program-rules",
+      "publisher": "Delta Air Lines",
+      "kind": "program",
+      "checked_on": "2026-12-25"
+    }
+  }
+}

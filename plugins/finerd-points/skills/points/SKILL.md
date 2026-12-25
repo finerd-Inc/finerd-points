@@ -1,6 +1,6 @@
 ---
 name: points
-description: Sets up finerd points and maintains the person's ledger — first-time setup with the ledger folder and the list of their programs and cards (optionally found in their connected email), adding or correcting cards, programs, redemptions, costs and household members, importing a points spreadsheet, exporting, or removing a household member's data. Use when someone says «set up finerd points», «start tracking my points/cards», «add my new card», «correct my ledger», «import my points spreadsheet», «export my ledger», right after installing the plugin, or when a partner asks to be removed.
+description: Sets up finerd points and maintains the person's ledger — first-time setup with the ledger folder and the list of their programs and cards (optionally found in their connected email), adding or correcting cards, programs, redemptions, costs and household members, importing a points spreadsheet, exporting, or removing a household member's data. Use when someone says «set up finerd points», «make my points report» with no ledger yet, «continue my points report», «start tracking my points/cards», «add my new card», «correct my ledger», «import my points spreadsheet», «export my ledger», right after installing the plugin, or when a partner asks to be removed.
 ---
 
 # finerd points — setup and ledger
@@ -34,15 +34,31 @@ Read `references/writes.md` before any change and `references/ledger-format.md` 
 
 Not in this version: status forecasts, «keep or cancel this card», unattended scheduled refreshes.
 
+## The goal is the finished report, and you lead
+From the first message until the report is shown, you run this as one task: collect everything into the folder, then
+build the report. The person signs in, answers and says yes; they never have to ask what is next.
+- `ledger.py open`, `progress` and every `apply` print `next`: `do` is for you, `say` is for the person (in their
+  language), `waits_for` tells who acts. `null`: do it now, without asking whether to. `"person"`: end your message with
+  what `say` asks. Never end with «what would you like to do next?» or with a list of things they could ask you.
+- Put the preview of one source and the next sign-in in the same message («Is this right? If yes, open … next»), so one
+  answer moves two steps.
+- After a break, in a new conversation or in another app: `open` first, then straight on with `next`. The ledger knows
+  where you stopped; do not ask the person.
+- «Not now» or a site that is down: go on with the next one in `left` and come back to it at the end. A part the person
+  does not want, or the site does not have, is recorded as `skip`; an answer they do not know, as `question:…`
+  (`references/record-shapes.md`). Then nobody asks again, and the report names it.
+- Do not show a report as finished while `next` is not `report`. If the person wants it sooner, build it and say in one
+  sentence what is missing, then go on.
+
 ## Starting a conversation
 - Claude Code or Cowork: `ledger.py open --folder <folder> --cleanup`.
 - Claude chat: check that the person's computer is connected and ask for access to the ledger folder
   only; then follow `writes.md` step 6. No computer connected → **limited mode**: say so first; show
   the last report or read a ledger file the person attaches (`--ledger`, read-only), marked with its
   version and date; write nothing and keep no copy anywhere else.
-- `open` (or `ledger.py progress`) also says how far the person is from the full report: for each
-  program, whether its balance, history and awards are read; for each card with credits, whether they
-  are; and the `next` step. Tell the person in one sentence where they are and offer that step.
+- `open` (or `ledger.py progress`) also says how far the person is from the full report: for each program, whether its
+  balance, history, awards and status are read; for each card, its credits and its transactions; and the `next` step.
+  Say in one sentence where they are and take that step.
 
 ## Setup (the first thing after installing)
 1. Check where you run and whether you can reach a folder on the person's computer. In a few
@@ -71,18 +87,18 @@ Not in this version: status forecasts, «keep or cancel this card», unattended 
    the connector returns subjects or snippets for such a search, do not run it; ask the person to list
    their programs instead. Record a program only when the person confirms it and that it is theirs
    (`add_inventory` with `found_by: "email"`).
-6. Ask what else they have: programs, cards, apps (AwardWallet, a finance app), spreadsheets. Each
+6. Ask what they have, all of it in one question: every loyalty program, every credit card (also those without a fee or
+   credits, and business cards), apps (AwardWallet, a finance app), spreadsheets. Each
    becomes an `add_inventory` item with its owner; a program also gets `add_account` with the same id (its
    balances are observed on `account:<id>`), and a card gets `add_card` with the same id (so what its own
    site shows reaches the credit calculator) (match the catalog,
    `facts/cards/*.json`; a card outside the catalog is still added; for anniversary-based credits ask
-   the open date or the anniversary MM-DD; never card numbers, last four digits optional).
+   the open date or the anniversary MM-DD; never card numbers, last four digits optional). In the same
+   batch add the program each card earns in (`rewards_program` in its catalog file) when they did not name it, and say so.
 7. One batch file, `ledger.py preview --folder <folder> --batch setup.json`, show it, then
    `ledger.py apply --folder <folder> --batch setup.json --confirm <hash>`.
-8. **Lead the person to the full report.** `apply` prints `progress.next`: the first program or card
-   to read. Hand over to `collect` for it («Open your Hyatt account and sign in; tell me when you are
-   in.»). From then on every write prints the next step; keep going until it is the report, then show
-   the report. The person can stop or skip a program at any time: the report names what was not read.
+8. **Go on to the first sign-in in the same message.** `apply` prints `progress.next`: end with its `say` and hand over
+   to `collect`. From then on every write prints the next step, until the report is shown.
 
 ### Record shapes
 All shapes are in `references/record-shapes.md` (unknown fields are refused).

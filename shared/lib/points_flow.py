@@ -3,8 +3,8 @@
 
 Usage:
   points_flow.py --ledger <folder>/ledger.json            what each program's points came from, as JSON
-  points_flow.py --ledger <folder>/ledger.json propose    ledger steps for bought points and trips the
-                                                          histories show and the ledger does not hold
+  points_flow.py --ledger <folder>/ledger.json propose    ledger steps for bought points, annual fees and
+                                                          trips on record that the ledger does not hold yet
 
 Every row of a program's history that adds points gets one source, from its own wording. Points moved in from
 another account are not new points: only what arrived on top of the transfer is (a transfer bonus). A row whose
@@ -341,6 +341,28 @@ def purchases(led, txns, today):
     return {"matched": matched, "problems": problems, "proposals": proposals}
 
 
+def missing_fees(led, txns, today):
+    """Annual fees the cards' own transactions show and the costs do not, as ledger operations."""
+    link = {(c.get("finance_link") or {}).get("account_id"): c for c in led["cards"]}
+    known = [(c.get("card"), _iso(c["date"])) for c in led["costs"] if c["kind"] == "annual_fee"]
+    out = []
+    for t in txns:
+        card, day = link.get(t["account_id"]), _iso(t["date"])
+        if not card or t["kind"] != "fee" or t.get("pending") or not day or day > today or t["date"] < str(
+                led["_meta"]["setup"].get("history_from") or ""):
+            continue
+        if any(c == card["id"] and abs((d - day).days) <= 31 for c, d in known):
+            continue
+        known.append((card["id"], day))
+        op = {"op": "add_cost", "id": f"fee-{card['id']}-{t['date']}", "date": t["date"], "kind": "annual_fee", "amount": t["amount"],
+              "currency": t["currency"], "card": card["id"], "person": card.get("person"), "description": fl.clean_text(t["description"], 120),
+              "source": {"kind": "finance_app", "name": "card transactions", "ref": t["id"]}}
+        if t["currency"] != led["_meta"]["setup"]["report_currency"]:
+            op["note"] = f"in {t['currency']}: add fx_rate and fx_source before recording"
+        out.append(op)
+    return out
+
+
 # ---------------------------------------------------------------- trips the histories show
 
 def missing_trips(led, today):
@@ -404,7 +426,7 @@ def main():
         sys.exit(2)
     bought, trips = purchases(led, txns, today), missing_trips(led, today)
     if a.action == "propose":
-        res = {"proposals": bought["proposals"] + trip_proposals(trips),
+        res = {"proposals": bought["proposals"] + missing_fees(led, txns, today) + trip_proposals(trips),
                "questions": [p for p in bought["problems"] if p["why"] != "not a cost yet"]
                + [{"why": "booking date unknown", **t} for t in trips if not _iso(t["date"])]}
     else:

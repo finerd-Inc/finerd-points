@@ -31,6 +31,8 @@ HYATT_SRC = {"op": "add_source", "id": "hyatt-site", "kind": "program", "name": 
 BALANCE_FROM_PAGE = {"op": "observe", "subject": "account:hyatt", "field": "balance", "value": 52310,
                      "unit": "points", "source": {"kind": "program_page", "name": "Hyatt Account Overview"},
                      "as_of": "2026-12-09", "confidence": "confirmed"}
+STATUS = {"op": "observe", "subject": "account:hyatt", "field": "status_tier", "value": "Member",
+          "source": {"kind": "program_page", "name": "Hyatt"}, "as_of": "2026-12-09", "confidence": "confirmed"}
 
 
 def apply(led, batch):
@@ -106,13 +108,13 @@ class WayToTheReport(unittest.TestCase):
         p = pg.progress(ledger([HYATT_INV, HYATT_ACC, BALANCE_FROM_PAGE]), CATALOG)
         hy = p["items"][0]
         self.assertEqual(hy["parts"]["balance"]["state"], "read")
-        self.assertEqual(hy["left"], ["history", "awards"])
+        self.assertEqual(hy["left"], ["history", "awards", "status"])
         self.assertEqual((p["next"]["step"], p["next"]["item"], p["next"]["parts"]), ("read", "hyatt",
-                                                                                      ["history", "awards"]))
-        self.assertEqual(pg.not_read_line(p), "World of Hyatt: history, awards")
+                                                                                      ["history", "awards", "status"]))
+        self.assertEqual(pg.not_read_line(p), "World of Hyatt: history, awards, status")
 
     def test_balance_history_and_awards_read_lead_to_the_report(self):
-        led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC, BALANCE_FROM_PAGE])
+        led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC, BALANCE_FROM_PAGE, STATUS])
         plan(led, activity_read(), awards_read())
         apply(led, CERTS)
         p = pg.progress(led, CATALOG)
@@ -128,7 +130,7 @@ class WayToTheReport(unittest.TestCase):
         self.assertEqual(pg.progress(led, CATALOG)["items"][0]["parts"]["history"]["state"], "partly")
 
     def test_a_site_that_shows_only_part_is_named_but_does_not_block_the_report(self):
-        led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC, BALANCE_FROM_PAGE])
+        led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC, BALANCE_FROM_PAGE, STATUS])
         plan(led, activity_read(covered=("2025-12-09", "2026-12-09")), awards_read())
         p = pg.progress(led, CATALOG)
         self.assertEqual(p["items"][0]["parts"]["history"]["why"], "complete only from 2025-12-09 to 2026-12-09")
@@ -138,7 +140,7 @@ class WayToTheReport(unittest.TestCase):
 
     def test_a_history_left_after_two_pages_is_still_to_read(self):
         """A run in ChatGPT read two pages, saved them as partial, and was led to the report."""
-        led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC, BALANCE_FROM_PAGE])
+        led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC, BALANCE_FROM_PAGE, STATUS])
         first = activity_read(state="partial", covered=None)
         first["stop_reason"] = "Only the first two pages of activity were read"
         plan(led, first, awards_read())
@@ -154,14 +156,14 @@ class WayToTheReport(unittest.TestCase):
         self.assertEqual(len(led["records"]), 1)
 
     def test_a_history_never_asked_back_to_the_date_is_still_to_read(self):
-        led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC, BALANCE_FROM_PAGE])
+        led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC, BALANCE_FROM_PAGE, STATUS])
         rd = activity_read(covered=("2026-10-01", "2026-12-09"))
         rd["requested"] = ["2026-10-01", "2026-12-09"]
         plan(led, rd, awards_read())
         self.assertEqual(pg.progress(led, CATALOG)["next"]["parts"], ["history"])
 
     def _history_after(self, *reads, sources=(HYATT_SRC,)):
-        led = ledger([HYATT_INV, HYATT_ACC, *sources, BALANCE_FROM_PAGE])
+        led = ledger([HYATT_INV, HYATT_ACC, *sources, BALANCE_FROM_PAGE, STATUS])
         for n, (over, at) in enumerate(reads):
             rd = activity_read(covered=None, rows=[])
             rd.update(over, read_at=f"{at}T10:00:00Z", read_id=f"r{n}")
@@ -220,8 +222,8 @@ class WayToTheReport(unittest.TestCase):
                 {"op": "add_card", "id": "local", "person": "me", "nickname": "Local card"}]
         led = ledger(gold)
         p = pg.progress(led, CATALOG)
-        self.assertEqual([(i["id"], i["left"]) for i in p["items"]], [("gold", ["credits"]), ("local", [])])
-        self.assertEqual(p["next"]["item"], "gold")
+        self.assertEqual([(i["id"], i["left"]) for i in p["items"]], [("gold", ["credits", "transactions"]), ("local", ["transactions"])])
+        self.assertEqual(p["next"]["programs"], ["amex-membership-rewards"])  # its points are not on the list
         apply(led, [{"op": "observe", "subject": "benefit:gold/dining-credit/2026-12", "field": "used_amount",
                      "value": 10, "source": {"kind": "issuer_page"}, "as_of": "2026-12-09",
                      "confidence": "confirmed"}])
@@ -237,18 +239,18 @@ class WayToTheReport(unittest.TestCase):
                    "read_at": "2026-12-09T11:00:00Z", "rows": []})
         p = pg.progress(led, CATALOG)
         self.assertEqual(p["items"][0]["parts"]["credits"]["via"], "issuer_page")
-        self.assertEqual(p["next"]["step"], "report")
+        self.assertEqual([i["left"] for i in p["items"]], [["transactions"], ["transactions"]])
 
     def test_report_opens_with_what_is_not_read(self):
         led = ledger([HYATT_INV, HYATT_ACC, BALANCE_FROM_PAGE])
         import datetime as dt
         r = report.build(led, dt.date(2026, 12, 11), facts_dir=ROOT / "shared" / "facts")
         md = report.to_markdown(r)
-        self.assertIn("**Not read yet:** World of Hyatt: history, awards. The numbers below may be incomplete.", md)
+        self.assertIn("**Not read yet:** World of Hyatt: history, awards, status. The numbers below may be incomplete.", md)
         self.assertLess(md.index("Not read yet"), md.index("## Balances"))
-        self.assertIn("| World of Hyatt | as of 2026-12-09 | not read | not read |  |", md)
+        self.assertIn("| World of Hyatt | as of 2026-12-09 | not read | not read | not read |  |  |", md)
         page = report_page.render(r["page"], report.not_read(r))
-        self.assertIn("Not read yet: World of Hyatt: history, awards. The numbers may be incomplete.", page)
+        self.assertIn("Not read yet: World of Hyatt: history, awards, status. The numbers may be incomplete.", page)
 
 
 class ReviewCases(unittest.TestCase):
@@ -270,7 +272,7 @@ class ReviewCases(unittest.TestCase):
                       {"op": "observe", "subject": "benefit:gold/dining-credit/2026-12", "field": "allowance",
                        "value": 10, "source": {"kind": "issuer_page"}, "as_of": "2026-12-09",
                        "confidence": "confirmed"}])
-        self.assertEqual(pg.progress(led, CATALOG)["items"][0]["left"], ["credits"])
+        self.assertEqual(pg.progress(led, CATALOG)["items"][0]["left"], ["credits", "transactions"])
 
     def test_an_old_source_is_linked_once_and_then_counts(self):
         src = json.loads(json.dumps(HYATT_SRC))
@@ -406,7 +408,7 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(code, 0, res)
             self.assertEqual(res["setup_record"]["history_from"], pg.default_history_from())
             res = self._apply(folder, [HYATT_INV, HYATT_ACC], work)
-            self.assertEqual(res["progress"]["next"]["parts"], ["balance", "history", "awards"])
+            self.assertEqual(res["progress"]["next"]["parts"], ["balance", "history", "awards", "status"])
             rf = work / "read.json"
             src = json.loads(json.dumps(HYATT_SRC))
             del src["accounts"][0]["inventory"]

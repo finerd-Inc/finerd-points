@@ -1,0 +1,25 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "iberia-club",
+  "name": "Iberia Club",
+  "unit": "points",
+  "kind": "airline",
+  "expiry": {
+    "rule": "activity",
+    "months": 36,
+    "note": "Moving Avios between programs is not activity.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "Iberia Club: when points or miles expire",
+      "url": "https://www.iberia.com/us/faqs/iberia-club/Avios/",
+      "publisher": "Iberia",
+      "kind": "program",
+      "checked_on": "2026-12-25"
+    }
+  }
+}

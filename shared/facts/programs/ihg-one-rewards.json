@@ -4,7 +4,22 @@
   "name": "IHG One Rewards",
   "unit": "points",
   "kind": "hotel",
-  "expiry": null,
-  "checked_on": "2026-11-02",
-  "sources": {}
+  "expiry": {
+    "rule": "activity",
+    "months": 12,
+    "note": "Only for members without an elite tier: with one, points stay as long as the tier is held. The yearly free night of a card is not activity.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "IHG One Rewards: when points or miles expire",
+      "url": "https://www.ihg.com/onerewards/content/us/en/home",
+      "publisher": "IHG",
+      "kind": "program",
+      "checked_on": "2026-12-25"
+    }
+  }
 }

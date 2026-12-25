@@ -69,7 +69,7 @@ A finance app (finerd or another) can be connected but is not needed.
   that replaces your ledger file, under a lock, after checking nothing else changed it meanwhile. The
   scripts read and write only your ledger folder and files you point them to, and **never open network
   connections**. Nothing is downloaded or installed.
-- **Reads:** pages you open and sign in to yourself — account summaries, activity, benefits and
+- **Reads:** pages you open and sign in to yourself — account summaries, activity, your own bookings, benefits and
   credits, certificates, statements; never profile, payment, security or message pages. Your AI
   necessarily sees the whole page, including numbers the skills do not keep. Files, sheets and program
   emails you give it. With your consent, the sender addresses and dates of program emails (no message

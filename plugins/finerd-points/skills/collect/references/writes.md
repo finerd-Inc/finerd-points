@@ -30,7 +30,7 @@
    - deliver the three outbox files into `<folder>/work/` under their own names (never overwrite a
      file), then run on the computer the command `chat-prepare` printed and read its `RESULT` line;
      after `RESULT=committed`, bring `ledger.json` in again and run `ledger.py progress --ledger
-     ledger.json` for the next step toward the full report;
+     ledger.json` for the next step toward the full report (it cannot see the card archives, which are in the folder);
    - after any refusal, rename the delivered files to `done-<name>` on the computer (they are never
      published). `RESULT=refused CODE=10` means another conversation wrote first: bring `ledger.json` in
      again and repeat `chat-prepare` with the same batch; if it answers `needs_preview`, show the new text.

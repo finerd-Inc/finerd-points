@@ -1,0 +1,25 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "tap-miles-go",
+  "name": "TAP Miles&Go",
+  "unit": "miles",
+  "kind": "airline",
+  "expiry": {
+    "rule": "fixed",
+    "months": 36,
+    "note": "Each batch of miles lasts 3 years from its activity; some promotional miles last 1 year.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "TAP Miles&Go: when points or miles expire",
+      "url": "https://www.flytap.com/en-us/legal-info/terms-and-conditions-miles-and-go",
+      "publisher": "TAP Air Portugal",
+      "kind": "program",
+      "checked_on": "2026-12-25"
+    }
+  }
+}
