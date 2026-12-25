@@ -1,5 +1,5 @@
 /* The report page. One stylesheet; the font and the dark colour scheme come from fw-tokens.css, loaded before it.
-   Logos and card pictures are other companies' trademarks, so programs are tinted tiles with initials. */
+   Program logos and card pictures come from pictures.py; without one, a program is a tinted tile with its initials. */
 :root{
  --ground:#000202;--ink:#fffffff2;--ink2:#ffffffa8;--line:#ffffff17;--line2:#ffffff0d;
  --card:#ffffff0a;--card2:#ffffff0f;--hover:#ffffff12;--solid:#0b0e0e;--pop:#141919;
@@ -141,6 +141,7 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;margin:0}
 .bookLine:hover td{background:#ffffff08}
 .bookToggle{display:flex;align-items:center;gap:12px;width:100%;padding:0;border:0;background:none;text-align:left}
 .tile{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;font-style:normal;font-size:12px;font-weight:600;letter-spacing:.02em;}
+.logo{background:#ffffff14 center/cover no-repeat}
 .tile.named{width:98px;padding:0 4px;overflow:hidden;white-space:nowrap;letter-spacing:0}
 .rhName{line-height:1.4;min-width:0;color:var(--ink);font-weight:400}
 .rhName .tripLabel{color:var(--ink2);font-weight:400}
@@ -267,14 +268,19 @@ button.win{border:0;width:100%}
 #overlap .financial :is(b,span){font-weight:600}
 #overlap button b.zero,.usage .zero{color:var(--ink2);font-weight:400}
 #creditRows th{padding-left:18px}
+#overlap thead th{vertical-align:top}
 #overlap thead .cardCoverage{min-height:0;padding:2px}
 .cardFace{display:flex;align-items:flex-end;width:78px;min-height:46px;padding:5px 7px;border-radius:7px;text-align:left;font-size:12px;line-height:1.15;color:#fffffff2;overflow-wrap:anywhere;transition:transform .15s}
+.cardFace.logo{min-height:0;padding:0;aspect-ratio:1.586;background-color:#0000;background-size:contain}
+.cardCoverage small{display:block;width:78px;margin-top:5px;color:var(--ink2);font-size:11px;font-weight:400;line-height:1.25;text-align:center;overflow-wrap:anywhere}
 .cardCoverage:hover .cardFace{transform:translateY(-2px)}
 
 /* the question mark that opens an explanation */
-.ask{display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:1px solid #ffffff2e;border-radius:50%;background:none;color:var(--ink2);font-size:var(--t3);font-weight:400;line-height:1;letter-spacing:0;vertical-align:middle}
+/* The mark is small, the button around it is 28px: easy to press, quiet to look at. */
+.ask{display:inline-grid;place-items:center;width:28px;height:28px;margin:-6px -6px -6px -5px;padding:0;border:0;border-radius:50%;background:none;vertical-align:middle}
+.ask span{display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#ffffff1f;color:var(--ink2);font-size:11px;font-weight:600;line-height:1;letter-spacing:0}
 .nb{white-space:nowrap}
-.ask:hover{color:var(--ink);background:var(--hover)}
+.ask:is(:hover,:focus-visible) span{color:#0b0e0e;background:var(--ink)}
 html:not(.js) .ask{display:none}
 
 /* dialogs */
@@ -366,6 +372,7 @@ html:not(.js) .costControls,html:not(.js) #awards .filter,html:not(.js) #dates t
  .bookLine td:nth-child(1){grid-column:1/4;grid-row:1;font-size:var(--t3);padding-right:12px}
  .bookLine .rhVal{grid-column:4;grid-row:1;font-size:var(--t3);padding-top:4px}
  .bookLine .rhPaid{grid-column:1/4;grid-row:2;padding-left:98px}
+ .bookLine.drawn .rhPaid{padding-left:40px}
  .tile.named{width:88px;font-size:11px}
  .bookToggle{gap:10px}
  .pwName{white-space:normal}

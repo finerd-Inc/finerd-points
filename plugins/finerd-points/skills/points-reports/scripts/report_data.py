@@ -671,7 +671,7 @@ def build(led, catalog, today, accounts=None, txns=None):
         "resultYears": result_years, "valuations": views, "valuationsChecked": names.v.get("checked_on"), "programs": book,
         "rate": RATE if rate is None else rate, "money": by_year, "fees": fees,
         "cards": [{"id": c["id"], "name": names.card(c), "person": names.player.get(c.get("person")) if c.get("person") != names.owner else None,
-                   "segment": segments[c["id"]]} for c in led["cards"]],
+                   "segment": segments[c["id"]], "picture": c.get("catalog_ref") or c["id"]} for c in led["cards"]],
         "renewals": renewals(led, today), "records": records, "trips": trip_rows, "balances": held,
         "sources": {k: {"name": n, "color": c} for k, (n, c) in pf.SOURCES.items()},
         "flow": [[y, s, p, n] for (y, s, p), n in sorted(rows.items())], "status": status, "deadlines": dates, "schedule": schedule,

@@ -218,6 +218,25 @@ def check_status(path, d, errs):
                     errs.append(f"{w}: {pid}/{t.get('name')} has a target without a known metric")
 
 
+def check_pictures(path, d, root, errs):
+    """Every program and card the report can draw has a picture address; the hosts are those pictures.py may open."""
+    w = path.name
+    if d.get("schema") != "finerd-points/pictures@1" or not d.get("checked_on") or not is_date(d["checked_on"]):
+        errs.append(f"{w}: needs schema finerd-points/pictures@1 and checked_on")
+    named = {p.stem for p in (root / "programs").glob("*.json")}
+    for name, parts in (("valuations", ("programs", "fixed", "shared_currency", "cash_back")), ("status", ("programs",))):
+        if (root / f"{name}.json").is_file():
+            other = json.loads((root / f"{name}.json").read_text(encoding="utf-8"))
+            named |= {p for part in parts for p in other.get(part) or {}}
+    for part, ids in (("programs", named), ("cards", {p.stem for p in (root / "cards").glob("*.json")})):
+        have = d.get(part) or {}
+        for i in sorted(ids - set(have)):
+            errs.append(f"{w}: {part} has no picture address for {i}")
+        for i, a in have.items():
+            if not ID.match(i) or not re.match(r"^(app:\d+|https://[a-z0-9.-]+/[^\s\"'()<>\\]+)$", str(a)):
+                errs.append(f"{w}: {i} must be app:<App Store number> or an https address")
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser(description="Validate the finerd points facts catalog.")
@@ -249,6 +268,12 @@ def main():
                 check(p, json.loads(p.read_text(encoding="utf-8")), errs)
             except json.JSONDecodeError as e:
                 errs.append(f"{p.name}: invalid JSON: {e}")
+    p = root / "pictures.json"
+    if p.is_file():
+        try:
+            check_pictures(p, json.loads(p.read_text(encoding="utf-8")), root, errs)
+        except json.JSONDecodeError as e:
+            errs.append(f"{p.name}: invalid JSON: {e}")
     for e in errs:
         print("ERROR", e)
     if not cards:

@@ -19,7 +19,7 @@ def load_catalog(facts_dir=None):
     cards = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted((root / "cards").glob("*.json"))}
     programs = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted((root / "programs").glob("*.json"))}
     extra = {}
-    for name in ("valuations", "status"):
+    for name in ("valuations", "status", "pictures"):
         p = root / f"{name}.json"
         extra[name] = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
     return {"cards": cards, "programs": programs, **extra}

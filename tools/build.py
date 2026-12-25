@@ -26,7 +26,7 @@ SKILLS = PLUGIN / "skills"
 # What each skill gets. scripts = shared/lib modules; facts = whole catalog; refs = shared/references.
 # Every skill with ledger.py writes through bin/commit and says what is left before the full report.
 STORE = ["loyalty.py", "cardstore.py", "normalize.py", "fpstore.py", "fp_commit.sh", "fpcollect.py", "progress.py", "fpfacts.py"]
-PAGE = ["points_flow.py", "status_goals.py", "report_data.py", "report_page.py"]  # the report page
+PAGE = ["points_flow.py", "status_goals.py", "report_data.py", "report_page.py", "pictures.py"]  # the report page
 PLAN = {
     "points":         {"scripts": ["fpledger.py", "ledger.py", "fpfacts.py", "balances.py"] + STORE,
                        "facts": True, "refs": True, "apps": True},

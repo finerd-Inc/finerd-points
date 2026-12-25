@@ -169,7 +169,7 @@ class Page(unittest.TestCase):
 
     def test_nothing_is_loaded_from_outside(self):
         self.assertIn("default-src 'none'", self.page)
-        self.assertNotRegex(self.page, r"""(?:src|href)=["']?(?:https?:)?//|url\(|@import""")
+        self.assertNotRegex(self.page, r"""(?:src|href)=["']?(?:https?:)?//|url\((?!data:image/)|@import""")
 
     def test_every_menu_choice_has_its_piece(self):
         d = json.loads(re.search(r'id="data">(.*?)</script>', self.page, re.S)[1])
@@ -410,7 +410,7 @@ class Command(unittest.TestCase):
             led = Path(d) / "ledger.json"
             led.write_text(json.dumps(household()))
             p = subprocess.run([sys.executable, str(ROOT / "shared" / "lib" / "report.py"), "--ledger", str(led), "--today", "2026-11-16",
-                                "--html", str(Path(d) / "r.html")], capture_output=True, text=True)
+                                "--no-pictures", "--html", str(Path(d) / "r.html")], capture_output=True, text=True)
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertIn("$680", visible((Path(d) / "r.html").read_text(encoding="utf-8")))
 

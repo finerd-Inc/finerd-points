@@ -216,7 +216,7 @@ class ReviewRound2Report(unittest.TestCase):
             root = Path(d)
             (root / "ledger.json").write_text(__import__("json").dumps(sample()))
             cmd = [sys.executable, str(ROOT / "shared" / "lib" / "report.py"), "--ledger", str(root / "ledger.json"),
-                   "--today", "2026-11-16"]
+                   "--today", "2026-11-16", "--no-pictures"]
             (root / "reports").mkdir()
             p = subprocess.run(cmd, capture_output=True, text=True)
             self.assertNotIn("The report page:", p.stdout)  # a ledger file the person attached: nothing is written

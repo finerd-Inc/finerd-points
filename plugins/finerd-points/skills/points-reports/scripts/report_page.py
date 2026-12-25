@@ -67,7 +67,10 @@ def mix(color, share, base):
 
 
 class Page:
-    def __init__(self, d):
+    def __init__(self, d, pictures=None):
+        """pictures: {"programs": {id: data address}, "cards": {card id: data address}}; what is absent is a tile."""
+        self.pictures = {(part, i): (f"pic{n}", src) for n, (part, i, src) in enumerate(
+            (part, i, src) for part, found in sorted((pictures or {}).items()) for i, src in sorted(found.items()))}
         self.d, self.years, self.with_results = d, sorted(d["years"]), sorted(d["resultYears"])
         self.latest = self.with_results[-1]
         self.symbol = {"USD": "$", "EUR": "€", "GBP": "£"}.get(d["currency"], d["currency"] + " ")
@@ -87,7 +90,11 @@ class Page:
         return points * rates[view] / 100 if rates else None
 
     def tile(self, key, cls="", style="", text=None):
-        p = self.program(key)
+        """The program's logo, or its initials in its color. text: what only this tile says, so it is read aloud too."""
+        p, (pic, _) = self.program(key), self.pictures.get(("programs", key), (None, None))
+        if pic:
+            said = f'role="img" aria-label="{escape(text)}"' if text else "aria-hidden=true"
+            return f'<i {said} class="tile{cls and " " + cls} logo {pic}"{style and f" style={chr(34)}{style}{chr(34)}"}></i>'
         return (f'<i{"" if text else " aria-hidden=true"} class="tile{cls and " " + cls}{" named" if text else ""}" style="background:{mix(p["color"], .34, "#11181a")};'
                 f'color:{mix(p["color"], .3, "#ffffff")}{style and ";" + style}">{escape(text or p["initials"])}</i>')
 
@@ -96,7 +103,7 @@ class Page:
         if key not in self.asked:
             self.infos.append({"title": title, "html": html})
             self.asked[key] = len(self.infos) - 1
-        return f'&nbsp;<button type="button" class="ask" data-info="{self.asked[key]}" aria-haspopup="dialog" aria-label="{escape(title)}">?</button>'
+        return f'&nbsp;<button type="button" class="ask" data-info="{self.asked[key]}" aria-haspopup="dialog" aria-label="{escape(title)}"><span>?</span></button>'
 
     def periods(self):
         return sorted(self.years, reverse=True) + ([0] if len(self.years) > 1 else [])
@@ -419,7 +426,10 @@ class Page:
         for c in on:
             color = self.card_color(c["id"])
             look = f'background:linear-gradient(135deg,{mix(color, .62, "#0b0e0e")},{mix(color, .26, "#0b0e0e")})'
-            heads += f'<th scope="col">{button(f"""<span class="cardFace" style="{look}">{escape(c["name"])}</span>""", c["id"], "", c["name"] + " · all credits", "cardCoverage")}</th>'
+            pic, _ = self.pictures.get(("cards", c["id"]), (None, None))
+            face_of = (f'<span class="cardFace logo {pic}"></span><small>{escape(c["name"])}</small>' if pic
+                       else f'<span class="cardFace" style="{look}">{escape(c["name"])}</span>')
+            heads += f'<th scope="col">{button(face_of, c["id"], "", c["name"] + " · all credits", "cardCoverage")}</th>'
         table = (f'<table style="--cards:{len(on)}"><thead><tr><th scope="col">Per card</th><th class="mxTotal" scope="col">Total</th>{heads}</tr></thead><tbody class="financial">'
                  + row("Net fee", "After credits &amp; benefits" if records else "No credits on record", f'{used_cell(won, minus=total)}<small>{f"<span data-covered={total}>{won / total * 100:.1f}</span>% covered" if total and won else ""}</small>',
                        lambda c: used_cell(used(c["rows"]), c["id"], minus=c["fee"]))
@@ -496,8 +506,9 @@ class Page:
                           + (f'<p class="note">{SUA}</p>' if "SUA" in t["paid"] else "")
                           + f'<div class="rhResults">{metric("Points value", points)}{metric("Cents per point", cpp)}{metric("Value redeemed", worth)}</div>'
                           '<button type="button" class="back" data-back hidden>Undo my changes to this trip</button>')
+            drawn = " drawn" if ("programs", t["program"]) in self.pictures else ""  # a square logo leaves more room than a name
             avoided = "" if t["off"] else f'<span data-out="cash">{self.cur(t["cash"])}</span><small class="mine" hidden>your price</small>'
-            return (f'<tbody class="rhItem{" earlier" if dim else ""}"{" data-excluded" if t["off"] else " data-trip=" + t["key"]}><tr class="bookLine"><td><button type="button" class="bookToggle" aria-expanded="false">'
+            return (f'<tbody class="rhItem{" earlier" if dim else ""}"{" data-excluded" if t["off"] else " data-trip=" + t["key"]}><tr class="bookLine{drawn}"><td><button type="button" class="bookToggle" aria-expanded="false">'
                     f'{self.tile(t["program"], text=look["label"])}<span class="rhName">{escape(title)}<span class="tripLabel">{escape(label)}</span></span></button></td><td class="rhPaid">{escape(t["paid"])}</td>'
                     f'<td class="rhVal">{avoided}</td></tr><tr class="bookDetail" hidden><td colspan="3"><div class="rhBody"><small>{escape(head)}</small>{inside}</div></td></tr></tbody>')
 
@@ -616,9 +627,9 @@ NAV = (("overview", "Overview"), ("inflow", "Sources"), ("overlap", "Coupon book
 CLOSE = '<button type="button" class="mxClose" aria-label="Close" autofocus>×</button>'
 
 
-def render(data, notes=()):
-    """notes: sentences about what could not be read, shown with what is still missing."""
-    page = Page(data)
+def render(data, notes=(), pictures=None):
+    """notes: sentences about what could not be read, shown with what is still missing. pictures: see Page."""
+    page = Page(data, pictures)
     pieces, index = [], {}
 
     def keep(key, text):
@@ -655,9 +666,10 @@ def render(data, notes=()):
                                         "points": 0 if t["certificates"] else t["points"], "was": [t["fallback"], t["normalized"], t["fees"]]} for t in data["trips"] if not t["off"]},
                    "awards": [{"year": r["year"], "card": r["card"], "group": r["category"], "trip": r["trip"], "nights": r["nights"], "used": r["used"]} for r in data["records"] if r.get("trip")]}
     css = (ASSETS / "fw-tokens.css").read_text(encoding="utf-8") + (ASSETS / "report.css").read_text(encoding="utf-8")
+    css += "".join(f".{name}{{background-image:url({src})}}" for name, src in page.pictures.values())
     js = (ASSETS / "report.js").read_text(encoding="utf-8")
     payload = json.dumps(script_data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
-    policy = f"default-src 'none'; style-src 'unsafe-inline'; script-src {_hash(js)}; base-uri 'none'; form-action 'none'"
+    policy = f"default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src {_hash(js)}; base-uri 'none'; form-action 'none'"
     checked = f" · Point values checked {day(data['valuationsChecked'], True)}" if data.get("valuationsChecked") else ""
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">

@@ -12,3 +12,5 @@
 /shared/short-paths/                      @finerd/maintainers
 /shared/lib/fp_commit.sh                  @finerd/write-rules-owners
 /shared/lib/fpstore.py                    @finerd/write-rules-owners
+/shared/lib/pictures.py                   @finerd/write-rules-owners
+/shared/facts/pictures.json               @finerd/write-rules-owners

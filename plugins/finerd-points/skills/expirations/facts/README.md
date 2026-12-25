@@ -134,6 +134,12 @@ copies match).
 }
 ```
 
+## Pictures (`pictures.json`)
+
+Where the report page gets a program's logo and a card's picture: `app:<number>` is the program's own app in Apple's
+App Store, anything else is the issuer's or program's public address. Addresses only, never a picture file: they are
+trademarks of their owners. Every program and card in this catalog needs one, on a host that `pictures.py` allows.
+
 ## Point values (`valuations.json`) and status tiers (`status.json`)
 
 `valuations.json` holds cents per point from independent published sources, one number per source and program, with

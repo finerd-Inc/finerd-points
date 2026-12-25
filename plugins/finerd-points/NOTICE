@@ -8,6 +8,9 @@ Third-party material
   are included. Card, bank, airline, hotel and program names are trademarks of their owners and
   are used only to identify them; finerd points is not affiliated with or endorsed by them, or by
   Anthropic or OpenAI.
+- Program logos and card pictures are not in this repository or in any release. The catalog holds only their
+  public addresses; each person's own computer fetches them for that person's own report. They stay the
+  property of their owners.
 - The report page uses finerd's own design system (finerd style guide, finerd-web).
 - Ledger importers read the person's own copy of community spreadsheets (for example the
   r/churning «Churning Tracker»); no template content is copied into this repository.
