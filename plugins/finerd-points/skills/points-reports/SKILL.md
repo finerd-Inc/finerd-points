@@ -18,7 +18,7 @@ points came from, the coupon book (card fees and credits), trips, status and dea
 source of point values. The page is finished as it is: never edit the HTML and never type a number into it. A wrong
 or missing number is corrected in the ledger, then the report is built again.
 
-The first report fetches program logos and card pictures from Apple's App Store, the card issuers and Google's icon
+The first report fetches program logos and card pictures from Apple's App Store, card issuers, two programs' sites and Google's icon
 service, the same whole list for everyone, and keeps them in `<folder>/pictures/`. Where there is no network the page
 draws tiles with initials: say so in one line, and never look for pictures yourself. For a card outside the catalog
 the person can put their own `<card id>.png` in that folder. `--no-pictures` leaves pictures out if they ask.

@@ -353,9 +353,10 @@ def page_pictures(page, folder, facts=None):
     """The logos and card pictures this page shows, kept in the person's ledger folder (never beside an attached file)."""
     keep = folder / "pictures" if (folder / "bin" / "commit").is_file() else None
     cards = {c["id"]: c["picture"] for c in page["cards"]}
-    found = pictures.load(ff.load_catalog(facts)["pictures"], keep, {*page["programs"], *cards.values()})
+    found = pictures.load(ff.load_catalog(facts)["pictures"], keep, {*page["programs"], *cards.values(), *(f"{p}.wordmark" for p in page["programs"])})
     return {"programs": {k: found[k] for k in page["programs"] if k in found},
-            "cards": {k: found[p] for k, p in cards.items() if p in found}}
+            "cards": {k: found[p] for k, p in cards.items() if p in found},
+            "wordmarks": {k: found[f"{k}.wordmark"] for k in page["programs"] if f"{k}.wordmark" in found}}
 
 
 def main():

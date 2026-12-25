@@ -68,7 +68,7 @@ class Pictures(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pictures.download(url)
         listed = ff.load_catalog(None)["pictures"]
-        for part in ("programs", "cards"):
+        for part in ("programs", "cards", "wordmarks"):
             for i, a in listed[part].items():
                 self.assertTrue(a.startswith("app:") or pictures.allowed(a), i)
 
@@ -93,6 +93,37 @@ class OnThePage(unittest.TestCase):
         plain = report_page.render(self.data)
         self.assertNotRegex(plain, r"logo pic|background-image:url")
         self.assertIn('class="cardFace" style="background:linear-gradient', plain.replace('\\"', '"'))
+        self.assertIn(">Amex Gold</span></button>", plain.replace('\\"', '"').replace("\\u003c", "<"))  # no picture: the name says which card
+
+    def test_a_secured_tier_looks_like_its_metal_or_its_program(self):
+        led = made_up.household()
+        made_up.put(led, [{"op": "observe", "subject": "account:hyatt", "field": f, "value": v, "source": {"kind": "person"}, "as_of": "2026-11-15",
+                           "confidence": "confirmed"} for f, v in (("status_tier", "Globalist"), ("qualifying_nights_2026", 61))])
+        data, src = rd.build(led, made_up.CATALOG, made_up.TODAY), "data:image/png;base64,AAAA"
+        self.assertTrue(data["status"]["wins"])
+        tiles = lambda tier, **pics: re.search(r'<button type="button" class="win.*?</button>', report_page.Page(  # noqa: E731
+            {**data, "status": {**data["status"], "wins": [{**data["status"]["wins"][0], "tier": tier}]}}, pics).status())[0]
+        own = tiles("Globalist", programs={"world-of-hyatt": src})
+        self.assertIn('style="background:#0072ce"', own)
+        self.assertNotIn("<span>World of Hyatt</span>", own)  # its logo already says it
+        self.assertIn('aria-label="World of Hyatt Globalist"', own)
+        self.assertIn("<span>World of Hyatt</span>", tiles("Globalist"))
+        self.assertIn('class="win gold"', tiles("Gold Elite"))
+        self.assertIn('class="medal"', tiles("Gold", wordmarks={"world-of-hyatt": src}))
+
+    def test_logos_of_thin_parts_do_not_overlap(self):
+        page = report_page.Page(self.data)
+        ids = [i for i, p in self.data["programs"].items() if p["rates"]]
+        page.d = {**self.data, "balances": {**self.data["balances"], "rows": [
+            {"program": ids[0], "amount": 100000 if n == 0 else 3000, "as_of": "2026-11-15"} for n in range(6)]}}
+        at = [(float(x), float(y)) for x, y in re.findall(r'ringLogo out[^>]*left:([\d.]+)%;top:([\d.]+)%', page.wallet(0))]
+        self.assertEqual(len(at), 5)
+        for (x, y), (x2, y2) in zip(at, at[1:]):
+            self.assertGreater(((x - x2) ** 2 + (y - y2) ** 2) ** .5, 8)  # percent of the ring's box; a logo is about 7
+
+    def test_a_drawing_is_accepted_only_as_a_wordmark(self):
+        self.assertTrue(pictures.fits("bilt-rewards.wordmark.12345678", b"<svg/>"))
+        self.assertFalse(pictures.fits("bilt-rewards.12345678", b"<svg/>"))
 
 
 if __name__ == "__main__":

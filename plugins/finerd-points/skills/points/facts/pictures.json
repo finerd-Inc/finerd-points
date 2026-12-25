@@ -10,8 +10,8 @@
   "amex-membership-rewards": "app:362348516",
   "asia-miles": "app:406138803",
   "atmos-rewards": "app:6744710906",
-  "bilt-cash": "app:1565576987",
-  "bilt-rewards": "app:1565576987",
+  "bilt-cash": "https://www.bilt.com/mkt/apple-touch-icon.png",
+  "bilt-rewards": "https://www.bilt.com/mkt/apple-touch-icon.png",
   "boa-customized-rewards": "app:284847138",
   "boa-travel-rewards": "app:284847138",
   "british-airways-club": "app:284793089",
@@ -55,5 +55,28 @@
   "chase-sapphire-preferred": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/sapphire-preferredcard2026.png",
   "chase-world-of-hyatt": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/world_of_hyatt_card.png",
   "chase-world-of-hyatt-business": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/world_hyatt_biz_card.png"
+ },
+ "wordmarks": {
+  "atmos-rewards": "https://resource.alaskaair.net/v3/assets/blt2cefe12c88e9dd91/blt191dd896edc4cc55/67e5b4b3f9f87b00eac4eba4/Brand_Atmos_Size_Lg.svg",
+  "bilt-rewards": "https://www.bilt.com/mkt/images/bilt-logo.svg"
+ },
+ "named": [
+  "accor",
+  "hertz-gold",
+  "hilton-honors",
+  "ihg-one-rewards",
+  "marriott-bonvoy",
+  "sixt-one",
+  "trueblue",
+  "world-of-hyatt"
+ ],
+ "grounds": {
+  "aeroplan": "#8c0d14",
+  "hertz-gold": "#2a2410",
+  "marriott-bonvoy": "#3a2a26",
+  "national-emerald": "#085b37",
+  "trueblue": "#1111c0",
+  "united-mileageplus": "#0033a0",
+  "world-of-hyatt": "#0072ce"
  }
 }

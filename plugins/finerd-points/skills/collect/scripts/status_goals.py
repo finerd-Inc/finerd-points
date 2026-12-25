@@ -171,6 +171,7 @@ def compute(led, catalog, today, spend_in=None, label=None, renewals=None, cards
             (nxt if reach else further).append(goal)
     nxt += _card_goals(led, catalog, obs, today, spend_in, label, renewals or {}, cards)
     nxt.sort(key=lambda g: (-g["share"], g["title"]))
+    wins.sort(key=lambda g: g["name"])
     held.sort(key=lambda g: (-(rules.get(g["program"], {}).get("tiers") or [{}]).__len__(), g["name"]))
     further.sort(key=lambda g: (-g["share"], g["name"]))
     return {"next": nxt, "wins": wins, "held": held, "further": further}

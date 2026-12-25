@@ -20,7 +20,7 @@ import urllib.request
 from pathlib import Path
 
 HOSTS = ("itunes.apple.com", "mzstatic.com", "aexp-static.com", "creditcards.chase.com", "www.bankofamerica.com",
-         "img.bilt.com", "www.google.com", "gstatic.com")
+         "bilt.com", "resource.alaskaair.net", "www.google.com", "gstatic.com")
 LOOKUP = "https://itunes.apple.com/lookup?country=us&entity=software&id="
 LARGEST, WAIT, ALL = 600_000, 8, 25  # bytes per picture; seconds per answer; seconds for everything
 
@@ -31,12 +31,19 @@ def allowed(url):
 
 
 def kind(data):
-    """The picture's type from its own bytes: what a server says about it is not trusted. No SVG: it can hold code."""
+    """The picture's type from its own bytes: what a server says about it is not trusted."""
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "png"
     if data.startswith(b"\xff\xd8\xff"):
         return "jpeg"
-    return "webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else None
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return "svg" if data.lstrip()[:4] == b"<svg" else None
+
+
+def fits(name, data):
+    """SVG only for wordmarks: the page uses those as a stencil, where a browser runs no code and loads nothing."""
+    return kind(data) is not None and (kind(data) == "svg") <= (".wordmark" in name)
 
 
 class _SameHosts(urllib.request.HTTPRedirectHandler):
@@ -78,7 +85,7 @@ def _fetch(wanted, get, keep):
     jobs = {pool.submit(get, u): n for n, u in links.items() if u}
     try:
         for job in concurrent.futures.as_completed(jobs, timeout=max(1, end - time.monotonic())):
-            if not job.exception() and kind(job.result()):
+            if not job.exception() and fits(jobs[job], job.result()):
                 keep(jobs[job], job.result())
     except concurrent.futures.TimeoutError:
         pass
@@ -90,13 +97,14 @@ def _fetch(wanted, get, keep):
 def load(listed, folder=None, use=(), get=None):
     """{id: data address} for the ids in `use`. folder: where pictures are kept (None: not kept)."""
     folder = Path(folder) if folder else None
-    names = {i: f"{i}.{hashlib.sha256(a.encode()).hexdigest()[:8]}" for part in ("programs", "cards")
-             for i, a in (listed.get(part) or {}).items()}  # a changed address is a new picture
-    address = {names[i]: a for part in ("programs", "cards") for i, a in (listed.get(part) or {}).items()}
+    every = {**(listed.get("programs") or {}), **(listed.get("cards") or {}),
+             **{f"{i}.wordmark": a for i, a in (listed.get("wordmarks") or {}).items()}}
+    names = {i: f"{i}.{hashlib.sha256(a.encode()).hexdigest()[:8]}" for i, a in every.items()}  # a changed address is a new picture
+    address = {names[i]: a for i, a in every.items()}
     have = {}
     if folder and folder.is_dir():
         for p in folder.iterdir():
-            if p.suffix in (".png", ".jpg", ".jpeg", ".webp") and p.stat().st_size <= LARGEST:
+            if p.suffix in (".png", ".jpg", ".jpeg", ".webp", ".svg") and p.stat().st_size <= LARGEST:
                 have[p.stem] = p.read_bytes()
     missing = {n: a for n, a in address.items() if n not in have}
 
@@ -115,7 +123,8 @@ def load(listed, folder=None, use=(), get=None):
         _fetch(missing, get, keep)
     out = {}
     for i in use:
-        data = next((have[n] for n in (i, names.get(i)) if n in have and kind(have[n])), None)
+        data = next((have[n] for n in (i, names.get(i)) if n in have and fits(n, have[n])), None)
         if data:
-            out[i] = f"data:image/{kind(data)};base64,{base64.b64encode(data).decode()}"
+            form = kind(data).replace("svg", "svg+xml")
+            out[i] = f"data:image/{form};base64,{base64.b64encode(data).decode()}"
     return out

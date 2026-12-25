@@ -650,7 +650,8 @@ def build(led, catalog, today, accounts=None, txns=None):
     for i, p in enumerate(sorted(used)):
         fact = names.programs.get(p) or names.fixed.get(p) or {}
         name = names.program(p)
-        book[p] = {"name": name, "label": names.label(p), "color": fact.get("color") or PALETTE[i % len(PALETTE)], "rates": rates(p),
+        book[p] = {"name": name, "label": names.label(p), "color": fact.get("color") or PALETTE[i % len(PALETTE)],
+                   "ground": (catalog["pictures"].get("grounds") or {}).get(p), "named": p in (catalog["pictures"].get("named") or ()), "rates": rates(p),
                    "initials": (re.findall(r"[A-Za-z]{2}", name.replace("World of ", "")) or ["?"])[0]}  # «Ac», «Ae», «Al»: first letters alone would all read AA
         if p in names.fixed:
             book[p]["money"] = True

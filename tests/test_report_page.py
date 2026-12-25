@@ -169,7 +169,7 @@ class Page(unittest.TestCase):
 
     def test_nothing_is_loaded_from_outside(self):
         self.assertIn("default-src 'none'", self.page)
-        self.assertNotRegex(self.page, r"""(?:src|href)=["']?(?:https?:)?//|url\((?!data:image/)|@import""")
+        self.assertNotRegex(self.page, r"""(?:src|href)=["']?(?:https?:)?//|url\((?!"?data:image/)|@import""")
 
     def test_every_menu_choice_has_its_piece(self):
         d = json.loads(re.search(r'id="data">(.*?)</script>', self.page, re.S)[1])

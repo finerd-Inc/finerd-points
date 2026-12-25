@@ -14,7 +14,7 @@ not in public issues. We answer within five working days.
 ## How the project protects people
 - Skills only, no server. Scripts use only the Python standard library. One script opens the network:
   `pictures.py` fetches program logos and card pictures for the report page from the hosts listed in it
-  (Apple's App Store, the card issuers and Google's icon service). It sends nothing from the ledger: every
+  (Apple's App Store, the card issuers, two programs' own sites and Google's icon service). It sends nothing from the ledger: every
   person asks for the same whole list, so nobody learns which programs or cards are theirs. The pictures are
   kept in the ledger folder, and `report.py --no-pictures` leaves them out. No other script may open the network.
 - Every write is previewed as one batch; the ledger refuses a batch whose hash the person did not

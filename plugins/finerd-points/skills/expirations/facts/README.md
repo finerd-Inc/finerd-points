@@ -138,7 +138,8 @@ copies match).
 
 Where the report page gets a program's logo and a card's picture: `app:<number>` is the program's own app in Apple's
 App Store, anything else is the issuer's or program's public address. Addresses only, never a picture file: they are
-trademarks of their owners. Every program and card in this catalog needs one, on a host that `pictures.py` allows.
+trademarks of their owners. `wordmarks` are the names drawn as a logo, for the tiles of secured statuses; `named` lists
+logos that already read as the program's name; `grounds` are the tile colors for tiers without a metal's name. Every program and card in this catalog needs one, on a host that `pictures.py` allows.
 
 ## Point values (`valuations.json`) and status tiers (`status.json`)
 

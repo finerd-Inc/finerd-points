@@ -95,8 +95,8 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;margin:0}
 .balanceRing{position:absolute;inset:0;width:100%;height:100%}
 .balanceRing circle{stroke-width:44px;transition:stroke-width .15s}
 .balanceRing circle:hover{stroke-width:50px}
-.ringLogo{position:absolute;width:24px;height:24px;border-radius:7px;font-size:10px;transform:translate(-50%,-50%);box-shadow:0 0 0 1px #0006;pointer-events:none}
-.ringLogo.out{width:20px;height:20px;border-radius:6px;font-size:9px;letter-spacing:0}
+.tile.ringLogo{position:absolute;width:24px;height:24px;border-radius:7px;font-size:10px;transform:translate(-50%,-50%);box-shadow:0 0 0 1px #0006;pointer-events:none}
+.tile.ringLogo.out{width:20px;height:20px;border-radius:6px;font-size:9px;letter-spacing:0}
 .balanceLegend ul{list-style:none;margin:0;padding:0}
 .pwCols,.balanceLegend li,.pwOther summary{display:grid;grid-template-columns:26px minmax(0,1fr) 84px 44px 76px;gap:12px;align-items:center;min-height:40px}
 .pwCols{min-height:26px;color:var(--ink2);font-size:var(--t3)}
@@ -141,6 +141,7 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;margin:0}
 .bookLine:hover td{background:#ffffff08}
 .bookToggle{display:flex;align-items:center;gap:12px;width:100%;padding:0;border:0;background:none;text-align:left}
 .tile{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;font-style:normal;font-size:12px;font-weight:600;letter-spacing:.02em;}
+.others{background:center/cover url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%2320282b' d='M0 0h40v40H0z'/%3E%3Cg fill='none' stroke='%23c7d3d5' stroke-width='2.3'%3E%3Crect x='8' y='8' width='10' height='10' rx='3'/%3E%3Crect x='22' y='8' width='10' height='10' rx='3'/%3E%3Crect x='8' y='22' width='10' height='10' rx='3'/%3E%3Crect x='22' y='22' width='10' height='10' rx='3'/%3E%3C/g%3E%3C/svg%3E")}
 .logo{background:#ffffff14 center/cover no-repeat}
 .tile.named{width:98px;padding:0 4px;overflow:hidden;white-space:nowrap;letter-spacing:0}
 .rhName{line-height:1.4;min-width:0;color:var(--ink);font-weight:400}
@@ -177,8 +178,20 @@ html:not(.js) .tryIt{display:none}
 .win{display:flex;align-items:center;justify-content:center;gap:14px;min-height:104px;border-radius:var(--r2);padding:12px}
 button.win{border:0;width:100%}
 .win:hover{filter:brightness(1.15)}
-.win b{font-weight:400;font-size:var(--t2)}
-.win span{color:#ffffffc9}
+.win b{font-weight:400;font-size:var(--t2);letter-spacing:.08em;text-transform:uppercase}
+.win span{font-size:var(--t3);opacity:.8}
+.win{color:#fff}
+.win .tile{width:58px;height:58px;border-radius:12px;font-size:var(--t3)}
+.wordmark{flex:none;width:96px;height:44px;background:currentColor;-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat}
+.medal{flex:none;display:grid;place-items:center;width:37px;height:49px;border-radius:50%/38%;background:linear-gradient(125deg,#c79a2b,#f8e08a 35%,#d9ab35 70%,#f3d56c)}
+.medal:after{content:"";width:20px;height:20px;background:#a87508;clip-path:polygon(50% 3%,64% 35%,98% 38%,72% 61%,80% 95%,50% 77%,20% 95%,28% 61%,2% 38%,36% 35%)}
+.gold{background:linear-gradient(125deg,#1d1913,#3a2f1c 55%,#1d1913);color:#f3d28d}
+.bronze{background:linear-gradient(125deg,#1c1512,#3d2a20 55%,#1c1512);color:#e6b394}
+.bronze .medal{background:linear-gradient(125deg,#8f5a3a,#e6b394 35%,#a86f4b 70%,#d39b78)}.bronze .medal:after{background:#6f3f22}
+.win:is(.silver,.platinum){background:linear-gradient(112deg,#94999f,#e6e9ec 48%,#a9afb8);color:#16171a}
+.win.diamond{background:linear-gradient(112deg,#9fb4c6,#eaf4fb 48%,#b3c6d6);color:#101820}
+.win.titanium{background:linear-gradient(112deg,#24272b,#565c64 48%,#2e3237)}
+.win:is(.silver,.platinum,.diamond) b{letter-spacing:-.04em;text-transform:none}
 .stLinked{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .tierBtn{display:flex;align-items:center;gap:12px;padding:8px;margin:0 -8px;border-radius:var(--r1);border:0;background:none;text-align:left}
 .tierBtn:hover,.goalBtn:hover{background:var(--hover)}
@@ -266,13 +279,11 @@ button.win{border:0;width:100%}
 #overlap .financial td>button{min-height:28px;padding:2px}
 #overlap .financial :is(th,td){font-weight:600}
 #overlap .financial :is(b,span){font-weight:600}
-#overlap button b.zero,.usage .zero{color:var(--ink2);font-weight:400}
+#overlap b.zero,.usage .zero{color:var(--ink2);font-weight:400}
 #creditRows th{padding-left:18px}
-#overlap thead th{vertical-align:top}
 #overlap thead .cardCoverage{min-height:0;padding:2px}
 .cardFace{display:flex;align-items:flex-end;width:78px;min-height:46px;padding:5px 7px;border-radius:7px;text-align:left;font-size:12px;line-height:1.15;color:#fffffff2;overflow-wrap:anywhere;transition:transform .15s}
-.cardFace.logo{min-height:0;padding:0;aspect-ratio:1.586;background-color:#0000;background-size:contain}
-.cardCoverage small{display:block;width:78px;margin-top:5px;color:var(--ink2);font-size:11px;font-weight:400;line-height:1.25;text-align:center;overflow-wrap:anywhere}
+.cardFace.logo{width:62px;height:40px;min-height:0;padding:0;border-radius:4px;background-color:#0000;background-size:contain}
 .cardCoverage:hover .cardFace{transform:translateY(-2px)}
 
 /* the question mark that opens an explanation */
@@ -322,8 +333,8 @@ footer{margin-top:36px;text-align:center;color:var(--ink2);font-size:var(--t3);l
  #year{flex-basis:300px}
  #overview>section{padding:22px}
  .pwView{grid-template-columns:210px minmax(0,1fr);gap:18px}
- .ringLogo{width:19px;height:19px;border-radius:5px}
- .ringLogo.out{width:15px;height:15px;border-radius:4px}
+ .tile.ringLogo{width:19px;height:19px;border-radius:5px}
+ .tile.ringLogo.out{width:15px;height:15px;border-radius:4px}
  .pwCols,.balanceLegend li,.pwOther summary{grid-template-columns:26px minmax(0,1fr) 68px 36px 64px;gap:8px}
 }
 @media(max-width:940px){

@@ -223,6 +223,15 @@ def check_pictures(path, d, root, errs):
     w = path.name
     if d.get("schema") != "finerd-points/pictures@1" or not d.get("checked_on") or not is_date(d["checked_on"]):
         errs.append(f"{w}: needs schema finerd-points/pictures@1 and checked_on")
+    for i, a in (d.get("wordmarks") or {}).items():
+        if i not in (d.get("programs") or {}) or not re.match(r"^https://[a-z0-9.-]+/[^\s\"'()<>\\]+$", str(a)):
+            errs.append(f"{w}: wordmark {i} needs a program with a logo and an https address")
+    for i in [*(d.get("named") or []), *(d.get("grounds") or {})]:
+        if i not in (d.get("programs") or {}):
+            errs.append(f"{w}: {i} has no logo")
+    for i, c in (d.get("grounds") or {}).items():
+        if not re.match(r"^#[0-9a-f]{6}$", str(c)):
+            errs.append(f"{w}: ground of {i} must be a color like #0072ce")
     named = {p.stem for p in (root / "programs").glob("*.json")}
     for name, parts in (("valuations", ("programs", "fixed", "shared_currency", "cash_back")), ("status", ("programs",))):
         if (root / f"{name}.json").is_file():

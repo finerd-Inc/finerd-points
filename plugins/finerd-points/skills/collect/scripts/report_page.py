@@ -17,6 +17,8 @@ from pathlib import Path
 import status_goals as sg
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
+METALS = ("bronze", "silver", "gold", "platinum", "titanium", "diamond")
+APART = math.radians(10.2)  # between logos outside the ring
 OTHER = {"name": "Other", "color": "#69757c", "initials": "+", "label": "Other", "rates": None}
 CARD_HUES = ("#5b7fa6", "#8a7a4e", "#6d6f86", "#4f8a7a", "#94666a", "#7a6a9c", "#5f8a55", "#a07650")
 # What a cell's colour means for the reader: its name in the legend, and the sentence its pop-up starts with.
@@ -68,7 +70,7 @@ def mix(color, share, base):
 
 class Page:
     def __init__(self, d, pictures=None):
-        """pictures: {"programs": {id: data address}, "cards": {card id: data address}}; what is absent is a tile."""
+        """pictures: {"programs": {id: data address}, "cards": {card id: …}, "wordmarks": {id: …}}; what is absent is a tile."""
         self.pictures = {(part, i): (f"pic{n}", src) for n, (part, i, src) in enumerate(
             (part, i, src) for part, found in sorted((pictures or {}).items()) for i, src in sorted(found.items()))}
         self.d, self.years, self.with_results = d, sorted(d["years"]), sorted(d["resultYears"])
@@ -92,6 +94,8 @@ class Page:
     def tile(self, key, cls="", style="", text=None):
         """The program's logo, or its initials in its color. text: what only this tile says, so it is read aloud too."""
         p, (pic, _) = self.program(key), self.pictures.get(("programs", key), (None, None))
+        if key == "other":
+            return f'<i aria-hidden=true class="tile{cls and " " + cls} others"{style and f" style={chr(34)}{style}{chr(34)}"}></i>'
         if pic:
             said = f'role="img" aria-label="{escape(text)}"' if text else "aria-hidden=true"
             return f'<i {said} class="tile{cls and " " + cls} logo {pic}"{style and f" style={chr(34)}{style}{chr(34)}"}></i>'
@@ -218,16 +222,23 @@ class Page:
             big, small = rows, []
         rest = sum(r["value"] for r in small)
         parts = big + ([{"program": "other", "value": rest}] if small else [])
-        around, at, ring, marks = 2 * math.pi * 137, 0, "", ""
+        around, at, ring, marks, places = 2 * math.pi * 137, 0, "", "", []
         for p in parts:
             share, look = p["value"] / total if total else 0, self.program(p["program"])
             gap = 2.5 if len(parts) > 1 else 0
             ring += (f'<circle cx="188" cy="188" r="137" fill="none" stroke="{look["color"]}" stroke-dasharray="{max(0, share * around - gap):.2f} {around:.2f}" '
                      f'stroke-dashoffset="{-at * around:.2f}" transform="rotate(-90 188 188)"><title>{escape(look["name"])} · {share * 100:.1f}%</title></circle>')
             angle, out = (at + share / 2) * 2 * math.pi - math.pi / 2, share < .04
-            far = 46.3 if out else 36.4
-            marks += self.tile(p["program"], "ringLogo" + (" out" if out else ""), f"left:{50 + math.cos(angle) * far:.2f}%;top:{50 + math.sin(angle) * far:.2f}%")
+            places.append([angle, out, p["program"]])
             at += share
+        beside = [(x, y) for x, y in zip(places, places[1:]) if x[1] and y[1]]
+        for _ in range(100):  # logos of thin parts stand outside the ring; neighbours share the room they need
+            for near, following in beside:
+                short = max(0, APART - (following[0] - near[0])) / 2
+                near[0], following[0] = near[0] - short, following[0] + short
+        for angle, out, key in places:
+            far = 46.3 if out else 36.4
+            marks += self.tile(key, "ringLogo" + (" out" if out else ""), f"left:{50 + math.cos(angle) * far:.2f}%;top:{50 + math.sin(angle) * far:.2f}%")
 
         read = max(r["as_of"] for r in rows)
         at_day = dt.date.fromisoformat(read)
@@ -245,8 +256,9 @@ class Page:
             notes.append(f"No published value for {', '.join(b['unpriced'])}.")
         if b.get("cash"):
             notes.append(f"Cashback points are not counted here: {', '.join(b['cash'])}.")
+        left_out = f'<p class="note">{escape(" ".join(notes))}</p>' if notes else ""
         other = (f'<details class="pwOther"><summary>{self.tile("other")}<div class="pwName"><span class="more">Other</span></div><div class="pwQty">—</div><div class="pwCpp">—</div>'
-                 f'<div class="pwVal">{cash(rest)}</div></summary><ul>{"".join(map(item, small))}</ul></details>') if small else ""
+                 f'<div class="pwVal">{cash(rest)}</div></summary><ul>{"".join(map(item, small))}</ul>{left_out}</details>') if small else ""
         source = escape(self.d["valuations"][view]["name"])
         why = self.ask(f"wallet/{view}", "How balances are valued", f"<p>The title has the day the balances were read. A program read earlier has its own date.</p><h4>CPP</h4>"
                        f"<p>Cents per point: what one point is worth, by {source}. You can choose another source at the top of the page.</p><h4>Value</h4><p>Points times CPP. "
@@ -254,7 +266,7 @@ class Page:
         return (f'<div class="pwHead"><h2>Balances on {at_day:%B} {at_day.day}, <span class="nb">{at_day.year}{why}</span></h2></div><div class="pwView"><div class="pwTotal"><span>Total value</span><strong>{cash(total)}</strong>'
                 f'<svg class="balanceRing" viewBox="0 0 376 376" aria-hidden="true">{ring}</svg>{marks}</div><div class="balanceLegend">'
                 f'<div class="pwCols"><span>Program</span><span>Available</span><span>CPP</span><span>Value</span></div><ul>{"".join(map(item, big))}</ul>{other}</div></div>'
-                + (f'<p class="note">{escape(" ".join(notes))}</p>' if notes else ""))
+                + ("" if small else left_out))
 
     # ---- where the points came from
 
@@ -427,7 +439,7 @@ class Page:
             color = self.card_color(c["id"])
             look = f'background:linear-gradient(135deg,{mix(color, .62, "#0b0e0e")},{mix(color, .26, "#0b0e0e")})'
             pic, _ = self.pictures.get(("cards", c["id"]), (None, None))
-            face_of = (f'<span class="cardFace logo {pic}"></span><small>{escape(c["name"])}</small>' if pic
+            face_of = (f'<span class="cardFace logo {pic}"></span>' if pic
                        else f'<span class="cardFace" style="{look}">{escape(c["name"])}</span>')
             heads += f'<th scope="col">{button(face_of, c["id"], "", c["name"] + " · all credits", "cardCoverage")}</th>'
         table = (f'<table style="--cards:{len(on)}"><thead><tr><th scope="col">Per card</th><th class="mxTotal" scope="col">Total</th>{heads}</tr></thead><tbody class="financial">'
@@ -576,10 +588,18 @@ class Page:
                     f'<span class="goalAction">{escape(" ".join(filter(None, [g["action"], *(n for n in g["notes"] if n.endswith("nights."))])))}</span></button>')
 
         def win(g):
-            c = self.program(g["program"])["color"]
-            a, b = mix(c, .22, "#0b0e0e"), mix(c, .46, "#0b0e0e")
-            return (f'<button type="button" class="win" data-info="{info(g, True)}" aria-haspopup="dialog" style="background:linear-gradient(120deg,{a},{b} 55%,{a})">'
-                    f'{self.tile(g["program"])}<span>{escape(g["name"])}</span><b>{escape(g["tier"])}</b></button>')
+            """A tier named after a metal looks like it; any other tier has the program's own color."""
+            look, metal = self.program(g["program"]), next((m for m in METALS if m in g["tier"].lower()), "")
+            a, b = mix(look["color"], .22, "#0b0e0e"), mix(look["color"], .46, "#0b0e0e")
+            style = "" if metal else f' style="background:{look.get("ground") or f"linear-gradient(120deg,{a},{b} 55%,{a})"}"'
+            word, _ = self.pictures.get(("wordmarks", g["program"]), (None, None))
+            if word:
+                mark = ('<i class="medal"></i>' if metal in ("gold", "bronze") else "") + f'<i class="wordmark {word}"></i>'
+            else:
+                logo = ("programs", g["program"]) in self.pictures  # without one the name alone is enough
+                mark = (self.tile(g["program"]) if logo else "") + ("" if logo and look.get("named") else f"<span>{escape(g['name'])}</span>")
+            return (f'<button type="button" class="win{metal and " " + metal}" data-info="{info(g, True)}" aria-haspopup="dialog" aria-label="{escape(g["name"])} {escape(g["tier"])}"{style}>'
+                    f'{mark}<b>{escape(g["tier"])}</b></button>')
 
         def held(g):
             return f'<button type="button" class="tierBtn" data-info="{info(g)}" aria-haspopup="dialog">{self.tile(g["program"])}<span>{escape(g["name"])}<b>{escape(g["tier"])}</b></span></button>'
@@ -666,7 +686,8 @@ def render(data, notes=(), pictures=None):
                                         "points": 0 if t["certificates"] else t["points"], "was": [t["fallback"], t["normalized"], t["fees"]]} for t in data["trips"] if not t["off"]},
                    "awards": [{"year": r["year"], "card": r["card"], "group": r["category"], "trip": r["trip"], "nights": r["nights"], "used": r["used"]} for r in data["records"] if r.get("trip")]}
     css = (ASSETS / "fw-tokens.css").read_text(encoding="utf-8") + (ASSETS / "report.css").read_text(encoding="utf-8")
-    css += "".join(f".{name}{{background-image:url({src})}}" for name, src in page.pictures.values())
+    css += "".join(f".{name}{{-webkit-mask-image:url({src});mask-image:url({src})}}" if part == "wordmarks" else f".{name}{{background-image:url({src})}}"
+                   for (part, _), (name, src) in page.pictures.items())
     js = (ASSETS / "report.js").read_text(encoding="utf-8")
     payload = json.dumps(script_data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     policy = f"default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src {_hash(js)}; base-uri 'none'; form-action 'none'"
