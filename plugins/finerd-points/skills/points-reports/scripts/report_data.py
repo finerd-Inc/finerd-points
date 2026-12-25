@@ -38,8 +38,8 @@ CATEGORIES = [(n, re.compile(rx, re.I)) for n, rx in (
     ("Business services", r"workspace|one ap\b|squarespace|indeed|\bzo\b|flexible business|shipping|office"),
     ("Airport security", r"clear|global entry|tsa|precheck"),
     ("Loyalty awards", r"bilt cash"),
-    ("Dining & lifestyle", r"dining|resy|dunkin|restaurant|food|beverage|grubhub|uber|lyft|rideshare|car rental|walmart|membership|saks|equinox"),
     ("Hotels", r"hilton|hyatt|marriott|ihg|property credit|hotel|lodging|resort|stay"),
+    ("Dining & lifestyle", r"dining|resy|dunkin|restaurant|food|beverage|grubhub|uber|lyft|rideshare|car rental|walmart|membership|saks|equinox"),
     ("Air travel", r"air|flight|travelbank|united|delta"))]
 CASH_BACK = re.compile(r"cash ?back|travel credit|rewards? (redemption|credit)|statement credit.*reward", re.I)
 WHOLE = re.compile(r"(miles|points|avios)_(expiry|expires|expiration)$|^expires_on$")
@@ -280,7 +280,8 @@ def card_records(led, catalog, names, accounts, txns, today, years, trip_rows):
                             "face": max(face, used), "used": used, "open": left if cur else 0, "lost": lost, "unsure": unsure,
                             "until": cur["end"] if cur else None, "inTrips": bool(in_trips),
                             "seen": names.clean((fl.current(led, f"benefit:{c['card']}/{b['benefit']}/{year}", "missed_purchase") or {}).get("value") or "")})
-        rec += _estimates(led, names, year, lounge, phone)
+        rec += _estimates(led, catalog, names, today, year, lounge, phone)
+        rec += _also(led, catalog, names, res["cards"], [r for r in rec if r["year"] == year], today, year, phone)
         rec += _awards(led, catalog, names, today, year, trip_rows)
     return _one_line(rec)
 
@@ -289,9 +290,9 @@ def _one_line(rec):
     """A benefit whose terms changed during the year is one line: months add up, a yearly amount is not doubled."""
     out = {}
     for r in rec:
-        old = out.get((r["card"], r["year"], r["name"], bool(r.get("estimate"))))
+        old = out.get((r["card"], r["year"], r["name"], bool(r.get("estimate")), bool(r.get("also"))))
         if not old:
-            out[(r["card"], r["year"], r["name"], bool(r.get("estimate")))] = r
+            out[(r["card"], r["year"], r["name"], bool(r.get("estimate")), bool(r.get("also")))] = r
         elif r.get("estimate") or r["period"]:
             old["counted"] = round(old.get("counted", old["used"]) + r.get("counted", r["used"]), 2)
             for k in ("face", "used", "open", "lost", "unsure"):
@@ -301,12 +302,19 @@ def _one_line(rec):
                 old["note"] = old["note"].replace(" each.", " each; ") + r["note"]
         else:
             used = round(old["used"] + r["used"], 2)
-            out[(r["card"], r["year"], r["name"], False)] = {**r, "used": used, "counted": round(old["counted"] + r["counted"], 2), "open": max(0, round(r["face"] - used, 2)) if r["until"] else 0}
+            out[(r["card"], r["year"], r["name"], False, False)] = {**r, "used": used, "counted": round(old["counted"] + r["counted"], 2), "open": max(0, round(r["face"] - used, 2)) if r["until"] else 0}
     return list(out.values())
 
 
-def _estimates(led, names, year, lounge, phone):
-    """Lounge visits (guests included) and phone cover: no money moved, so both are marked as estimates."""
+def _held(card, year, today):
+    """The days of the year the card was held, up to today; None when it was not."""
+    since = _date(card.get("opened_on") or card.get("held_from") or "") or dt.date(year, 1, 1)
+    start, end = max(since, dt.date(year, 1, 1)), min(_date(card.get("closed_on") or "") or dt.date.max, dt.date(year, 12, 31))
+    return (start, end) if start <= end and start <= today else None
+
+
+def _estimates(led, catalog, names, today, year, lounge, phone):
+    """Lounge visits (guests included), lounge passes and phone cover: no money moved, so all are marked as estimates."""
     out, covers = [], {}
     cards = {c["id"]: c for c in led["cards"]}
     seen = {}
@@ -317,6 +325,20 @@ def _estimates(led, names, year, lounge, phone):
                 seen.setdefault((parts[0][8:], parts[1]), {})[o["field"]] = fl.current(led, o["subject"], o["field"])["value"]
             elif parts[1].startswith("phone") and o["field"] == "used" and fl.current(led, o["subject"], "used")["value"] is True:
                 covers.setdefault(cards[parts[0][8:]].get("person"), set()).add(parts[0][8:])
+    for c in led["cards"]:  # a card that gives a counted number of passes
+        held = _held(c, year, today)
+        for b in (catalog["cards"].get(c.get("catalog_ref") or "") or {}).get("benefits", []) if held else []:
+            passes = (b.get("gives") or {}).get("passes")
+            if not passes:
+                continue
+            quarters = [q for q in range(4) if held[0] <= ff.period_of("quarter", dt.date(year, q * 3 + 1, 1))[2] and dt.date(year, q * 3 + 1, 1) <= held[1]]
+            went = sum(v for k in [k for k in seen if k[0] == c["id"]] for v in seen.pop(k).values())
+            now = year == today.year and (today.month - 1) // 3 in quarters and not c.get("closed_on")
+            total = passes * len(quarters)
+            out.append({"card": c["id"], "year": year, "name": b["name"], "category": "Airport lounges", "estimate": True, "face": max(total, went) * lounge,
+                        "used": went * lounge, "open": min(passes, max(total - went, 0)) * lounge if now else 0, "lost": 0, "unsure": 0,
+                        "until": ff.period_of("quarter", today)[2].isoformat() if now else None, "period": "Quarterly", "inTrips": False,
+                        "note": f"{went:g} visit{'s' * (went != 1)} on record of {total} passes, at an estimated ${lounge:g} each. {passes} passes come every quarter and expire at its end."})
     for (cid, _), visits in seen.items():
         own = sum(v for f, v in visits.items() if "guest" not in f)
         guests = sum(v for f, v in visits.items() if "guest" in f)
@@ -333,6 +355,47 @@ def _estimates(led, names, year, lounge, phone):
                         "until": None, "period": "", "inTrips": False,
                         "note": f"What the same cover would cost, an estimated ${phone:g} a year."})
     return out
+
+
+def _also(led, catalog, names, analyzed, rec, today, year, phone):
+    """What a card gives as well, not used this year: a credit that comes once in some years, a credit that opens only
+    after more spending, lounge entry without a fixed number of visits, phone cover. It is shown, and its value is
+    never added to the year's face value: nobody loses it by the end of the year."""
+    out, cards = [], {c["id"]: c for c in led["cards"]}
+    covered = {(cards[r["card"]].get("person")): names.card(cards[r["card"]]) for r in rec if r["category"] == "Phone protection"}
+    for c in analyzed:
+        held = _held(cards[c["card"]], year, today)
+        if not held:
+            continue
+        facts = (catalog["cards"].get(c.get("catalog_ref") or "") or {}).get("benefits", [])
+        used = {b["benefit"]: b["year_to_date"]["used"] for b in c["benefits"]}
+        mine = {r["category"] for r in rec if r["card"] == c["card"] and r.get("estimate")}
+
+        def add(b, category, offer, note):
+            out.append({"card": c["card"], "year": year, "name": b["name"], "category": category, "also": True, "offer": offer, "note": note,
+                        "face": 0, "used": 0, "open": 0, "lost": 0, "unsure": 0, "until": None, "period": "", "inTrips": False})
+        for b in facts:
+            if not ff._active(b, min(held[1], today)) or used.get(b["id"], 0) > 0:
+                continue
+            what, passes = (b.get("gives") or {}).get("what"), (b.get("gives") or {}).get("passes")
+            words = b["id"].replace("-", " ") + " " + b["name"]
+            if what == "lounge" and not passes and "Airport lounges" not in mine:
+                add(b, "Airport lounges", "Included", "Included with the card, with no fixed number of visits. No visit is on record this year.")
+            elif what == "phone" and "Phone protection" not in mine:
+                other = covered.get(cards[c["card"]].get("person"))
+                add(b, "Phone protection", phone, f"The cover works when you pay the phone bill with this card. It covers {b['note'][0].lower() + b['note'][1:]}"
+                    + (f" Your phone already has cover from {other}." if other else ""))
+            elif b.get("every_years") and not _used_before(led, c["card"], b, year):
+                add(b, _category(words), (b["amount"], b["every_years"]), f"Up to {{amount}} once every {b['every_years']} years. No use is on record.")
+            elif b.get("requires") and b["requires"]["kind"] == "spend_threshold" and b.get("amount"):
+                add(b, _category(words), b.get("annual_max") or b["amount"], f"Up to {{amount}} a year, only after {b['requires']['note'].rstrip('.')}. It counts here once you use it.")
+    return out
+
+
+def _used_before(led, cid, b, year):
+    """A credit that comes once in some years, already used in one of the years before."""
+    return any(o["subject"].startswith(f"benefit:{cid}/{b['id']}/") and o["field"] in ("credited", "used_amount") and o["value"]
+               and year - b["every_years"] < int(o["as_of"][:4]) < year for o in fl.active_observations(led))
 
 
 def _awards(led, catalog, names, today, year, trip_rows):

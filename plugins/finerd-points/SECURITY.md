@@ -12,11 +12,9 @@ not in public issues. We answer within five working days.
 - A build or release that ships files other than the reviewed ones.
 
 ## How the project protects people
-- Skills only, no server. Scripts use only the Python standard library. One script opens the network:
-  `pictures.py` fetches program logos and card pictures for the report page from the hosts listed in it
-  (Apple's App Store, the card issuers, two programs' own sites and Google's icon service). It sends nothing from the ledger: every
-  person asks for the same whole list, so nobody learns which programs or cards are theirs. The pictures are
-  kept in the ledger folder, and `report.py --no-pictures` leaves them out. No other script may open the network.
+- Skills only, no server. Scripts use only the Python standard library and never open the network. The
+  program logos and card pictures on the report page are files in the plugin; each one is listed with its
+  source and hash in `facts/pictures.json`, and the build refuses any other picture.
 - Every write is previewed as one batch; the ledger refuses a batch whose hash the person did not
   see, writes only with the writer lease, and never deletes (the one exception is a household
   member's privacy withdrawal, previewed).

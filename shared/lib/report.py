@@ -349,14 +349,13 @@ def to_markdown(r):
     return "\n".join(out)
 
 
-def page_pictures(page, folder, facts=None):
-    """The logos and card pictures this page shows, kept in the person's ledger folder (never beside an attached file)."""
-    keep = folder / "pictures" if (folder / "bin" / "commit").is_file() else None
+def page_pictures(page, folder):
+    """The logos and card pictures this page shows; the person's own come from their ledger folder."""
     cards = {c["id"]: c["picture"] for c in page["cards"]}
-    found = pictures.load(ff.load_catalog(facts)["pictures"], keep, {*page["programs"], *cards.values(), *(f"{p}.wordmark" for p in page["programs"])})
-    return {"programs": {k: found[k] for k in page["programs"] if k in found},
+    found = pictures.load("cards", set(cards.values()) - {None}, folder / "pictures")
+    return {"programs": pictures.load("programs", page["programs"], folder / "pictures"),
             "cards": {k: found[p] for k, p in cards.items() if p in found},
-            "wordmarks": {k: found[f"{k}.wordmark"] for k in page["programs"] if f"{k}.wordmark" in found}}
+            "wordmarks": pictures.load("wordmarks", page["programs"])}
 
 
 def main():
@@ -369,7 +368,7 @@ def main():
     ap.add_argument("--facts")
     ap.add_argument("--format", choices=["md", "json"], default="md")
     ap.add_argument("--html", help="where to write the HTML page (default: the ledger folder's reports/)")
-    ap.add_argument("--no-pictures", action="store_true", help="draw tiles; do not fetch program logos and card pictures")
+    ap.add_argument("--no-pictures", action="store_true", help="draw tiles instead of program logos and card pictures")
     import cardstore
     a = ap.parse_args()
     today = dt.date.fromisoformat(a.today) if a.today else dt.date.today()
@@ -399,7 +398,7 @@ def main():
             and (folder / "reports").is_dir()):  # the person's ledger folder, not a ledger file they attached
         a.html = str(folder / "reports" / f"report-{today.isoformat()}.html")  # never older than the text
     if a.html:
-        Path(a.html).write_text(report_page.render(r["page"], not_read(r), {} if a.no_pictures else page_pictures(r["page"], folder, a.facts)), encoding="utf-8")
+        Path(a.html).write_text(report_page.render(r["page"], not_read(r), {} if a.no_pictures else page_pictures(r["page"], folder)), encoding="utf-8")
     if a.format == "md":
         print(to_markdown(r) + (f"\n\nThe report page: {a.html}" if a.html else ""))
     else:

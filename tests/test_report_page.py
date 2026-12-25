@@ -415,5 +415,52 @@ class Command(unittest.TestCase):
             self.assertIn("$680", visible((Path(d) / "r.html").read_text(encoding="utf-8")))
 
 
+class WhatElseTheCardsGive(unittest.TestCase):
+    """The coupon book shows what a card gives beside its yearly credits, and Hyatt's rewards on the way."""
+    @classmethod
+    def setUpClass(cls):
+        cls.catalog = ff.load_catalog(None)
+
+    def _page(self, *ops):
+        led = household()
+        put(led, [{"op": "add_card", "id": i, "nickname": n, "catalog_ref": r, "person": "me", "opened_on": "2025-01-15"} for i, n, r in (
+            ("summit", "Atmos Summit", "bofa-atmos-summit"), ("bilt", "Bilt Palladium", "bilt-palladium"))]
+            + [{"op": "add_cost", "id": f"fee-{i}", "date": "2026-01-15", "kind": "annual_fee", "amount": 395, "currency": "USD", "card": i, "person": "me",
+                "description": "Annual fee", "source": {"kind": "person"}} for i in ("summit", "bilt")] + list(ops))
+        return rd.build(led, self.catalog, TODAY)
+
+    def test_they_are_shown_and_never_added_to_the_face_value(self):
+        data = self._page()
+        also = {(r["card"], r["category"]): r for r in data["records"] if r.get("also") and r["year"] == 2026}
+        self.assertEqual(also["summit", "Airport security"]["offer"], (120, 4))
+        self.assertIn(("bilt", "Phone protection"), also)
+        self.assertEqual(also["bilt", "Airport lounges"]["offer"], "Included")
+        self.assertEqual({r[k] for r in also.values() for k in ("face", "used", "open", "lost", "unsure")}, {0})
+        table = report_page.Page(data).cards(2026, 0)
+        self.assertIn("$120 / 4 yrs", table)
+        self.assertIn("Included", table)
+
+    def test_counted_passes_have_a_value_and_a_last_day(self):
+        passes = next(r for r in self._page()["records"] if r["card"] == "summit" and r["category"] == "Airport lounges" and r["year"] == 2026)
+        self.assertEqual((passes["face"], passes["used"], passes["open"], passes["until"]), (8 * 15, 0, 2 * 15, "2026-12-31"))
+
+    def test_a_credit_used_in_the_years_before_is_not_offered_again(self):
+        data = self._page({"op": "observe", "subject": "benefit:summit/global-entry-tsa/2025", "field": "used_amount", "value": 120, "as_of": "2025-05-01",
+                           "source": {"kind": "person"}, "confidence": "confirmed"})
+        self.assertFalse([r for r in data["records"] if r["card"] == "summit" and r["category"] == "Airport security" and r["year"] == 2026 and r.get("also")])
+
+    def test_milestones_say_what_was_chosen_and_what_comes_next(self):
+        def see(f, v):
+            return {"op": "observe", "subject": "account:hyatt", "field": f, "value": v, "as_of": "2026-11-15", "source": {"kind": "person"}, "confidence": "confirmed"}
+        data = self._page(see("qualifying_nights_2026", 34), see("milestone_2026_20", "2026-05-02 | 2K Next Stay Award"))
+        block = next(m for m in data["status"]["milestones"] if m["program"] == "world-of-hyatt")
+        self.assertEqual([(r["at"], r["reached"], bool(r["got"])) for r in block["rows"]], [(20, True, True), (30, True, False), (40, False, False)])
+        page = report_page.Page(data).status()
+        self.assertIn("May 2, 2026 · 2K Next Stay Award", page)
+        self.assertIn("Not on record what you got", page)
+        self.assertIn("Next: A Guest of Honor Award", page)
+        self.assertEqual(self._page(see("qualifying_nights_2026", 6))["status"]["milestones"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

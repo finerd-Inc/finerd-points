@@ -87,7 +87,7 @@ def _reached(led, subj, obs):
 
 
 def _gives(rule, tier):
-    src = [s for s in rule["sources"].values()]
+    src = [s for k, s in rule["sources"].items() if k not in (rule.get("milestones") or {}).get("sources", ())]
     return {"benefits": tier.get("benefits") or [], "page": rule.get("page"),
             "from": sorted({s["publisher"] for s in src if s["kind"] != "program"}), "checked": max(s["checked_on"] for s in src)}
 
@@ -118,7 +118,7 @@ def compute(led, catalog, today, spend_in=None, label=None, renewals=None, cards
     label = label or (lambda name, person: name)
     cards = cards or {c["id"]: c["nickname"] for c in led["cards"]}
     spend_in = spend_in or (lambda card, start, end: None)
-    nxt, wins, held, further = [], [], [], []
+    nxt, wins, held, further, milestones = [], [], [], [], []
     boosts = _card_boosts(led, catalog, today, spend_in, cards)
     for a in led["accounts"]:
         rule = rules.get(a["program"])
@@ -137,6 +137,7 @@ def compute(led, catalog, today, spend_in=None, label=None, renewals=None, cards
         if rank is None and now is None and values:  # no tier recorded, but the numbers say it
             rank = max((i for i, t in enumerate(rule["tiers"]) if _path(t, values)[0] >= 1), default=None)
         by = f" · by {day_words(end.isoformat())}" if end else ""
+        milestones += _milestones(led, rule, subj, name, a["program"], values, obs, today.year, boosts, a["person"])
         base = {"program": a["program"], "name": name, "by": end.isoformat() if end else None}
         if rank is not None:
             tier = rule["tiers"][rank]
@@ -174,7 +175,26 @@ def compute(led, catalog, today, spend_in=None, label=None, renewals=None, cards
     wins.sort(key=lambda g: g["name"])
     held.sort(key=lambda g: (-(rules.get(g["program"], {}).get("tiers") or [{}]).__len__(), g["name"]))
     further.sort(key=lambda g: (-g["share"], g["name"]))
-    return {"next": nxt, "wins": wins, "held": held, "further": further}
+    return {"next": nxt, "wins": wins, "held": held, "further": further, "milestones": milestones}
+
+
+def _milestones(led, rule, subj, name, program, values, obs, year, boosts, person):
+    """The program's rewards on the way: what was received or chosen for each step reached, and what the next one gives."""
+    m = rule.get("milestones")
+    done = values.get(m["metric"]) if m else None
+    if done is None:
+        return []
+    listed = {r["at"]: r for r in m["years"].get(str(year), [])}
+    said = {int(o["field"].rsplit("_", 1)[1]): fl.current(led, subj, o["field"], obs)["value"] for o in obs
+            if o["subject"] == subj and re.fullmatch(rf"milestone_{year}_\d+", o["field"])}
+    ahead = min((n for n in listed if n > done), default=None)
+    rows = [{"at": n, "reached": n <= done, "got": str(said[n]) if n in said else None,
+             "gives": listed.get(n, {}).get("gives"), "choose": listed.get(n, {}).get("choose")}
+            for n in sorted({*said, *listed}) if n <= done or n in said or n == ahead]
+    if not any(r["reached"] or r["got"] for r in rows):
+        return []
+    return [{"program": program, "name": name, "title": m["title"], "unit": rule["metrics"][m["metric"]]["label"], "year": year, "rows": rows,
+             "notes": boosts.get((program, person, m["metric"]), [])}]
 
 
 def _windows(card, t, today, renewal=None):

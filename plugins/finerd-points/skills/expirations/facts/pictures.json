@@ -1,64 +1,220 @@
 {
- "schema": "finerd-points/pictures@1",
+ "schema": "finerd-points/pictures@2",
  "checked_on": "2026-12-25",
- "note": "Addresses only, never the pictures: logos and card designs are trademarks of their owners. app: is the program's own app in Apple's App Store.",
+ "note": "Where each picture in assets/pictures came from, and its hash. Logos and card designs are trademarks of their owners; delete a file and its line here and the page draws a tile. from: app:<number> is the program's own app in Apple's App Store.",
  "programs": {
-  "aadvantage": "app:382698565",
-  "accor": "app:489472613",
-  "aeroplan": "app:326459697",
-  "amazon-rewards": "app:297606951",
-  "amex-membership-rewards": "app:362348516",
-  "asia-miles": "app:406138803",
-  "atmos-rewards": "app:6744710906",
-  "bilt-cash": "https://www.bilt.com/mkt/apple-touch-icon.png",
-  "bilt-rewards": "https://www.bilt.com/mkt/apple-touch-icon.png",
-  "boa-customized-rewards": "app:284847138",
-  "boa-travel-rewards": "app:284847138",
-  "british-airways-club": "app:284793089",
-  "capital-one-miles": "app:407558537",
-  "chase-ultimate-rewards": "app:298867247",
-  "choice-privileges": "app:509342785",
-  "citi-thankyou": "app:301724680",
-  "europcar-privilege": "app:377889715",
-  "finnair-plus": "app:933867978",
-  "flying-blue": "https://www.google.com/s2/favicons?domain=flyingblue.com&sz=128",
-  "hertz-gold": "app:1456169098",
-  "hilton-honors": "app:635150066",
-  "iberia-club": "app:434825954",
-  "iberia-plus": "app:434825954",
-  "ihg-one-rewards": "app:368217298",
-  "krisflyer": "app:515287841",
-  "lifemiles": "app:916352864",
-  "marriott-bonvoy": "app:455004730",
-  "miles-and-smiles": "app:1283414961",
-  "national-emerald": "app:675304115",
-  "qatar-privilege-club": "app:581264644",
-  "rapid-rewards": "app:344542975",
-  "sixt-one": "app:295079411",
-  "skymiles": "app:388491656",
-  "skywards": "app:935307149",
-  "trueblue": "app:481370590",
-  "united-mileageplus": "app:449945214",
-  "virgin-atlantic-flying-club": "app:6755313143",
-  "wells-fargo-rewards": "app:311548709",
-  "world-of-hyatt": "app:476639005",
-  "wyndham-rewards": "app:783649785"
+  "aadvantage": {
+   "from": "app:382698565",
+   "sha256": "5718ebd4a7269a762e85568c72b58a1dac3fa6d2f6fa7cdecb5c8ccc9690f546"
+  },
+  "accor": {
+   "from": "app:489472613",
+   "sha256": "afd9c1d09ada03b0472802df0e5a40b9cb3e7dbf795c3c7b9611accad592ad20"
+  },
+  "aeroplan": {
+   "from": "app:326459697",
+   "sha256": "4249359c20c0f5979f484d716ec2c3eef508171c0a76b429bf7d07f037c40ccd"
+  },
+  "amazon-rewards": {
+   "from": "app:297606951",
+   "sha256": "cb7bb0524f0ce1d07db6e5867b2f6e4d36194bb2b9e6338a47d9b6214a119314"
+  },
+  "amex-membership-rewards": {
+   "from": "app:362348516",
+   "sha256": "6ca5ff6cc370915e380f7b9ec614f581c4ff458304039130f971073c64b62a79"
+  },
+  "asia-miles": {
+   "from": "app:406138803",
+   "sha256": "a89942e2b264083f181ee92f635c8a2f85c81bc0686cf35d0ffc5076cd391c91"
+  },
+  "atmos-rewards": {
+   "from": "app:6744710906",
+   "sha256": "714869b53630362f06c4dbc1c8f46053a57408905bc170264c9f923e2b939313"
+  },
+  "bilt-cash": {
+   "from": "https://www.bilt.com/mkt/apple-touch-icon.png",
+   "sha256": "a98053418ea2b63bc8b47fc7c2db8d09ab94b755959b36dde4a0a522691c9895"
+  },
+  "bilt-rewards": {
+   "from": "https://www.bilt.com/mkt/apple-touch-icon.png",
+   "sha256": "a98053418ea2b63bc8b47fc7c2db8d09ab94b755959b36dde4a0a522691c9895"
+  },
+  "boa-customized-rewards": {
+   "from": "app:284847138",
+   "sha256": "f136ad52d078ca2b0e3fe7187d040ef1cce7af0783544875de1f88fc09891ce8"
+  },
+  "boa-travel-rewards": {
+   "from": "app:284847138",
+   "sha256": "f136ad52d078ca2b0e3fe7187d040ef1cce7af0783544875de1f88fc09891ce8"
+  },
+  "british-airways-club": {
+   "from": "app:284793089",
+   "sha256": "3037805cc5fc9db198e31ce5cfe2c9ec0d3d006587d1470dfe50c5f03bf32da1"
+  },
+  "capital-one-miles": {
+   "from": "app:407558537",
+   "sha256": "4f15590fc5a8c933655278eb8017399b3ff5bcac59f73f98c73e1c580a505670"
+  },
+  "chase-ultimate-rewards": {
+   "from": "app:298867247",
+   "sha256": "14b06af8eb919abd26696cbb57b5c3a958df10d21dc75718748236fb74221cbe"
+  },
+  "choice-privileges": {
+   "from": "app:509342785",
+   "sha256": "88979a1802a36e0822cdd3f3069b1a2e6313b0ae630b5747579d52bb78955f2f"
+  },
+  "citi-thankyou": {
+   "from": "app:301724680",
+   "sha256": "77159082011d28505bed1072ce77580f927a73567d9cc43c741b47403c5bed5e"
+  },
+  "europcar-privilege": {
+   "from": "app:377889715",
+   "sha256": "09ee4a8bd11ba89fcb76e281db7c2cbf03651f1605c7480eca679af7b9b101aa"
+  },
+  "finnair-plus": {
+   "from": "app:933867978",
+   "sha256": "7a7f90ce772483130a3562753e6b060b51c80c94f6ad3ff5701f5809233d4a55"
+  },
+  "flying-blue": {
+   "from": "https://www.google.com/s2/favicons?domain=flyingblue.com&sz=128",
+   "sha256": "aa53567a6cae3e086b9e14cd802140114a4d6d8a628d42439371650ef983cbd1"
+  },
+  "hertz-gold": {
+   "from": "app:1456169098",
+   "sha256": "8534c546bbe3d951d067cddfc997f90c717b22f70c2f5dd1ca097b6700e5dcb4"
+  },
+  "hilton-honors": {
+   "from": "app:635150066",
+   "sha256": "ed12f8ca5bb3519621960ca7aa75169abc0e4853c55581781531b30d942739be"
+  },
+  "iberia-club": {
+   "from": "app:434825954",
+   "sha256": "5c67c297818c91573ee7720f090ec21a0eedf8368672bbf939eef2a0aa6049a5"
+  },
+  "iberia-plus": {
+   "from": "app:434825954",
+   "sha256": "5c67c297818c91573ee7720f090ec21a0eedf8368672bbf939eef2a0aa6049a5"
+  },
+  "ihg-one-rewards": {
+   "from": "app:368217298",
+   "sha256": "1b5786e1b6171c57d58af3111c961db1adaa3b00d995d6d4c461b54f746adf61"
+  },
+  "krisflyer": {
+   "from": "app:515287841",
+   "sha256": "67d61ab5c6405ab1152dd771176c235748ee9f02182305dc293059a45b6264bd"
+  },
+  "lifemiles": {
+   "from": "app:916352864",
+   "sha256": "0c461ac293ed0149f7cd4a292daef50699e5fee37fba6f91b70085dc14494cec"
+  },
+  "marriott-bonvoy": {
+   "from": "app:455004730",
+   "sha256": "26ebc4243d74d59e933010c829582d90e5f2e0301c39ca4228e89085efddab4d"
+  },
+  "miles-and-smiles": {
+   "from": "app:1283414961",
+   "sha256": "d105fde72a61baafc736ad4d8b2d13c92831f52ea7d2d0c64ed9385be7356cab"
+  },
+  "national-emerald": {
+   "from": "app:675304115",
+   "sha256": "d05a05a2df25a87049671a1a56b5c4762617c3befc3b7801d1bc85ede90c1f52"
+  },
+  "qatar-privilege-club": {
+   "from": "app:581264644",
+   "sha256": "d37d1ac3dbefce5fc0032dc4c416f96a049c770f57261f4fb439f2a788208dda"
+  },
+  "rapid-rewards": {
+   "from": "app:344542975",
+   "sha256": "97c87dbf76b8fe1d1f86db7c572fef58985fc4ad2dca48215e52bfa89a2b4af7"
+  },
+  "sixt-one": {
+   "from": "app:295079411",
+   "sha256": "f648566ed24f45d6b116a64a4fd696c72ab1bc8b40d6222b2a2bd34d50a60c49"
+  },
+  "skymiles": {
+   "from": "app:388491656",
+   "sha256": "7a3f5de8407c23af815aab83f0cbc9919244481fa62e429d49623c587bf73153"
+  },
+  "skywards": {
+   "from": "app:935307149",
+   "sha256": "5da344853677b2ecac64429b8a544acaa36f92e7361efc3622649c6cc079761f"
+  },
+  "trueblue": {
+   "from": "app:481370590",
+   "sha256": "a1688cb2b019b45eb898f4925b10b61077e653705263c94635814ded91dc1f24"
+  },
+  "united-mileageplus": {
+   "from": "app:449945214",
+   "sha256": "a1287a1f73701ad69b98b1e72db82e8798600ae21a1e20f2b8cadf324fcc5896"
+  },
+  "virgin-atlantic-flying-club": {
+   "from": "app:6755313143",
+   "sha256": "9e730d9ca9c8c24153cc3062e46ac9ceaa0578175429b98245adbbdf26aa4bfb"
+  },
+  "wells-fargo-rewards": {
+   "from": "app:311548709",
+   "sha256": "0a120f28eb9b1b8eb70095f6b46a1018977578da1b44baa5a8bdf6dfc0fe90b1"
+  },
+  "world-of-hyatt": {
+   "from": "app:476639005",
+   "sha256": "a13cd33f29449249e99e849ec984dedd8100953f4b4c41be8078d87bd12b5e8f"
+  },
+  "wyndham-rewards": {
+   "from": "app:783649785",
+   "sha256": "03d3f026ae9da8cd691f0a262eb9abb43627c09265e6f36219a361abb245f193"
+  }
  },
  "cards": {
-  "amex-business-gold": "https://icm.aexp-static.com/Internet/Acquisition/US_en/AppContent/OneSite/open/category/cardarts/business-gold.png",
-  "amex-business-platinum": "https://icm.aexp-static.com/Internet/Acquisition/US_en/AppContent/OneSite/open/category/cardarts/business-platinum.png",
-  "amex-gold": "https://icm.aexp-static.com/Internet/Acquisition/US_en/AppContent/OneSite/category/cardarts/gold-card.png",
-  "amex-hilton-aspire": "https://icm.aexp-static.com/Internet/Acquisition/US_en/AppContent/OneSite/category/cardarts/hilton-honors-aspire.png",
-  "bilt-palladium": "https://img.bilt.com/43819/1768329505-aspen.png?w=300",
-  "bofa-atmos-summit": "https://www.bankofamerica.com/content/images/ContextualSiteGraphics/CreditCardArt/en_US/Approved_PCM/1bed_rewcm_v_atmos_visafront_infinite_250.png",
-  "chase-ihg-premier": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/ihgpremiercardart2026.png",
-  "chase-sapphire-preferred": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/sapphire-preferredcard2026.png",
-  "chase-world-of-hyatt": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/world_of_hyatt_card.png",
-  "chase-world-of-hyatt-business": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/world_hyatt_biz_card.png"
+  "amex-business-gold": {
+   "from": "https://icm.aexp-static.com/Internet/Acquisition/US_en/AppContent/OneSite/open/category/cardarts/business-gold.png",
+   "sha256": "f594234bbbcfc0a4d26c32133c0e0314faf858b6b1d58b267e608b9570b2ad54"
+  },
+  "amex-business-platinum": {
+   "from": "https://icm.aexp-static.com/Internet/Acquisition/US_en/AppContent/OneSite/open/category/cardarts/business-platinum.png",
+   "sha256": "6a38f1c736ee80a93d2cca62dd92514329869154e8c284b50338bd3c57ab9803"
+  },
+  "amex-gold": {
+   "from": "https://icm.aexp-static.com/Internet/Acquisition/US_en/AppContent/OneSite/category/cardarts/gold-card.png",
+   "sha256": "18e1e902267fb431c126855ea128ff131284aa6b0e5945245a34a0e3bd1f3055"
+  },
+  "amex-hilton-aspire": {
+   "from": "https://icm.aexp-static.com/Internet/Acquisition/US_en/AppContent/OneSite/category/cardarts/hilton-honors-aspire.png",
+   "sha256": "35094993fc82d176a910f1bdedcee00818819ed9f1ffd838f0a7d1f567244906"
+  },
+  "bilt-palladium": {
+   "from": "https://img.bilt.com/43819/1768329505-aspen.png?w=300",
+   "sha256": "397c6ac6e23a8508b08435807f4ba1590a0f5a07f297f37d687c6953cd6b521f"
+  },
+  "bofa-atmos-summit": {
+   "from": "https://www.bankofamerica.com/content/images/ContextualSiteGraphics/CreditCardArt/en_US/Approved_PCM/1bed_rewcm_v_atmos_visafront_infinite_250.png",
+   "sha256": "2b0e405188ceb91a5f6a8dbb1984ccfe1672f43e43ee51a4bc4fab85e3d46717"
+  },
+  "chase-ihg-premier": {
+   "from": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/ihgpremiercardart2026.png",
+   "sha256": "86794d856796cfe1fc2c06cc7434d66b6c4ba97ed83596acf3100f9892537f4f"
+  },
+  "chase-sapphire-preferred": {
+   "from": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/sapphire-preferredcard2026.png",
+   "sha256": "b49820a1f34a7b1296ab052ae01129fac741c5e920659f898bf3a5ae836ebb70"
+  },
+  "chase-world-of-hyatt": {
+   "from": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/world_of_hyatt_card.png",
+   "sha256": "799e3222a6a01bf50c649ed243101dfe4dae4b17c247600ea64f7cd1c8703e03"
+  },
+  "chase-world-of-hyatt-business": {
+   "from": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/world_hyatt_biz_card.png",
+   "sha256": "b366b9acc2d1bb083df7ac443073f09582b3e01ef2b3ab2ad7f9433e2670a518"
+  }
  },
  "wordmarks": {
-  "atmos-rewards": "https://resource.alaskaair.net/v3/assets/blt2cefe12c88e9dd91/blt191dd896edc4cc55/67e5b4b3f9f87b00eac4eba4/Brand_Atmos_Size_Lg.svg",
-  "bilt-rewards": "https://www.bilt.com/mkt/images/bilt-logo.svg"
+  "atmos-rewards": {
+   "from": "https://resource.alaskaair.net/v3/assets/blt2cefe12c88e9dd91/blt191dd896edc4cc55/67e5b4b3f9f87b00eac4eba4/Brand_Atmos_Size_Lg.svg",
+   "sha256": "44196b6527d50822fe971af0f98d9bac25647d13eb0c3bde32b4377e1b6b0ac9"
+  },
+  "bilt-rewards": {
+   "from": "https://www.bilt.com/mkt/images/bilt-logo.svg",
+   "sha256": "72f0cf0989e32f32f463c1fa45f6f050aec1966353ca9347b7ea16ec0d9289ec"
+  }
  },
  "named": [
   "accor",

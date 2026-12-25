@@ -90,7 +90,10 @@
       "sources": [
         "B3",
         "B4"
-      ]
+      ],
+      "gives": {
+        "what": "lounge"
+      }
     },
     {
       "id": "bilt-cash-earning-option",
@@ -575,6 +578,30 @@
         "B5",
         "B7"
       ]
+    },
+    {
+      "id": "phone-protection",
+      "name": "Phone protection",
+      "kind": "other",
+      "amount": null,
+      "period": "ongoing",
+      "annual_max": null,
+      "carryover": false,
+      "enrollment": "not_required",
+      "enrollment_how": "Pay the monthly phone bill with the card.",
+      "qualifying": "The monthly phone bill charged to the card.",
+      "evidence": "none",
+      "match": null,
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": null,
+      "note": "Damage or theft of the phone, within the limits of the card's benefits guide.",
+      "sources": [
+        "B-CARD"
+      ],
+      "gives": {
+        "what": "phone"
+      }
     }
   ],
   "certificates": [],
@@ -782,6 +809,14 @@
       "kind": "program",
       "published": "2026-02-06",
       "checked_on": "2026-11-02"
+    },
+    "B-CARD": {
+      "title": "Bilt Palladium Card",
+      "url": "https://www.bilt.com/card/palladium",
+      "publisher": "Bilt",
+      "kind": "issuer",
+      "published": null,
+      "checked_on": "2026-12-25"
     }
   }
 }

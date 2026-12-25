@@ -65,7 +65,9 @@ other costs − opportunity cost (the cash-back rate × net purchases, cash-back
 - Prices the person changes on the page stay in their browser until they are saved to the ledger (`report_data.py
   --prices`). Once the ledger has another price for that trip, the ledger's price counts and the browser's is ignored.
 - Face value of a card's credits is what its terms gave for the days it was held and the credit existed. A credit that
-  opens only after a set amount of spending counts once it is used. Lounge visits and phone cover count when used.
+  opens only after a set amount of spending counts once it is used. Lounge visits and phone cover count when used;
+  lounge passes that come in a fixed number count as given. What a card gives without a yearly value (a credit once in
+  4 years, phone cover not used, open lounge entry) is shown and never added.
 - A card fee counts in the year it was paid, also in a year without any trip or spending on record.
 - The points diagram draws programs from 1% of the total; its labels carry the full totals.
 

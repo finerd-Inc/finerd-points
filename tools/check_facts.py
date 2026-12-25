@@ -108,6 +108,13 @@ def check_card(path, d, programs, errs):
             errs.append(f"{where}: match is only for statement_credit evidence")
         if not is_date(b.get("effective_from")) or not is_date(b.get("effective_to")):
             errs.append(f"{where}: dates must be YYYY-MM-DD or null")
+        every = b.get("every_years")
+        if every is not None and (not isinstance(every, int) or b.get("period") != "one_time" or b.get("amount") is None):
+            errs.append(f"{where}: every_years is a whole number, for a one_time credit with an amount")
+        gives = b.get("gives")
+        if gives is not None and (not isinstance(gives, dict) or gives.get("what") not in {"lounge", "phone"} or
+                                  (gives.get("passes") is not None and (not isinstance(gives["passes"], int) or b.get("period") != "quarter"))):
+            errs.append(f"{where}: gives must be {{what: lounge|phone}}, with passes (a whole number) only for a quarterly benefit")
         req = b.get("requires")
         if req is not None and (not isinstance(req, dict) or req.get("kind") not in
                                 {"spend_threshold", "activation", "membership", "other"} or not req.get("note")):
@@ -210,6 +217,11 @@ def check_status(path, d, errs):
             errs.append(f"{w}: {pid} period_ends must be MM-DD or null")
         if not str(p.get("page") or "").startswith("https://"):
             errs.append(f"{w}: {pid} needs page, the https address of the program's own page about its tiers")
+        m = p.get("milestones")
+        if m and (m.get("metric") not in (p.get("metrics") or {}) or not m.get("years") or any(
+                not re.match(r"^20\d\d$", y) or [r["at"] for r in rows] != sorted({r["at"] for r in rows}) or not all(r.get("gives") or r.get("choose") for r in rows)
+                for y, rows in m["years"].items())):
+            errs.append(f"{w}: {pid} milestones need a known metric and, per year, rows in rising order with gives or choose")
         for t in p.get("tiers") or []:
             if not t.get("benefits") or any(not isinstance(b, str) or not b.strip() for b in t["benefits"]):
                 errs.append(f"{w}: {pid}/{t.get('name')} needs benefits, what the tier gives in short lines")
@@ -218,32 +230,19 @@ def check_status(path, d, errs):
                     errs.append(f"{w}: {pid}/{t.get('name')} has a target without a known metric")
 
 
-def check_pictures(path, d, root, errs):
-    """Every program and card the report can draw has a picture address; the hosts are those pictures.py may open."""
+def check_pictures(path, d, errs):
+    """Where every picture of the report page came from, and its hash. A program or card without one gets a tile."""
     w = path.name
-    if d.get("schema") != "finerd-points/pictures@1" or not d.get("checked_on") or not is_date(d["checked_on"]):
-        errs.append(f"{w}: needs schema finerd-points/pictures@1 and checked_on")
-    for i, a in (d.get("wordmarks") or {}).items():
-        if i not in (d.get("programs") or {}) or not re.match(r"^https://[a-z0-9.-]+/[^\s\"'()<>\\]+$", str(a)):
-            errs.append(f"{w}: wordmark {i} needs a program with a logo and an https address")
-    for i in [*(d.get("named") or []), *(d.get("grounds") or {})]:
-        if i not in (d.get("programs") or {}):
-            errs.append(f"{w}: {i} has no logo")
+    if d.get("schema") != "finerd-points/pictures@2" or not d.get("checked_on") or not is_date(d["checked_on"]):
+        errs.append(f"{w}: needs schema finerd-points/pictures@2 and checked_on")
+    for part in ("programs", "cards", "wordmarks"):
+        for i, x in (d.get(part) or {}).items():
+            if not ID.match(i) or not re.match(r"^(app:\d+|https://[a-z0-9.-]+/[^\s\"'()<>\\]+)$", str(x.get("from"))) \
+                    or not re.match(r"^[0-9a-f]{64}$", str(x.get("sha256"))):
+                errs.append(f"{w}: {part}/{i} needs from (app:<App Store number> or an https address) and sha256")
     for i, c in (d.get("grounds") or {}).items():
         if not re.match(r"^#[0-9a-f]{6}$", str(c)):
             errs.append(f"{w}: ground of {i} must be a color like #0072ce")
-    named = {p.stem for p in (root / "programs").glob("*.json")}
-    for name, parts in (("valuations", ("programs", "fixed", "shared_currency", "cash_back")), ("status", ("programs",))):
-        if (root / f"{name}.json").is_file():
-            other = json.loads((root / f"{name}.json").read_text(encoding="utf-8"))
-            named |= {p for part in parts for p in other.get(part) or {}}
-    for part, ids in (("programs", named), ("cards", {p.stem for p in (root / "cards").glob("*.json")})):
-        have = d.get(part) or {}
-        for i in sorted(ids - set(have)):
-            errs.append(f"{w}: {part} has no picture address for {i}")
-        for i, a in have.items():
-            if not ID.match(i) or not re.match(r"^(app:\d+|https://[a-z0-9.-]+/[^\s\"'()<>\\]+)$", str(a)):
-                errs.append(f"{w}: {i} must be app:<App Store number> or an https address")
 
 
 def main():
@@ -280,7 +279,7 @@ def main():
     p = root / "pictures.json"
     if p.is_file():
         try:
-            check_pictures(p, json.loads(p.read_text(encoding="utf-8")), root, errs)
+            check_pictures(p, json.loads(p.read_text(encoding="utf-8")), errs)
         except json.JSONDecodeError as e:
             errs.append(f"{p.name}: invalid JSON: {e}")
     for e in errs:

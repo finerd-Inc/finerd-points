@@ -1,5 +1,4 @@
-"""Logos and card pictures: what is asked for, what is refused, and the page without them. Nothing here uses the network."""
-import json
+"""Logos and card pictures: where they come from, what is refused, and the page without them."""
 import re
 import sys
 import tempfile
@@ -7,75 +6,44 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT / "shared" / "lib"), str(ROOT / "tests")]
-import fpfacts as ff  # noqa: E402
+sys.path[:0] = [str(ROOT / "shared" / "lib"), str(ROOT / "tests"), str(ROOT / "tools")]
+import build  # noqa: E402
 import pictures  # noqa: E402
 import report_data as rd  # noqa: E402
 import report_page  # noqa: E402
 import test_report_page as made_up  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 20
-LISTED = {"programs": {"one": "app:11", "two": "app:22"}, "cards": {"card": "https://creditcards.chase.com/card.png"}}
-
-
-class Server:
-    def __init__(self, **bodies):
-        self.asked, self.bodies = [], bodies
-
-    def __call__(self, url):
-        self.asked.append(url)
-        if url.startswith(pictures.LOOKUP):
-            return json.dumps({"results": [{"trackId": n, "artworkUrl512": f"https://is1-ssl.mzstatic.com/{n}/512x512bb.jpg"} for n in (11, 22)]}).encode()
-        name = "card" if "card.png" in url else url.split("/")[3]
-        if name not in self.bodies and self.bodies:
-            raise OSError("no network")
-        return self.bodies.get(name, PNG)
 
 
 class Pictures(unittest.TestCase):
-    def test_the_whole_list_is_asked_for_whatever_the_person_has(self):
-        few, all_ = Server(), Server()
-        self.assertEqual(set(pictures.load(LISTED, None, {"one"}, few)), {"one"})
-        pictures.load(LISTED, None, {"one", "two", "card"}, all_)
-        self.assertEqual(sorted(few.asked), sorted(all_.asked))
-        self.assertEqual(len(few.asked), 4)
+    def test_pictures_come_from_the_plugins_own_files(self):
+        found = pictures.load("programs", ["world-of-hyatt", "nobody-knows-it"])
+        self.assertEqual(set(found), {"world-of-hyatt"})
+        self.assertTrue(found["world-of-hyatt"].startswith("data:image/png;base64,"))
+        self.assertTrue(pictures.load("wordmarks", ["bilt-rewards"])["bilt-rewards"].startswith("data:image/svg+xml;base64,"))
 
-    def test_kept_pictures_are_not_asked_for_again_until_the_address_changes(self):
+    def test_the_persons_own_picture_comes_first_and_a_wrong_file_is_left_out(self):
         with tempfile.TemporaryDirectory() as d:
-            pictures.load(LISTED, Path(d) / "pictures", {"one"}, Server())
-            again = Server()
-            self.assertEqual(set(pictures.load(LISTED, Path(d) / "pictures", {"one", "card"}, again)), {"one", "card"})
-            self.assertEqual(again.asked, [])
-            moved = {**LISTED, "cards": {"card": "https://creditcards.chase.com/new/card.png"}}
-            pictures.load(moved, Path(d) / "pictures", {"card"}, again)
-            self.assertEqual(again.asked, ["https://creditcards.chase.com/new/card.png"])
+            (Path(d) / "my-card.png").write_bytes(PNG)
+            (Path(d) / "world-of-hyatt.png").write_bytes(b"<svg onload=alert(1)></svg>")
+            shipped = pictures.load("programs", ["world-of-hyatt"])
+            self.assertEqual(set(pictures.load("cards", ["my-card"], d)), {"my-card"})
+            self.assertEqual(pictures.load("programs", ["world-of-hyatt"], d), shipped)
 
-    def test_the_persons_own_picture_comes_first_also_outside_the_catalog(self):
-        with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "my-card.png").write_bytes(PNG + b"mine")
-            found = pictures.load(LISTED, d, {"my-card", "one"}, Server())
-            self.assertEqual(set(found), {"my-card", "one"})
+    def test_only_reviewed_pictures_can_ship(self):
+        self.assertEqual(build.check_pictures(), [])
+        hashes, folder = build.picture_hashes(), ROOT / "shared" / "assets" / "pictures"
+        data = (folder / "programs" / "world-of-hyatt.png").read_bytes()
+        self.assertTrue(build.picture_ok("programs/world-of-hyatt.png", data, hashes))
+        self.assertFalse(build.picture_ok("programs/world-of-hyatt.png", data + b"x", hashes))
+        self.assertFalse(build.picture_ok("programs/other.png", data, hashes))
+        for bad in (b"<svg><script>1</script></svg>", b"<svg onload='x'></svg>", b"<svg><image href='https://example.com/x'/></svg>", b"<svg fill='url(https://example.com)'></svg>"):
+            self.assertFalse(build.svg_ok(bad), bad)
 
-    def test_no_network_or_a_wrong_answer_leaves_tiles(self):
-        def down(url):
-            raise OSError("no network")
-        self.assertEqual(pictures.load(LISTED, None, {"one", "card"}, down), {})
-        self.assertEqual(pictures.load(LISTED, None, {"card"}, Server(card=b"<svg onload=alert(1)>")), {})
-
-    def test_only_listed_hosts_over_https(self):
-        for url in ("http://itunes.apple.com/x", "https://example.com/x", "https://itunes.apple.com.example.com/x", "file:///etc/hosts"):
-            self.assertFalse(pictures.allowed(url), url)
-            with self.assertRaises(ValueError):
-                pictures.download(url)
-        listed = ff.load_catalog(None)["pictures"]
-        for part in ("programs", "cards", "wordmarks"):
-            for i, a in listed[part].items():
-                self.assertTrue(a.startswith("app:") or pictures.allowed(a), i)
-
-    def test_no_other_script_opens_the_network(self):
+    def test_no_script_opens_the_network(self):
         for p in (ROOT / "shared" / "lib").glob("*.py"):
-            opens = re.search(r"^\s*(?:import|from) (?:urllib\.request|http|socket|ftplib|smtplib)\b", p.read_text(encoding="utf-8"), re.M)
-            self.assertEqual(bool(opens), p.name == "pictures.py", p.name)
+            self.assertNotRegex(p.read_text(encoding="utf-8"), re.compile(r"^\s*(?:import|from) (?:urllib\.request|http|socket|ftplib|smtplib)\b", re.M), p.name)
 
 
 class OnThePage(unittest.TestCase):
@@ -120,10 +88,6 @@ class OnThePage(unittest.TestCase):
         self.assertEqual(len(at), 5)
         for (x, y), (x2, y2) in zip(at, at[1:]):
             self.assertGreater(((x - x2) ** 2 + (y - y2) ** 2) ** .5, 8)  # percent of the ring's box; a logo is about 7
-
-    def test_a_drawing_is_accepted_only_as_a_wordmark(self):
-        self.assertTrue(pictures.fits("bilt-rewards.wordmark.12345678", b"<svg/>"))
-        self.assertFalse(pictures.fits("bilt-rewards.12345678", b"<svg/>"))
 
 
 if __name__ == "__main__":

@@ -31,9 +31,8 @@ method.
 
 It is a set of skills, not a service. There is no server and no sign-up: your ledger stays in a folder
 you own, and nothing is sent to us. Your AI only reads: it never pays, redeems, transfers, enrolls or
-changes anything on a site, and it never handles passwords or codes. To draw logos and card pictures, the report
-fetches one list, the same for everyone, from Apple's App Store, the card issuers, two programs' sites and Google's icon service; it
-contains nothing about you. Every value keeps the on-page text it came from; a history counts as complete only when the site showed its end; nothing is counted twice
+changes anything on a site, and it never handles passwords or codes. The scripts never go online;
+the logos and card pictures on the report come with the plugin. Every value keeps the on-page text it came from; a history counts as complete only when the site showed its end; nothing is counted twice
 when you refresh. It writes into your ledger, calendar or finance app only after you see the whole list
 of changes, and never deletes anything in your apps. Card terms come from an open catalog with the
 issuer's own page and a check date behind every fact. A finance app is optional.

@@ -139,7 +139,8 @@
       "sources": [
         "I1",
         "I2"
-      ]
+      ],
+      "every_years": 4
     },
     {
       "id": "instacart-plus",

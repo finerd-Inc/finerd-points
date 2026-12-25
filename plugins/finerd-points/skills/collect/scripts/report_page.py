@@ -359,6 +359,9 @@ class Page:
     @staticmethod
     def state(rows):
         still = any(r["open"] > 0 or (r.get("award") and r["until"]) for r in rows)
+        rows = [r for r in rows if not r.get("also")]
+        if not rows:
+            return ""
         if any(r.get("seen") and r["used"] < r["face"] for r in rows):
             return "check"
         if any(r["unsure"] > 0 for r in rows) and not any(r["used"] > 0 or r["open"] > 0 for r in rows):
@@ -370,6 +373,11 @@ class Page:
         if any(r["used"] > 0 for r in rows):
             return "partial"
         return "expired" if any(r["lost"] > 0 for r in rows) else ""
+
+    def offer(self, r):
+        """What a card also gives, as it fits in a cell: $120 / 4 yrs, $108, Included."""
+        o = r["offer"]
+        return o if isinstance(o, str) else f"{self.cur(o[0])} / {o[1]} yrs" if isinstance(o, tuple) else self.cur(o)
 
     def card_color(self, cid):
         award = next((r["award"] for r in self.d["records"] if r["card"] == cid and r.get("award")), None)
@@ -386,10 +394,11 @@ class Page:
                  for c in d["cards"]]
         on = sorted((c for c in cards if c["fee"] or used(c["rows"]) or face(c["rows"])), key=lambda c: (-c["fee"], c["name"]))
         idle = [c["name"] for c in cards if c["id"] not in {x["id"] for x in on}]
+        records = [r for r in records if not r.get("also") or r["card"] in {c["id"] for c in on}]
         groups = {}
         for r in records:
             groups.setdefault(r["category"], []).append(r)
-        order = sorted(groups.items(), key=lambda g: (all(r.get("estimate") for r in g[1]), -used(g[1]), -face(g[1]), g[0]))
+        order = sorted(groups.items(), key=lambda g: (all(r.get("estimate") or r.get("also") for r in g[1]), -used(g[1]), -face(g[1]), g[0]))
         total, won, states = sum(c["fee"] for c in on), used(records), set()
 
         def used_cell(n, card="", group="", minus=None):
@@ -407,7 +416,7 @@ class Page:
         body = ""
         for name, rows in order:
             body += (f'<tr><th scope="row">{button(escape(name), "", name, name, "mxExpand")}</th>'
-                     f'<td class="mxTotal">{button(pair(used(rows), self.cur(face(rows)), "", name), "", name, name + " · Total")}</td>')
+                     f'<td class="mxTotal">{button(pair(used(rows), self.cur(face(rows)) if face(rows) else "", "", name), "", name, name + " · Total")}</td>')
             for c in on:
                 own = [r for r in rows if r["card"] == c["id"]]
                 if not own:
@@ -415,7 +424,9 @@ class Page:
                     continue
                 s = self.state(own)
                 states.add(s)
-                if s == "unknown":
+                if all(r.get("also") for r in own):
+                    text = pair(0, " + ".join(dict.fromkeys(self.offer(r) for r in own if r["year"] == max(x["year"] for x in own))), c["id"], name)
+                elif s == "unknown":
                     text = f"<b>?</b><small>{self.cur(face(own))}</small>"
                 elif all(r.get("award") and r["taken"] for r in own):
                     text = pair(used(own), f"{len(own)} awards" if len(own) > 1 else "Free night" if "night" in own[0]["name"].lower() else "Award", c["id"], name)
@@ -427,7 +438,7 @@ class Page:
         legend += f"<span>? {STATES['unknown'][0]}</span>" if "unknown" in states else ""
         why = self.ask("book", "How to read the coupon book", "<p>Each cell is one kind of credit on one card. The upper number is what you used, the lower one is the full face value.</p>"
                        + "".join(f'<p><span class="swatch {s}"></span>{STATES[s][1]}</p>' for s in ("redeemed", "open", "partial", "expired", "check"))
-                       + f"<p>{STATES['unknown'][1]}</p><p>An empty cell: the card has no credit of this kind.</p><p>Press a cell to see each credit and until when it can be used.</p>")
+                       + f"<p>{STATES['unknown'][1]}</p><p>An empty cell: the card has no credit of this kind. Some cells show what a card also gives: phone cover, lounge entry, or a credit that comes once in some years. These are not added to the face value.</p><p>Press a cell to see each credit and until when it can be used.</p>")
         now = self.is_now(period)
         renew = {k: v for k, v in d["renewals"].items() if now}
         next_years = "–".join(sorted({renew[c["id"]][:4] for c in on if c["id"] in renew}))
@@ -458,7 +469,11 @@ class Page:
         out = []
         for r in self.d["records"]:
             facts = []
-            if r.get("award"):
+            if r.get("also"):
+                o = r["offer"]
+                facts.append(escape(r["note"].format(amount=self.cur(o[0] if isinstance(o, tuple) else o)) if not isinstance(o, str) else r["note"]))
+                facts.append("Not part of the face value.")
+            elif r.get("award"):
                 value = f'Its estimated value is <span data-worth="{escape(r["award"])}|{r["worth"]}">{cash(self.worth(r["award"], r["worth"], 0))}</span>.' if r.get("worth") else ""
                 covered = f'<span data-award="{r["trip"]}|{r["nights"]}">{self.cur(r["used"])}</span>'
                 facts.append(f"The award covered a cost of {covered}. {value}" if r["taken"] else f"Not used yet. You can use it until {day(r['until'], True)}. {value}")
@@ -469,7 +484,7 @@ class Page:
                 facts += [f"{self.cur(r['lost'])} expired unused."] if r["lost"] else []
                 facts += [f"You can still use {self.cur(r['open'])} until {day(r['until'], True)}."] if r["open"] else []
                 facts += [f"{self.cur(r['unsure'])} could not be checked."] if r["unsure"] else []
-            if r.get("note") and not r.get("estimate"):
+            if r.get("note") and not r.get("estimate") and not r.get("also"):
                 facts.append(escape(r["note"]))
             if r.get("seen"):
                 facts.append(escape(r["seen"]))
@@ -617,6 +632,16 @@ class Page:
         out = (block("Next goals" + why, "stActive", s["next"], goal) + block(f"Secured for {int(self.d['as_of'][:4]) + 1}", "stWins", s["wins"], win)
                + block("Other tiers you have", "stLinked", s["held"], held))
         out += f'<details><summary>Goals further away</summary><div class="stGrid">{"".join(map(further, s["further"]))}</div></details>' if s["further"] else ""
+        for m in s["milestones"]:
+            def reward(r):
+                if r["got"]:
+                    return escape(re.sub(r"\d{4}-\d\d-\d\d", lambda x: day(x[0], True), r["got"]).replace(" | ", " · "))
+                lead = "Not on record what you got. It gives: " if r["reached"] else "Next: "
+                return escape(lead + "; ".join(filter(None, [r["gives"], r["choose"]])) + ".")
+            rows = "".join(f'<tr><td>{r["at"]}</td><td>{reward(r)}</td></tr>' for r in m["rows"])
+            paths = f'<p class="note">{escape(" ".join(m["notes"]))} Spending on two cards does not add up.</p>' if m["notes"] else ""
+            out += (f'<details class="steps"><summary>{escape(m["title"])} · {m["year"]}</summary>{paths}'
+                    f'<table><thead><tr><th>{escape(m["unit"].capitalize())}</th><th>Received or chosen</th></tr></thead><tbody>{rows}</tbody></table></details>')
         return f'<h2>Status chase</h2><div id="statusProgress">{out}</div>'
 
     # ---- deadlines

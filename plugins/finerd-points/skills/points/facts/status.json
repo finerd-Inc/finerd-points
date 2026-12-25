@@ -81,6 +81,20 @@
      "publisher": "World of Hyatt",
      "kind": "program",
      "checked_on": "2026-12-24"
+    },
+    "M1": {
+     "title": "Guide to World of Hyatt Milestone Rewards",
+     "url": "https://onemileatatime.com/guides/hyatt-milestone-rewards/",
+     "publisher": "One Mile at a Time",
+     "kind": "review",
+     "checked_on": "2026-12-25"
+    },
+    "M2": {
+     "title": "World of Hyatt 2027: Milestone Rewards from 10 nights",
+     "url": "https://milesopedia.com/en/news/programs/world-of-hyatt-2027-milestone-rewards/",
+     "publisher": "Milesopedia",
+     "kind": "review",
+     "checked_on": "2026-12-25"
     }
    },
    "unverified": false,
@@ -92,7 +106,160 @@
     "to": 150,
     "name": "{n}-night award"
    },
-   "page": "https://world.hyatt.com/content/gp/en/tiers-and-benefits.html"
+   "page": "https://world.hyatt.com/content/gp/en/tiers-and-benefits.html",
+   "milestones": {
+    "metric": "nights",
+    "title": "Hyatt milestone rewards",
+    "years": {
+     "2026": [
+      {
+       "at": 20,
+       "choose": "1 of: 2 Club Access Awards, a 2K Next Stay Award, a $25 FIND credit or 2 American Airlines Preferred Seat coupons"
+      },
+      {
+       "at": 30,
+       "gives": "A Category 1–4 free night",
+       "choose": "1 of: 2 Club Access Awards, a 2K Next Stay Award, a $25 FIND credit or 2 American Airlines Preferred Seat coupons"
+      },
+      {
+       "at": 40,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: a Suite Upgrade Award, 5,000 points, a $150 FIND credit or 2 American Airlines Main Cabin Extra coupons"
+      },
+      {
+       "at": 50,
+       "choose": "1 of: 2 Suite Upgrade Awards, 5,000 points, a $150 FIND credit or 2 American Airlines Main Cabin Extra coupons"
+      },
+      {
+       "at": 60,
+       "gives": "2 Guest of Honor Awards, a Category 1–7 free night, 2 Suite Upgrade Awards and My Hyatt Concierge"
+      },
+      {
+       "at": 70,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: a Suite Upgrade Award, 10,000 points, a $300 FIND credit or AAdvantage Gold status"
+      },
+      {
+       "at": 80,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: a Suite Upgrade Award, 10,000 points, a $300 FIND credit or AAdvantage Gold status"
+      },
+      {
+       "at": 90,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: a Suite Upgrade Award, 10,000 points, a $300 FIND credit or AAdvantage Gold status"
+      },
+      {
+       "at": 100,
+       "gives": "A Category 1–7 free night",
+       "choose": "1 of: a Suite Upgrade Award, 10,000 points, a Miraval extra night or AAdvantage Platinum status"
+      },
+      {
+       "at": 110,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: a Suite Upgrade Award, 10,000 points, a Miraval extra night or AAdvantage Platinum status"
+      },
+      {
+       "at": 120,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: a Suite Upgrade Award, 10,000 points, a Miraval extra night or AAdvantage Platinum status"
+      },
+      {
+       "at": 130,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: a Suite Upgrade Award, 10,000 points, a Miraval extra night or AAdvantage Platinum status"
+      },
+      {
+       "at": 140,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: a Suite Upgrade Award, 10,000 points, a Miraval extra night or AAdvantage Platinum status"
+      },
+      {
+       "at": 150,
+       "gives": "An Ultimate Free Night Award",
+       "choose": "1 of: a Suite Upgrade Award, 10,000 points, a Miraval extra night or AAdvantage Platinum status"
+      }
+     ],
+     "2027": [
+      {
+       "at": 10,
+       "choose": "1 of: a night credit, a $25 FIND credit or a $30 spa credit"
+      },
+      {
+       "at": 20,
+       "choose": "1 of: 2 night credits, a $30 spa credit, a $25 Delta eCertificate, a 2K Next Stay Award or 2 Club Access Awards"
+      },
+      {
+       "at": 30,
+       "gives": "A Category 1–4 free night or 10,000 points",
+       "choose": "1 of: 2 night credits, a $30 spa credit, a $25 Delta eCertificate, a 2K Next Stay Award or 2 Club Access Awards"
+      },
+      {
+       "at": 40,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: 5 night credits, a $200 Thompson credit, a $75 Delta eCertificate, 5,000 points or a Suite Upgrade Award"
+      },
+      {
+       "at": 50,
+       "choose": "1 of: a $200 Thompson credit, a $75 Delta eCertificate, 5,000 points or a Suite Upgrade Award"
+      },
+      {
+       "at": 60,
+       "gives": "2 Guest of Honor Awards, and a Category 1–7 free night or 2 Category 1–4 free nights",
+       "choose": "2 of: 7,500 points, free parking, a $100 Delta eCertificate, 2 Suite Upgrade Awards or My Hyatt Concierge"
+      },
+      {
+       "at": 70,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: free parking, 2 Delta Sky Club passes, 10,000 points or a Suite Upgrade Award"
+      },
+      {
+       "at": 80,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: free parking, 2 Delta Sky Club passes, 10,000 points or a Suite Upgrade Award"
+      },
+      {
+       "at": 90,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: free parking, 2 Delta Sky Club passes, 10,000 points or a Suite Upgrade Award"
+      },
+      {
+       "at": 100,
+       "gives": "A Category 1–7 free night, 2 Category 1–4 free nights or a $500 premium suite credit",
+       "choose": "1 of: Delta Gold Medallion status, 10,000 points, a Suite Upgrade Award or a second Miraval night"
+      },
+      {
+       "at": 110,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: Delta Gold Medallion status, 10,000 points, a Suite Upgrade Award or a second Miraval night"
+      },
+      {
+       "at": 120,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: Delta Gold Medallion status, 10,000 points, a Suite Upgrade Award or a second Miraval night"
+      },
+      {
+       "at": 130,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: Delta Gold Medallion status, 10,000 points, a Suite Upgrade Award or a second Miraval night"
+      },
+      {
+       "at": 140,
+       "gives": "A Guest of Honor Award",
+       "choose": "1 of: Delta Gold Medallion status, 10,000 points, a Suite Upgrade Award or a second Miraval night"
+      },
+      {
+       "at": 150,
+       "gives": "2 Category 1–7 free nights or an Ultimate Free Night Award",
+       "choose": "1 of: Delta Platinum Medallion status, 10,000 points, a Suite Upgrade Award or a second Miraval night"
+      }
+     ]
+    },
+    "sources": [
+     "M1",
+     "M2"
+    ]
+   }
   },
   "atmos-rewards": {
    "name": "Alaska Atmos",

@@ -186,6 +186,30 @@
       "sources": [
         "AC"
       ]
+    },
+    {
+      "id": "phone-protection",
+      "name": "Phone protection",
+      "kind": "other",
+      "amount": null,
+      "period": "ongoing",
+      "annual_max": null,
+      "carryover": false,
+      "enrollment": "not_required",
+      "enrollment_how": "Pay the monthly phone bill with the card.",
+      "qualifying": "The phone line on a bill paid in full with the card.",
+      "evidence": "none",
+      "match": null,
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": null,
+      "note": "Repair or replacement of a damaged or stolen phone, within the limits of the issuer's guide.",
+      "sources": [
+        "CPP"
+      ],
+      "gives": {
+        "what": "phone"
+      }
     }
   ],
   "certificates": [],
@@ -300,6 +324,14 @@
       "kind": "review",
       "published": "2026-05-12",
       "checked_on": "2026-12-24"
+    },
+    "CPP": {
+      "title": "Cell Phone Protection: eligible cards and guides",
+      "url": "https://www.americanexpress.com/us/credit-cards/features-benefits/policies/cell-phone-protection.html",
+      "publisher": "American Express",
+      "kind": "issuer",
+      "published": null,
+      "checked_on": "2026-12-25"
     }
   }
 }

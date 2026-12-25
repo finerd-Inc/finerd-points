@@ -136,10 +136,20 @@ copies match).
 
 ## Pictures (`pictures.json`)
 
-Where the report page gets a program's logo and a card's picture: `app:<number>` is the program's own app in Apple's
-App Store, anything else is the issuer's or program's public address. Addresses only, never a picture file: they are
-trademarks of their owners. `wordmarks` are the names drawn as a logo, for the tiles of secured statuses; `named` lists
-logos that already read as the program's name; `grounds` are the tile colors for tiers without a metal's name. Every program and card in this catalog needs one, on a host that `pictures.py` allows.
+The logos and card pictures of the report page are files in `assets/pictures/<programs|cards|wordmarks>/<id>`. This
+list says where each one came from (`from`: `app:<number>` is the program's own app in Apple's App Store, anything else
+a public address) and holds its hash, so a build carries only reviewed files. Logos are PNG 120 px wide, cards 240 px,
+without metadata. They are trademarks of their owners: when an owner asks, delete the file and its line, and the page
+draws a tile. A program or card without a picture is fine. `wordmarks` are names drawn as a logo (SVG), for the tiles of
+secured statuses; `named` lists logos that already read as the program's name; `grounds` are the tile colors for tiers
+without a metal's name.
+
+## What a card gives beside yearly credits
+
+A benefit can say `every_years` (a `one_time` credit that comes back, such as Global Entry every 4 years) and `gives`:
+`{"what": "phone"}` for phone cover, `{"what": "lounge"}` for lounge entry, with `passes` when a fixed number comes every
+quarter. The coupon book shows these; only counted passes are part of the face value. In `status.json`, `milestones`
+holds a program's rewards on the way to and past its tiers, per year: `gives` is automatic, `choose` is a choice.
 
 ## Point values (`valuations.json`) and status tiers (`status.json`)
 
