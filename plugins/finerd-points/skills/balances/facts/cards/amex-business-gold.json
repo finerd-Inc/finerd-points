@@ -70,14 +70,16 @@
         "verified": true
       },
       "shared_group": null,
-      "effective_from": null,
+      "effective_from": "2026-05-12",
       "effective_to": null,
-      "note": "Amex documented this benefit on 2026-06-05; its first effective date was not found. Older annual-credit totals of $395 leave it out. Description verified on a real statement credit (2026-09-09).",
+      "note": "Launched on 2026-05-12. Older annual-credit totals of $395 leave it out. Description verified on a real statement credit.",
       "sources": [
         "BG1",
         "BG3",
-        "BG7"
-      ]
+        "BG7",
+        "TPG3"
+      ],
+      "checked_on": "2026-12-24"
     },
     {
       "id": "squarespace",
@@ -290,6 +292,14 @@
       "kind": "review",
       "published": null,
       "checked_on": "2026-11-02"
+    },
+    "TPG3": {
+      "title": "ChatGPT Business credit launch",
+      "url": "https://thepointsguy.com/news/american-express-business-chat-gpt-credits-launch/",
+      "publisher": "The Points Guy",
+      "kind": "review",
+      "published": "2026-05-12",
+      "checked_on": "2026-12-24"
     }
   }
 }

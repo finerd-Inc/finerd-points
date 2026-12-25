@@ -17,7 +17,7 @@ import fpfacts as ff  # noqa: E402
 import fpledger as fl  # noqa: E402
 import ledger as cli  # noqa: E402
 import progress as pg  # noqa: E402
-import render_report as rr  # noqa: E402
+import report_page  # noqa: E402
 import report  # noqa: E402
 
 CATALOG = ff.load_catalog(ROOT / "shared" / "facts")
@@ -247,9 +247,8 @@ class WayToTheReport(unittest.TestCase):
         self.assertIn("**Not read yet:** World of Hyatt: history, awards. The numbers below may be incomplete.", md)
         self.assertLess(md.index("Not read yet"), md.index("## Balances"))
         self.assertIn("| World of Hyatt | as of 2026-12-09 | not read | not read |  |", md)
-        page = rr.render(led, dt.date(2026, 12, 11), "Points", collection=r["collection"], progress=r["progress"])
-        self.assertIn("<strong>Not read yet:</strong>", page)
-        self.assertIn("<th>History since 2025-01-01</th>", page)
+        page = report_page.render(r["page"], report.not_read(r))
+        self.assertIn("Not read yet: World of Hyatt: history, awards. The numbers may be incomplete.", page)
 
 
 class ReviewCases(unittest.TestCase):

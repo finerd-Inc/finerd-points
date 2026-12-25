@@ -34,11 +34,25 @@
   `cancellation_fee` and `cancelled_on`). Cost `kind`: annual_fee | points_purchase | tool |
   cancellation_fee | other. Amounts in another currency need `fx_rate` (report currency per unit:
   the finance app's rate, else the ECB rate of that date) and `fx_source`.
+- A trip shows on the report page with these optional fields of `add_redemption`: `kind` (hotel | flight | car |
+  other), `starts_on`, `ends_on`, `nights`, `certificates` (free nights used), `wallet_credit` (money from a wallet
+  such as Bilt Cash), `paid_with` (own words, when points alone do not say it), `for_guest`, `price_source`
+  (person | looked_up | estimate), `price_note`, `booked_approx` (true when only the month is known). In
+  `description`, put details after « · »: `LIS–YUL · Economy · 1 pax`.
+- Optional card fields: `segment` (personal | business), `rewards` (points | cashback), `held_from` (when `opened_on`
+  is unknown), `closed_on`.
+- What the report page reads from observations, subject `benefit:<card id>/<benefit id>/<period>`: `used_amount` (what
+  the person or the issuer says was used; 0 when they say none), and with a year as the period:
+  `actual_visits`, `confirmed_guest_visits` or `inferred_guest_visits` (lounges), `used` true (phone cover, benefit id
+  `phone-protection`), `missed_purchase` (one plain sentence about a purchase that could have used the credit).
+  Subject `account:<id>`: `redeemed_value_<year>` (cash back redeemed), `earned_<year>_<source>` (points by source when
+  only a yearly total is known; sources are listed in `points_flow.py`).
 - `fallback` is what the person would really have paid in cash; `normalized` is the normalized
   price of an equivalent cash option. Leave them null (and say so) rather than guessing.
 - Settings: `{"op":"set_setting","key":"foregone_cashback_rate","value":0.02}`, also
   `foregone_cashback_exclusions` (["rent","amazon"]), `calendar_min_value`, `reminder_days_before`,
-  `stale_after_days`, `credit_values` ({"amex-gold/uber-cash": 0.5}).
+  `stale_after_days`, `credit_values` ({"amex-gold/uber-cash": 0.5}),
+  `lounge_visit_value` and `phone_cover_value` (estimates, in the report currency).
 
 - `purchased_points_cost` on a redemption is for the record only: the purchase itself is an
   `add_cost` with `kind` points_purchase in the year it was bought, so it counts once (rule 4).

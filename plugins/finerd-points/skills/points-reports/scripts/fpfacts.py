@@ -18,7 +18,11 @@ def load_catalog(facts_dir=None):
     root = Path(facts_dir) if facts_dir else default_facts_dir()
     cards = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted((root / "cards").glob("*.json"))}
     programs = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted((root / "programs").glob("*.json"))}
-    return {"cards": cards, "programs": programs}
+    extra = {}
+    for name in ("valuations", "status"):
+        p = root / f"{name}.json"
+        extra[name] = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    return {"cards": cards, "programs": programs, **extra}
 
 
 def is_stale(card, today):
@@ -55,6 +59,10 @@ def stale_facts(catalog, today):
     for pid, p in sorted(catalog["programs"].items()):
         if (today - dt.date.fromisoformat(p["checked_on"])).days > STALE_DAYS:
             out.append((f"programs/{pid}.json", "expiry rule and hosts", p["checked_on"], "older than 90 days"))
+    for name, what in (("valuations", "point values"), ("status", "status tiers")):
+        f = catalog.get(name) or {}
+        if f.get("checked_on") and (today - dt.date.fromisoformat(f["checked_on"])).days > STALE_DAYS:
+            out.append((f"{name}.json", what, f["checked_on"], "older than 90 days"))
     return out
 
 

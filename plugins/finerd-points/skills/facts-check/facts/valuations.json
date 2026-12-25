@@ -1,0 +1,503 @@
+{
+ "schema": "finerd-points/valuations@1",
+ "checked_on": "2026-12-24",
+ "unit": "US cents per point",
+ "blended": "The mean of the sources that publish a value for the program. A source that publishes none is shown at that mean.",
+ "sources": {
+  "awardwallet": {
+   "title": "AwardWallet point values",
+   "name": "AwardWallet",
+   "url": "https://awardwallet.com/point-mile-values",
+   "publisher": "AwardWallet",
+   "kind": "review",
+   "checked_on": "2026-12-24"
+  },
+  "frequentmiler": {
+   "title": "FrequentMiler point values",
+   "name": "FrequentMiler",
+   "url": "https://frequentmiler.com/reasonable-redemption-values-rrvs/",
+   "publisher": "FrequentMiler",
+   "kind": "review",
+   "checked_on": "2026-12-24"
+  },
+  "nerdwallet": {
+   "title": "NerdWallet point values",
+   "name": "NerdWallet",
+   "url": "https://www.nerdwallet.com/travel/learn/airline-miles-and-hotel-points-valuations",
+   "publisher": "NerdWallet",
+   "kind": "review",
+   "checked_on": "2026-12-24"
+  },
+  "omaat": {
+   "title": "OMAAT point values",
+   "name": "OMAAT",
+   "url": "https://onemileatatime.com/guides/value-miles-points/",
+   "publisher": "OMAAT",
+   "kind": "review",
+   "checked_on": "2026-12-24"
+  },
+  "tpg": {
+   "title": "The Points Guy point values",
+   "name": "The Points Guy",
+   "url": "https://thepointsguy.com/loyalty-programs/monthly-valuations",
+   "publisher": "The Points Guy",
+   "kind": "review",
+   "checked_on": "2026-12-24"
+  },
+  "upgradedpoints": {
+   "title": "Upgraded Points point values",
+   "name": "Upgraded Points",
+   "url": "https://upgradedpoints.com/travel/points-and-miles-valuations/",
+   "publisher": "Upgraded Points",
+   "kind": "review",
+   "checked_on": "2026-12-24"
+  }
+ },
+ "programs": {
+  "amex-membership-rewards": {
+   "name": "Amex MR",
+   "color": "#2b8fe6",
+   "aliases": [
+    "amex-mr",
+    "american-express-membership-rewards"
+   ],
+   "values": {
+    "awardwallet": 2.07,
+    "frequentmiler": 1.5,
+    "nerdwallet": 1.3,
+    "omaat": 1.7,
+    "tpg": 2.0,
+    "upgradedpoints": 2.2
+   }
+  },
+  "chase-ultimate-rewards": {
+   "name": "Chase UR",
+   "color": "#3f7fc4",
+   "aliases": [
+    "chase-ur",
+    "ultimate-rewards"
+   ],
+   "values": {
+    "awardwallet": 2.13,
+    "frequentmiler": 1.5,
+    "nerdwallet": 1.6,
+    "omaat": 1.7,
+    "tpg": 2.1,
+    "upgradedpoints": 2.0
+   }
+  },
+  "citi-thankyou": {
+   "name": "Citi ThankYou",
+   "color": "#3aa6b9",
+   "aliases": [
+    "citi-thankyou-rewards",
+    "citi-thankyou-points"
+   ],
+   "values": {
+    "awardwallet": 2.37,
+    "frequentmiler": 1.5,
+    "nerdwallet": 1.9,
+    "omaat": 1.7,
+    "tpg": 1.95,
+    "upgradedpoints": 1.6
+   }
+  },
+  "capital-one-miles": {
+   "name": "Capital One",
+   "color": "#c2604a",
+   "aliases": [
+    "capital-one",
+    "capital-one-rewards"
+   ],
+   "values": {
+    "awardwallet": 2.11,
+    "frequentmiler": 1.45,
+    "nerdwallet": 1.3,
+    "omaat": 1.7,
+    "tpg": 1.85,
+    "upgradedpoints": 1.8
+   }
+  },
+  "wells-fargo-rewards": {
+   "name": "Wells Fargo",
+   "color": "#b8893a",
+   "aliases": [
+    "wells-fargo"
+   ],
+   "values": {
+    "awardwallet": 2.44,
+    "frequentmiler": 1.4,
+    "nerdwallet": 1.4,
+    "tpg": 1.8,
+    "upgradedpoints": 1.5
+   }
+  },
+  "bilt-rewards": {
+   "name": "Bilt",
+   "color": "#e0604e",
+   "aliases": [
+    "bilt"
+   ],
+   "values": {
+    "awardwallet": 2.16,
+    "frequentmiler": 1.55,
+    "nerdwallet": 1.8,
+    "omaat": 1.7,
+    "tpg": 2.2,
+    "upgradedpoints": 2.0
+   }
+  },
+  "flying-blue": {
+   "name": "Flying Blue",
+   "color": "#c98a12",
+   "aliases": [
+    "air-france-klm-flying-blue"
+   ],
+   "values": {
+    "awardwallet": 2.25,
+    "frequentmiler": 1.3,
+    "nerdwallet": 1.0,
+    "omaat": 1.3,
+    "tpg": 1.45,
+    "upgradedpoints": 1.3
+   }
+  },
+  "atmos-rewards": {
+   "name": "Alaska Atmos",
+   "color": "#8f7cf5",
+   "aliases": [
+    "alaska-atmos",
+    "alaska-mileage-plan"
+   ],
+   "values": {
+    "awardwallet": 2.4,
+    "frequentmiler": 1.5,
+    "nerdwallet": 1.8,
+    "omaat": 1.5,
+    "tpg": 1.6,
+    "upgradedpoints": 1.6
+   }
+  },
+  "british-airways-club": {
+   "name": "British Airways",
+   "color": "#12a07f",
+   "aliases": [
+    "british-airways-executive-club",
+    "ba-club"
+   ],
+   "values": {
+    "awardwallet": 2.55,
+    "frequentmiler": 1.1,
+    "nerdwallet": 1.2,
+    "omaat": 1.2,
+    "tpg": 1.35,
+    "upgradedpoints": 1.25
+   }
+  },
+  "aeroplan": {
+   "name": "Aeroplan",
+   "color": "#d0579a",
+   "aliases": [
+    "air-canada-aeroplan"
+   ],
+   "values": {
+    "awardwallet": 1.87,
+    "frequentmiler": 1.4,
+    "nerdwallet": 1.1,
+    "omaat": 1.4,
+    "tpg": 1.4,
+    "upgradedpoints": 1.5
+   }
+  },
+  "united-mileageplus": {
+   "name": "United",
+   "color": "#5f7fd0",
+   "aliases": [
+    "mileageplus"
+   ],
+   "values": {
+    "awardwallet": 2.18,
+    "frequentmiler": 1.3,
+    "nerdwallet": 1.2,
+    "omaat": 1.3,
+    "tpg": 1.2,
+    "upgradedpoints": 1.2
+   }
+  },
+  "aadvantage": {
+   "name": "AAdvantage",
+   "color": "#b0697a",
+   "aliases": [
+    "american-aadvantage",
+    "american-airlines-aadvantage"
+   ],
+   "values": {
+    "awardwallet": 2.56,
+    "frequentmiler": 1.4,
+    "nerdwallet": 1.9,
+    "omaat": 1.5,
+    "tpg": 1.45,
+    "upgradedpoints": 1.4
+   }
+  },
+  "skymiles": {
+   "name": "Delta",
+   "color": "#b5485d",
+   "aliases": [
+    "delta-skymiles"
+   ],
+   "values": {
+    "awardwallet": 1.42,
+    "frequentmiler": 1.1,
+    "nerdwallet": 1.0,
+    "omaat": 1.1,
+    "tpg": 1.2,
+    "upgradedpoints": 1.2
+   }
+  },
+  "trueblue": {
+   "name": "JetBlue",
+   "color": "#5a8fa5",
+   "aliases": [
+    "jetblue-trueblue"
+   ],
+   "values": {
+    "awardwallet": 1.24,
+    "frequentmiler": 1.3,
+    "nerdwallet": 1.4,
+    "omaat": 1.3,
+    "tpg": 1.35,
+    "upgradedpoints": 1.3
+   }
+  },
+  "rapid-rewards": {
+   "name": "Southwest",
+   "color": "#d99a2b",
+   "aliases": [
+    "southwest-rapid-rewards"
+   ],
+   "values": {
+    "awardwallet": 1.5,
+    "frequentmiler": 1.3,
+    "nerdwallet": 1.4,
+    "omaat": 1.2,
+    "tpg": 1.25,
+    "upgradedpoints": 1.3
+   }
+  },
+  "virgin-atlantic-flying-club": {
+   "name": "Virgin Atlantic",
+   "color": "#c0476b",
+   "aliases": [
+    "flying-club",
+    "virgin-points"
+   ],
+   "values": {
+    "awardwallet": 3.38,
+    "frequentmiler": 1.5,
+    "nerdwallet": 0.8,
+    "omaat": 1.1,
+    "tpg": 1.5,
+    "upgradedpoints": 1.4
+   }
+  },
+  "lifemiles": {
+   "name": "LifeMiles",
+   "color": "#c9503f",
+   "aliases": [
+    "avianca-lifemiles"
+   ],
+   "values": {
+    "awardwallet": 2.78,
+    "frequentmiler": 1.3,
+    "nerdwallet": 1.3,
+    "tpg": 1.65
+   }
+  },
+  "krisflyer": {
+   "name": "KrisFlyer",
+   "color": "#c7a24b",
+   "aliases": [
+    "singapore-krisflyer"
+   ],
+   "values": {
+    "awardwallet": 2.59,
+    "omaat": 1.3,
+    "tpg": 1.25,
+    "upgradedpoints": 1.35
+   }
+  },
+  "skywards": {
+   "name": "Emirates",
+   "color": "#c05b50",
+   "aliases": [
+    "emirates-skywards"
+   ],
+   "values": {
+    "awardwallet": 1.56,
+    "nerdwallet": 1.0,
+    "omaat": 1.2,
+    "tpg": 1.0,
+    "upgradedpoints": 1.1
+   }
+  },
+  "miles-and-smiles": {
+   "name": "Turkish",
+   "color": "#c4554d",
+   "aliases": [
+    "turkish-miles-and-smiles"
+   ],
+   "values": {
+    "nerdwallet": 0.8,
+    "omaat": 1.2,
+    "tpg": 1.1,
+    "upgradedpoints": 1.3
+   }
+  },
+  "asia-miles": {
+   "name": "Asia Miles",
+   "color": "#4a9a8c",
+   "aliases": [
+    "cathay-asia-miles"
+   ],
+   "values": {
+    "frequentmiler": 1.1,
+    "omaat": 1.2,
+    "tpg": 1.3
+   }
+  },
+  "world-of-hyatt": {
+   "name": "World of Hyatt",
+   "color": "#4aa52f",
+   "aliases": [
+    "hyatt"
+   ],
+   "values": {
+    "awardwallet": 2.19,
+    "frequentmiler": 1.5,
+    "nerdwallet": 1.6,
+    "omaat": 1.4,
+    "tpg": 1.65,
+    "upgradedpoints": 1.55
+   }
+  },
+  "ihg-one-rewards": {
+   "name": "IHG One Rewards",
+   "color": "#a070e0",
+   "aliases": [
+    "ihg"
+   ],
+   "values": {
+    "awardwallet": 0.7,
+    "frequentmiler": 0.59,
+    "nerdwallet": 0.6,
+    "omaat": 0.5,
+    "tpg": 0.55,
+    "upgradedpoints": 0.58
+   }
+  },
+  "hilton-honors": {
+   "name": "Hilton Honors",
+   "color": "#7f97ab",
+   "aliases": [
+    "hilton"
+   ],
+   "values": {
+    "awardwallet": 0.62,
+    "frequentmiler": 0.35,
+    "nerdwallet": 0.4,
+    "omaat": 0.5,
+    "tpg": 0.4,
+    "upgradedpoints": 0.41
+   }
+  },
+  "marriott-bonvoy": {
+   "name": "Marriott Bonvoy",
+   "color": "#b5654d",
+   "aliases": [
+    "marriott"
+   ],
+   "values": {
+    "awardwallet": 0.93,
+    "frequentmiler": 0.73,
+    "nerdwallet": 0.7,
+    "omaat": 0.7,
+    "tpg": 0.7,
+    "upgradedpoints": 0.73
+   }
+  },
+  "accor": {
+   "name": "Accor ALL",
+   "color": "#9a8f6a",
+   "aliases": [
+    "accor-all",
+    "all-accor",
+    "accor-live-limitless"
+   ],
+   "values": {
+    "omaat": 2.0,
+    "tpg": 2.2,
+    "upgradedpoints": 2.2
+   }
+  },
+  "wyndham-rewards": {
+   "name": "Wyndham",
+   "color": "#5c8fc7",
+   "aliases": [
+    "wyndham"
+   ],
+   "values": {
+    "awardwallet": 1.34,
+    "frequentmiler": 0.57,
+    "nerdwallet": 0.6,
+    "omaat": 0.6,
+    "tpg": 0.55,
+    "upgradedpoints": 0.9
+   }
+  },
+  "choice-privileges": {
+   "name": "Choice",
+   "color": "#c9a13a",
+   "aliases": [
+    "choice"
+   ],
+   "values": {
+    "awardwallet": 1.21,
+    "frequentmiler": 0.75,
+    "nerdwallet": 0.8,
+    "omaat": 0.6,
+    "tpg": 0.8,
+    "upgradedpoints": 0.83
+   }
+  }
+ },
+ "fixed": {
+  "bilt-cash": {
+   "name": "Bilt Cash",
+   "color": "#2f9ad6",
+   "cents": 100,
+   "aliases": [],
+   "note": "Fixed nominal value of $1 per unit"
+  }
+ },
+ "shared_currency": {
+  "qatar-privilege-club": "british-airways-club",
+  "iberia-club": "british-airways-club",
+  "iberia-plus": "british-airways-club",
+  "finnair-plus": "british-airways-club"
+ },
+ "cash_back": {
+  "amazon-rewards": {
+   "name": "Amazon",
+   "cents": 1
+  },
+  "boa-travel-rewards": {
+   "name": "BofA Travel",
+   "cents": 1
+  },
+  "boa-customized-rewards": {
+   "name": "BofA Customized",
+   "cents": 100
+  }
+ }
+}

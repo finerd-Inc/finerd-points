@@ -215,7 +215,11 @@
         "HB1",
         "HB2",
         "HB3"
-      ]
+      ],
+      "adds": {
+        "metric": "nights",
+        "amount": 5
+      }
     },
     {
       "id": "50k-redemption-rebate",
@@ -226,7 +230,9 @@
         "HB1",
         "HB2",
         "HB3"
-      ]
+      ],
+      "goal": "10% back on award nights",
+      "benefit": "Award points back for the rest of the calendar year."
     }
   ],
   "disagreements": [],

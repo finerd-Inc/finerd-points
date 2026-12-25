@@ -26,6 +26,7 @@ SKILLS = PLUGIN / "skills"
 # What each skill gets. scripts = shared/lib modules; facts = whole catalog; refs = shared/references.
 # Every skill with ledger.py writes through bin/commit and says what is left before the full report.
 STORE = ["loyalty.py", "cardstore.py", "normalize.py", "fpstore.py", "fp_commit.sh", "fpcollect.py", "progress.py", "fpfacts.py"]
+PAGE = ["points_flow.py", "status_goals.py", "report_data.py", "report_page.py"]  # the report page
 PLAN = {
     "points":         {"scripts": ["fpledger.py", "ledger.py", "fpfacts.py", "balances.py"] + STORE,
                        "facts": True, "refs": True, "apps": True},
@@ -37,12 +38,12 @@ PLAN = {
     "balances":       {"scripts": ["fpledger.py", "ledger.py", "balances.py"] + STORE, "facts": True, "refs": True,
                        "apps": True},
     "points-reports": {"scripts": ["fpledger.py", "ledger.py", "fpfacts.py", "credits.py", "yir.py",
-                                   "balances.py", "spend.py", "render_report.py", "expirations.py",
-                                   "report.py"] + STORE,
+                                   "balances.py", "spend.py", "expirations.py",
+                                   "report.py"] + PAGE + STORE,
                        "facts": True, "refs": True, "extra_refs": ["year-in-review-formula.md"],
                        "assets": True, "apps": True},
     "collect":        {"scripts": ["table_activity.py", "fpledger.py", "ledger.py", "fpfacts.py", "credits.py", "yir.py",
-                                   "balances.py", "expirations.py", "render_report.py", "report.py"] + STORE,
+                                   "balances.py", "expirations.py", "spend.py", "report.py"] + PAGE + STORE,
                        "facts": True, "refs": True, "assets": True, "apps": True, "short_paths": True},
     "facts-check":    {"scripts": ["fpfacts.py"], "tools": ["check_facts.py"], "facts": True, "refs": False},
 }
@@ -51,7 +52,7 @@ PLAN = {
 # short paths, and none of the text between github-build-only markers.
 TARGETS = {"github": None, "claude-directory": "claude", "chatgpt": "chatgpt"}
 LEGAL_TEXTS = {"TERMS.md", "PRIVACY.md"}
-ALLOWED_SUFFIXES = {".md", ".py", ".json", ".sh", ".css", ".png"}
+ALLOWED_SUFFIXES = {".md", ".py", ".json", ".sh", ".css", ".js", ".png"}
 PNG_ALLOWED = {"assets/icon.png"}
 # The one image ships only as reviewed: any change to the icon must change this hash in a reviewed pull request
 # (a valid PNG can still carry other data inside its own chunks).
@@ -121,7 +122,7 @@ def sync():
 # What each shared source folder may hold. Anything else (a script disguised as an image, a loader) never
 # reaches a skill folder.
 SOURCE_FORMATS = {"lib": {".py", ".sh"}, "references": {".md"}, "facts": {".json", ".md"}, "apps": {".md"},
-                  "short-paths": {".md"}, "assets": {".css"}}
+                  "short-paths": {".md"}, "assets": {".css", ".js"}}
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 

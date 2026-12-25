@@ -15,7 +15,6 @@ import credits  # noqa: E402
 import fpfacts as ff  # noqa: E402
 import fpledger as fl  # noqa: E402
 import normalize  # noqa: E402
-import render_report  # noqa: E402
 import yir  # noqa: E402
 
 FIX = ROOT / "tests" / "fixtures"
@@ -354,14 +353,6 @@ class NormalizeAndBalances(unittest.TestCase):
                                                               "kind": "verified"}]})
         self.assertEqual((len(ops), unmatched), (1, []))
 
-    def test_report_escapes_injected_text(self):
-        led = ledger_with()
-        y = yir.compute(led, 2025)
-        y["year"] = "<script>x</script>"
-        html = render_report.render(led, TODAY, "<b>t</b>", yir=y)
-        self.assertNotIn("<script>x", html)
-        self.assertNotIn("<b>t</b>", html)
-
 
 class Round3(unittest.TestCase):
     def test_filtered_search_is_not_spend(self):
@@ -559,9 +550,6 @@ class Round4Codex(unittest.TestCase):
         row = next(r for r in credits.to_markdown(res).splitlines() if r.startswith("| The Hotel Collection"))
         self.assertIn("| per stay ($100) |", row)
         self.assertNotIn("2026-12-31", row)
-        html_rows = [r for r in render_report.credits_section(res).split("<tr>") if "The Hotel Collection" in r]
-        self.assertIn("per stay", html_rows[0])
-        self.assertNotIn("2026-12-31", html_rows[0])
 
     def test_credit_posted_after_new_year_counts_in_the_new_year(self):
         for desc, bid in (("AIRLINE FEE CREDIT", "airline-credit"), ("DINING CREDIT", "dining")):
