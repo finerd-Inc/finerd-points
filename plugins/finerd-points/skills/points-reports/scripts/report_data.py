@@ -679,7 +679,11 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
             add("spend", f"{names.card(c)}: no transactions, so its spending is not counted.", c["id"])
     for n in notes:
         add("spend", n, "note")
-    return out
+
+    def settled(m):  # answered in words, not «I don't know»: nothing is missing any more
+        answer = fl.current(led, f"question:{m['id']}", "answer")
+        return answer and str(answer["value"]).strip().lower() != "unknown"
+    return [m for m in out if not settled(m)]
 
 
 def only_the_person_knows(led, catalog, names, txns, today, years):
@@ -723,13 +727,15 @@ def only_the_person_knows(led, catalog, names, txns, today, years):
     return out
 
 def build(led, catalog, today, accounts=None, txns=None):
+    led = fl.without_unused(led)
     accounts, txns = accounts or {}, [t for t in txns or [] if t["date"] <= today.isoformat()]
     names = Names(led, catalog)
     views, rates = valuations(names)
     trip_rows = trips(led, names, today)
     segments = {c["id"]: sp.card_segment(c, catalog) for c in led["cards"]}
     flow = pf.flow(led, today, {names.owner}, tuple(p for p in names.accounts if names.key(p) in names.cash), segments)
-    covered = {int(t["date"][:4]) for t in txns if t["kind"] == "purchase"}
+    first = str(led["_meta"]["setup"].get("history_from") or "")[:4]  # a statement may reach a few days into the year before
+    covered = {int(t["date"][:4]) for t in txns if t["kind"] == "purchase" and t["date"][:4] >= first}
     result_years = sorted(y for y in covered | {t["year"] for t in trip_rows} if y <= today.year) or [today.year]
     fees = {}
     for c in led["costs"]:

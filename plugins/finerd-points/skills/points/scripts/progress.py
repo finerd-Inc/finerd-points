@@ -260,7 +260,9 @@ def _skipped(led, item_id, obs):
     """What the person decided to leave out: {part: why}."""
     o = fl.current(led, f"inventory:{item_id}", "skip", obs)
     value = o["value"] if o else []
-    return {p: (o.get("note") or "the person left it out") for p in (value if isinstance(value, list) else [value])}
+    said = next((x for x in obs if o and x["id"] == o["observation"]), {})
+    why = said.get("note") or ("the person left it out" if (said.get("source") or {}).get("kind") == "person" else "not read")
+    return {p: why for p in (value if isinstance(value, list) else [value])}
 
 
 def _login(item, card, account, catalog):
@@ -338,6 +340,7 @@ def progress(led, catalog=None, today=None, archive_known=True):
     archives beside the ledger cannot be seen (a chat that holds only ledger.json)."""
     if catalog is None:
         catalog = _catalog()
+    led = fl.without_unused(led)
     hf = led["_meta"]["setup"].get("history_from")
     if not fl.is_date(hf):
         hf = None  # an unusable date counts as not asked
@@ -508,7 +511,7 @@ def not_read_line(prog):
 
 
 def left_out_line(prog):
-    """What the person decided not to read, or None."""
+    """What was not read, by the person's choice or because the site does not have it, or None."""
     out = [f"{i['label']}: {', '.join(PART_WORDS[k] for k, v in i['parts'].items() if v['state'] == 'skipped')}"
            for i in prog["items"] if any(v["state"] == "skipped" for v in i["parts"].values())]
     return "; ".join(out) or None

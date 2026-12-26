@@ -24,14 +24,17 @@ view without it.
   Uncertain: only a newsletter, a hotel or a person at the company, or bookings. A sender proves nothing
   (it can be forged, and marketing goes to people who are not members), but its site will: add the likely ones without
   asking, and keep the uncertain ones for the one question at the end.
+- A program's own newsletter alone is **uncertain**, however many there are: hotel and airline marketing goes to people
+  who never joined. Statements, balance or account mail make it likely.
 - What the email cannot show: most cards, and programs that never write. Add each bank that wrote as a `bank`
   item (`record-shapes.md`): `next` then leads to its page, which lists every card behind that sign-in.
 
 **2. Reading a program email** that the person asks you to read (`balances`, `expirations`), or the booking email of an
-award trip already in a program's history (`collect`; search the program's senders around the booking date): only these
+award trip already in a program's history (`collect`; search the program's senders around the booking date), the receipt of a points
+purchase in it, or a bank's approval mail for a card whose opening day no page shows: only these
 fields — program, member nickname (never the member number), balance with its date, expiry date and
-rule, certificate type and expiry, status tier and progress, redemption points, fees and route or
-property. Never read other mail. Never fetch a one-time code from email.
+rule, certificate type and expiry, status tier and progress, redemption points, fees, dates, cabin and route or
+property, points bought and their price, the day a card was approved. Never read other mail. Never fetch a one-time code from email.
 
 | Program family | Sender domains |
 |---|---|

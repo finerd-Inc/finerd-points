@@ -52,7 +52,7 @@ build the report. The person signs in and answers; they never have to ask what i
 - After a break, in a new conversation or in another app: `open` first, then straight on with `next`. The ledger knows
   where you stopped; do not ask the person.
 - «Not now» or a site that is down: go on with the next one in `left` and come back to it at the end. A part the person
-  does not want, or the site does not have, is recorded as `skip`; an answer they do not know, as `question:…`
+  does not want, or the site does not have, is recorded as `skip`; a program or card they never used, as `not_used`; an answer they do not know, as `question:…`
   (`references/record-shapes.md`). Then nobody asks again, and the report names it.
 - Do not show a report as finished while `next` is not `report`. If the person wants it sooner, build it and say in one
   sentence what is missing, then go on.
@@ -97,7 +97,7 @@ build the report. The person signs in and answers; they never have to ask what i
    the email missed, and `collect` adds them. Only when nothing is connected or nothing was found, ask in one question for every loyalty program and every credit
    card (also those without a fee, and business cards).
 6. **Save what you found, without asking whether the list is right.** The sites themselves show it: an account that does
-   not exist is recorded as `skip` when its site says so. An uncertain one (`email-senders.md`) is not added now; name it in the
+   not exist is recorded as `not_used` when its site says so. An uncertain one (`email-senders.md`) is not added now; name it in the
    one question at the end. Each found
    one becomes an `add_inventory` item with its owner (`found_by`: `email`, `person`, or `source` for a spreadsheet or AwardWallet); a
    program also gets `add_account` with the same id (its balances are observed on `account:<id>`), and a card gets

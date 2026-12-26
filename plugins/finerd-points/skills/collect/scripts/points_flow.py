@@ -33,8 +33,13 @@ SOURCES = {  # id: (name on the page, colour)
 }
 I = re.I  # noqa: E741
 NOT_EARNED = re.compile(r"\b(redemption|redeem(ed)?|reward (night|travel)|award (travel|ticket|flight|booking|night)|"
-                        r"refund|reinstat|re-?deposit|cancel|expir|pool(ed|ing)|gift(ed)? (to|from)|balance)", I)
-MOVED = re.compile(r"\b(transfer(red)?|exchange rewards|converted from|conversion)\b", I)
+                        r"refund|reinstat|re-?deposit|reversal|reversed|rollback|cancel|expir|pool(ed|ing)|gift(ed)? (to|from)|balance)", I)
+MOVED = re.compile(r"\b(transfer(red)?|exchange rewards|converted from|conversion|(moved|received) (avios|points|miles)\b.{0,30} from|"
+                   r"(avios|qatar|british airways|iberia|finnair|aer lingus) exchange)\b", I)
+FROM_BANK = re.compile(r"\b(membership rewards?|ultimate rewards|thank ?you (points|rewards)|bilt\b.{0,20}\b(accrual|exchange))\b", I)
+BANKS = ("amex-membership-rewards", "chase-ultimate-rewards", "bilt-rewards", "capital-one", "citi-thankyou", "wells-fargo-rewards")
+RATE = re.compile(r"\b\d(\.\d+)?x\b", I)  # «2X Points on All Transactions»: a card purchase, whoever the shop is
+PORTAL = re.compile(r"\b(travel|portal|itinerary|booking|trip)\b", I)
 BOUGHT = re.compile(r"points\.com|by ?poin|\b(buy|bought|purchas\w+)\b.{0,20}\b(points|miles|avios)\b|"
                     r"\b(points|miles|avios) (purchase|bought)\b", I)
 WELCOME = re.compile(r"welcome|sign-?up|new (card|account)|intro\w* (bonus|offer)|card ?member (bonus|offer)", I)
@@ -47,7 +52,7 @@ RULES = [  # first match wins; purchase, welcome and card spend are decided befo
     ("adjustments", re.compile(r"adjust|correction|goodwill|courtesy|apolog", I)),
     ("stays", re.compile(r"(?i:\b(stay|nights?|flight|flown|segment|rental)\b)|\b[A-Z]{3} ?[-–] ?[A-Z]{3}\b|"
                          r"\b[A-Z]{2} ?\d{2,4}\b")),
-    ("partners", re.compile(r"bonus|promo|offer|partner|shopping|dining|lyft|uber|rideshare|survey|rental car|"
+    ("partners", re.compile(r"rakuten|point interest|bonus|promo|offer|partner|shopping|dining|lyft|uber|rideshare|survey|rental car|"
                             r"advertis|bilt|quest|challenge|more rewards|duty free|car hire|europcar|hertz|avis|sixt", I)),
 ]
 SELLER = re.compile(r"by ?poin|points\.com|buy ?(points|miles|avios)", I)  # how a points seller appears on a card
@@ -55,9 +60,19 @@ TYPED = {"flight": "stays", "rental": "stays", "purchase": "purchased"}  # histo
 AWARD_TYPES = ("award", "booking", "redemption")
 
 
-def classify(text, bonus_source=None, segment=None):
-    """One source for a row that added points, None when it added no new points."""
+def is_bank(program):
+    """A currency that cards earn and that moves to airlines and hotels."""
+    return str(program or "").startswith(BANKS)
+
+
+def classify(text, bonus_source=None, segment=None, bank=False):
+    """One source for a row that added points, None when it added no new points. bank: the row is of a bank's currency,
+    where a shop's name is what was paid for, never where the points came from."""
     whole = " ".join(x for x in (bonus_source, text) if x)
+    if bank and RATE.search(whole):
+        return "business_spend" if segment == "business" else "personal_spend"
+    if not bank and FROM_BANK.search(whole) and "bonus" not in whole.lower():
+        return "moved"
     if BOUGHT.search(whole):
         return "purchased"
     if NOT_EARNED.search(whole) and not bonus_source:
@@ -177,19 +192,33 @@ def mark_transfers(led, rows):
                 if other != aid and abs((when - day).days) <= 5 and acc[other]["person"] == acc[aid]["person"] and (
                         points == r["points"] or named and not r["bonus"]):
                     r["type"] = "transfer_in"
+    # A bank's history names only the airline or hotel («BRITISH AIRWAYS -250,000»), the program only «Collection».
+    for bank, out in rows.items():
+        for s in out if is_bank(acc[bank]["program"]) else ():
+            when = _iso(s["date"])
+            if s["points"] >= 0 or s["type"] not in (None, "activity") or not when or PORTAL.search(s["text"]):
+                continue
+            for aid, rs in rows.items():
+                if aid == bank or acc[aid]["person"] != acc[bank]["person"] or not re.search(rf"\b{re.escape(word[aid])}\b", s["text"], I):
+                    continue
+                got = next((r for r in rs if r["points"] >= -s["points"] and r["points"] <= -3 * s["points"] and _iso(r["date"]) and r["type"] in
+                            (None, "activity") and 0 <= (_iso(r["date"]) - when).days <= 5 and classify(r["text"], r["bonus"]) == "unsorted"), None)
+                if got:
+                    s["type"], got["type"] = "transfer_out", "transfer_in"
+                    break
 
 
 def transfer_bonuses(led, rows):
     """What arrived on top of a transfer. The points sent are found in the sending account within five days;
     more than 60% on top is another exchange rate, not a bonus, unless the row says so."""
-    owner = {a["id"]: a["person"] for a in led["accounts"]}
+    owner, bank = {a["id"]: a["person"] for a in led["accounts"]}, {a["id"]: is_bank(a["program"]) for a in led["accounts"]}
     sent = [(aid, _iso(r["date"]), -r["points"]) for aid, rs in rows.items() for r in rs
             if r["points"] < 0 and (r["type"] == "transfer_out" or MOVED.search(r["text"]))]
     out = []
     for aid, rs in rows.items():
         by_day = {}
         for r in rs:
-            if r["points"] > 0 and _iso(r["date"]) and (r["type"] == "transfer_in" or classify(r["text"], r["bonus"]) == "moved"):
+            if r["points"] > 0 and _iso(r["date"]) and (r["type"] == "transfer_in" or classify(r["text"], r["bonus"], bank=bank[aid]) == "moved"):
                 by_day.setdefault(r["date"], []).append(r)
         for day, got in sorted(by_day.items()):
             total, d = sum(r["points"] for r in got), _iso(day)
@@ -240,13 +269,13 @@ def flow(led, today, people=None, skip=(), segments=None):
             if r["points"] > 0 and r["type"] not in ("transfer_in", "refund", "status", "travelbank", *AWARD_TYPES):
                 other = any(p != acc[aid]["program"] and rx.search(r["text"]) for p, rx in names.items())
                 source = TYPED.get(r["type"]) or classify(r["text"], r["bonus"],
-                                                          segments.get(r.get("card")))
+                                                          segments.get(r.get("card")), is_bank(acc[aid]["program"]))
                 if source in ("signup_bonus", "business_signup_bonus") and r["points"] <= 1000 and not r.get("card") and HOTEL.search(r["text"]):
                     source = "stays"  # hotels greet members with 250 to 1,000 points at check-in; card offers are far larger
                 if other and source in ("stays", "unsorted"):
                     source = "partners"
             elif r["points"] < 0 and r["type"] is None and r["bonus"]:  # spending returned: the bonus is taken back
-                source = classify(r["text"], r["bonus"], segments.get(r.get("card")))
+                source = classify(r["text"], r["bonus"], segments.get(r.get("card")), is_bank(acc[aid]["program"]))
                 source = source if source in ("personal_spend", "business_spend") else None
             classed[aid].append(None if source == "moved" else source)
     more = [(aid, day, "transfer_bonus", n) for aid, day, n in transfer_bonuses(led, rows)]
@@ -291,10 +320,18 @@ def purchases(led, txns, today):
     costs = [c for c in led["costs"] if c["kind"] == "points_purchase" and c["date"] <= today.isoformat()]
     entries = []
     for aid, rs in histories(led).items():
+        one = {}  # the points bought and their bonus, two rows of one day, are one purchase
         for r in account_rows(rs):
             if r["points"] > 0 and _iso(r["date"]) and r["date"] <= today.isoformat() and (
-                    r["type"] == "purchase" or classify(r["text"], r["bonus"]) == "purchased"):
-                entries.append({"account": aid, "date": r["date"], "points": r["points"]})
+                    r["type"] == "purchase" or classify(r["text"], r["bonus"], bank=is_bank(program[aid]["program"])) == "purchased"):
+                extra = "bonus" in r["text"].lower()
+                same = next((x for x in one.get(r["date"], ()) if x["extra"] != extra), None)
+                if same:
+                    same["points"] += r["points"]
+                    same["extra"] = None
+                else:
+                    one.setdefault(r["date"], []).append({"account": aid, "date": r["date"], "points": r["points"], "extra": extra})
+        entries += [{k: x[k] for k in ("account", "date", "points")} for xs in one.values() for x in xs]
     charges = [t for t in txns if t["direction"] == "debit" and not t.get("pending") and SELLER.search(t["description"])
                and t["date"] <= today.isoformat()]
     report = led["_meta"]["setup"]["report_currency"]
@@ -367,7 +404,9 @@ def missing_fees(led, txns, today):
 
 def missing_trips(led, today):
     """Points spent on a booking that the ledger has no redemption for. Rows of one day are one booking; a
-    booking whose points came back is left out."""
+    booking whose points came back is left out, and one that was changed the same day counts at what stayed spent.
+    In a bank's currency an unnamed row is a transfer to an airline or hotel, or points used to pay a card charge:
+    only a row that says it is a booking is a trip."""
     acc = {a["id"]: a for a in led["accounts"]}
     known = [[r["program"], r["person"], _iso(r["booked_on"]), r["points"]] for r in led["redemptions"]]
     out = []
@@ -377,16 +416,18 @@ def missing_trips(led, today):
         for r in rows:
             if r["points"] > 0 and (r["type"] == "refund" or NOT_EARNED.search(r["text"])):
                 back.setdefault(str(r["date"]), []).append(r["points"])
-        back = [sum(v) for v in back.values()] + [p for v in back.values() for p in v]
         for r in rows:
             spent = r["type"] in AWARD_TYPES or r["type"] == "movement" or (
                 # most sites do not say what a row is: points that left and were not moved, lost or corrected paid for something
-                r["type"] in (None, "activity") and not re.search(r"adjust|correct|revers|cancel|bonus", r["text"], I))
+                r["type"] in (None, "activity") and (not is_bank(a["program"]) or PORTAL.search(r["text"]))
+                and not re.search(r"adjust|correct|revers|cancel|bonus", r["text"], I))
             if r["points"] < 0 and spent and not MOVED.search(r["text"]) and not re.search("expir", r["text"], I):
                 days.setdefault((str(r["date"]), r["text"][:24]), []).append(r)
         for (day, _), group in sorted(days.items()):
             points, when, text = -sum(r["points"] for r in group), _iso(day), group[0]["text"]
-            if day[:10] > today.isoformat() or any(points * .5 <= n <= points for n in back):  # points came back
+            if len(group) > 1 and 0 < sum(back.get(day, ())) < points:  # booked, given back and booked again
+                points -= sum(back.pop(day))
+            if day[:10] > today.isoformat() or any(points * .5 <= n <= points for v in back.values() for n in (sum(v), *v)):  # points came back
                 continue
             hit = next((k for k in known if k[0] == a["program"] and k[1] == a["person"] and k[3] == points
                         and (when is None or abs((k[2] - when).days) <= 60)), None)

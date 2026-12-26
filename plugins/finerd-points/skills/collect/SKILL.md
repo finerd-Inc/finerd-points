@@ -31,7 +31,7 @@ build the report. The person signs in and answers; they never have to ask what i
 - After a break, in a new conversation or in another app: `open` first, then straight on with `next`. The ledger knows
   where you stopped; do not ask the person.
 - «Not now» or a site that is down: go on with the next one in `left` and come back to it at the end. A part the person
-  does not want, or the site does not have, is recorded as `skip`; an answer they do not know, as `question:…`
+  does not want, or the site does not have, is recorded as `skip`; a program or card they never used, as `not_used`; an answer they do not know, as `question:…`
   (`references/record-shapes.md`). Then nobody asks again, and the report names it.
 - Do not show a report as finished while `next` is not `report`. If the person wants it sooner, build it and say in one
   sentence what is missing, then go on.
@@ -141,6 +141,9 @@ Do not require screen or audio access, Downloads access, or a change to browser 
 7. **Trips.** For each award booking in the history, find the travel dates, nights, cabin and fees: on the program's
    bookings page, else in the booking email when a mailbox is connected (`email-senders.md`, 2), and the fee among the
    saved card transactions of that day. Save them with `add_redemption`; what stays unknown is left empty.
+   **Programs the histories name:** points sent from a bank to an airline or hotel that is not in the inventory mean an account
+   there: add it. A card in the points history that no sign-in shows means another sign-in at that bank. **Linked programs**
+   can show one shared total on every site (Avios): record it once, where the points are, and 0 at the other.
 8. **The next step.** `apply` prints `progress.next` (in a chat, run `ledger.py progress --ledger
    ledger.json` after the commit). After a card's archive import, which is not a ledger write, run `ledger.py progress
    --folder <folder>`. Go on with it at once, as «The goal» above says. When it is `answers`, ask its `questions` in one

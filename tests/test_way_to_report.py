@@ -147,8 +147,8 @@ class LeftOut(Folder):
         p = self.next(led)
         self.assertEqual(p["next"]["step"], "report")
         r = report.build(led, TODAY)
-        self.assertIn("Left out, as the person decided:** World of Hyatt: history, awards.", report.to_markdown(r))
-        self.assertIn("Left out, as you decided: World of Hyatt: history, awards.", " ".join(report.not_read(r)))
+        self.assertIn("Left out:** World of Hyatt: history, awards.", report.to_markdown(r))
+        self.assertIn("Left out: World of Hyatt: history, awards.", " ".join(report.not_read(r)))
         apply(led, [{**says("inventory:hyatt", "skip", []), "as_of": "2026-12-10"}])
         self.assertEqual(self.next(led)["next"]["step"], "read")
 
@@ -248,6 +248,28 @@ class CommandLine(unittest.TestCase):
         writes = " ".join((ROOT / "shared/references/writes.md").read_text(encoding="utf-8").split())
         for kept in ("writes into another app", "removes a household member's data", "the person told you themselves"):
             self.assertIn(kept, writes)  # these still wait for a yes
+
+
+class NeverUsed(unittest.TestCase):
+
+    def test_a_program_never_used_is_in_no_part_of_the_report(self):
+        led = ledger([*HYATT, {"op": "add_inventory", "id": "inn", "kind": "program", "label": "Inn Rewards", "person": "me", "found_by": "email"},
+                     {"op": "add_account", "id": "inn", "person": "me", "program": "inn-rewards", "nickname": "Inn Rewards", "unit": "points"}])
+        self.assertIn("Inn Rewards", report.to_markdown(report.build(led, TODAY)))
+        apply(led, [says("inventory:inn", "not_used", True)])
+        self.assertNotIn("Inn Rewards", report.to_markdown(report.build(led, TODAY)))
+        apply(led, [{**says("inventory:inn", "not_used", False), "as_of": "2026-12-10"}])
+        self.assertIn("Inn Rewards", report.to_markdown(report.build(led, TODAY)))
+
+    def test_a_program_with_a_balance_cannot_be_hidden(self):
+        led = ledger(HYATT)
+        apply(led, [says("inventory:hyatt", "not_used", True)])
+        self.assertIn("World of Hyatt", report.to_markdown(report.build(led, TODAY)))
+
+    def test_what_the_site_does_not_have_is_not_called_the_persons_choice(self):
+        led = ledger(HYATT)
+        apply(led, [{**says("inventory:hyatt", "skip", ["history", "awards"]), "source": {"kind": "program_page"}, "note": "the site shows no history"}])
+        self.assertIn("left out: the site shows no history", report.to_markdown(report.build(led, TODAY)))
 
 
 if __name__ == "__main__":

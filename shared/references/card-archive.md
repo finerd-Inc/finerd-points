@@ -66,6 +66,10 @@ destination. The hash detects stale previews. It does not grant permission. The 
 from ledger.json. Do not also import these rows as new ledger activity. Keep benefits, balances,
 and other observations in the ledger as usual. Never put the originals in a ledger batch.
 
+- `negative_is` is `credit` when money spent is a positive number (Amex) and `debit` when it is negative (Chase).
+- What the banks show (checked December 2026): Amex exports a CSV per card and year from the statements page; its points
+  activity goes back 12 months, 90 days at a time. Bank of America exports one statement month at a time, 12 months back; older
+  months are PDFs. Bilt exports a year from the wallet's activity list. IHG and Hilton show the last 12 months.
 - Use ISO dates for the inclusive range. Match date format, currency and sign to a known purchase.
   CSV uses UTF-8. Optional column keys are posted_date, merchant, site_id, currency and status
   (posted/pending). Map debit and credit instead of amount for split-column exports. Map only a

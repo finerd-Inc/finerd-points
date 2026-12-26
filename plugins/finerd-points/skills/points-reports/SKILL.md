@@ -41,7 +41,13 @@ asked):
    trips as in `references/year-in-review-formula.md` («The report page»), then preview and apply one batch.
 2. `python3 scripts/report_data.py --ledger <folder>/ledger.json --missed` lists charges on other cards that may have
    fitted a credit still unused. Check each against the credit's terms; record what holds as `missed_purchase`.
-3. Ask what only the person knows: `next.questions`, up to six at a time, in one message and in plain words (cash prices
+3. Before you ask, look up what the records or the web answer, and record it with its source:
+   - cash prices of trips: the same flight and cabin, or the same hotel and nights, on Google Flights and Google Hotels;
+     for past dates a comparable later date (`estimate`), with a short `price_note`;
+   - the price of bought points and the day a card was opened: the purchase or approval email, when a mailbox is connected;
+   - credits: the card's own transactions when they cover the whole period; a credit that never posted is 0;
+   - a row that is no trip or purchase (a transfer, a booking that was changed): settle its question (`record-shapes.md`).
+   Then ask what only the person knows: `next.questions`, up to six at a time, in one message and in plain words (cash prices
    they would have paid, lounge visits, phone cover, credits the bank did not show). Record the answers in one batch; what they
    do not know is recorded as `question:<id>` `unknown`. Then ask the next ones, until `next` is `report`. Each input is in the table of that reference, with where it
    comes from. What stays unknown is left empty and shown as missing.

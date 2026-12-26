@@ -57,8 +57,13 @@
   `{"op":"observe","subject":"inventory:<item id>","field":"skip","value":["history"],"source":{"kind":"person"},"as_of":"2026-11-02",
   "confidence":"confirmed","note":"the bank shows 12 months only"}` (parts: cards of a bank, balance, history, awards, status, credits, transactions,
   and `rewards_program` on a card whose program the person does not have; `value` is the whole list, `[]` takes it back; a part
-  that is read later counts as read), and `{"op":"observe","subject":"question:<id from next.questions>","field":"answer",
-  "value":"unknown",…}`. Never record either without the person's word or a page that shows no more.
+  that is read later counts as read). `skip` keeps the item in the report as left out. An item the person never used, or an account
+  the bank's or program's own site shows does not exist, leaves the report altogether:
+  `{"op":"observe","subject":"inventory:<item id>","field":"not_used","value":true,…}` (`false` takes it back; an item that already holds a
+  balance, a history or a trip stays). An unanswered question is recorded as `{"op":"observe","subject":"question:<id from next.questions>","field":"answer",
+  "value":"unknown",…}`: the report still names it as missing. Any other answer settles it («the points went to a partner's account»), and so
+  does one you found in the records yourself, with `source` `calculation` or `email` and what you found as the value. Never record
+  one of these without the person's word, a page, or a record that shows it.
 - Subject `account:<id>`, status: `status_tier` as the program names it (`Member` when there is none), `status_valid_until`, and the
   numbers toward the next tier under the names in `facts/status.json` (`metrics`, `fields`, with the year filled in).
 - `fallback` is what the person would really have paid in cash; `normalized` is the normalized

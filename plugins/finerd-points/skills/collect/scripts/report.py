@@ -225,6 +225,7 @@ def add_to_archive(card, accounts, txns, l_accounts, l_txns):
 
 def build(led, today, txn_paths=None, days=45, year=None, facts_dir=None):
     year = year or today.year
+    led = fl.without_unused(led)
     catalog = ff.load_catalog(facts_dir)
     accounts, txns = crd.load_txns(txn_paths) if txn_paths else ({}, [])
     view, l_accounts, l_txns = ledger_transactions(led)
@@ -261,7 +262,7 @@ def not_read(r):
     if gaps:
         out.append(f"Not read yet: {gaps}. The numbers may be incomplete.")
     if pg.left_out_line(prog):
-        out.append(f"Left out, as you decided: {pg.left_out_line(prog)}.")
+        out.append(f"Left out: {pg.left_out_line(prog)}.")
     out += [f"Check: {c}." for c in prog.get("conflicts", [])]
     out += [f"Could not be read completely: {p['what']}, {p['state']}, {p['why']}" for p in r["collection"]["problems"]]
     return [n for n in out if n]
@@ -307,7 +308,7 @@ def to_markdown(r):
         if missing:
             out += [f"**Not read yet:** {missing}. The numbers below may be incomplete.", ""]
         if pg.left_out_line(prog):
-            out += [f"**Left out, as the person decided:** {pg.left_out_line(prog)}.", ""]
+            out += [f"**Left out:** {pg.left_out_line(prog)}.", ""]
         for c in prog.get("conflicts", []):
             out += [f"**Check:** {c}.", ""]
     out.append("## Balances")

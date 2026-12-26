@@ -615,6 +615,23 @@ def current(led, subject, field, obs=None):
             "confidence": best.get("confidence"), "observation": best["id"], "conflicts": conflicts}
 
 
+def without_unused(led):
+    """The ledger as every read of it should see it: without the programs and cards the person never used
+    (`inventory:<id>` `not_used`). One that holds a balance, a history or a trip stays: then it was used."""
+    obs = active_observations(led)
+    said = {o["subject"][10:] for o in obs if o["field"] == "not_used" and o["subject"].startswith("inventory:")}
+    gone = {i for i in said if current(led, f"inventory:{i}", "not_used", obs)["value"] is True}
+    if not gone:
+        return led
+    lived = {r.get("account") for r in led.get("records", [])} | {c.get("account") for c in led.get("certificates", [])} | {
+        c.get("card") for c in led.get("costs", [])} | {o["subject"][8:] for o in obs if o["field"] == "balance" and o["value"]}
+    trips = {(r["program"], r["person"]) for r in led.get("redemptions", [])}
+    lived |= {a["id"] for a in led["accounts"] if (a["program"], a["person"]) in trips}
+    lived |= {c["id"] for c in led["cards"] if c.get("finance_link")}
+    gone -= lived
+    return {**led, **{k: [x for x in led.get(k, []) if x["id"] not in gone] for k in ("inventory", "accounts", "cards")}}
+
+
 def history(led, subject, field):
     return sorted((o for o in active_observations(led) if o["subject"] == subject and o["field"] == field),
                   key=lambda o: o.get("as_of") or "")
@@ -831,6 +848,8 @@ def _check_op(led, op, i, staged_ids):
         if op["subject"].startswith("inventory:") and op["field"] == "skip" and not (
                 isinstance(op["value"], list) and set(op["value"]) <= SKIPPABLE):
             raise LedgerError(f"Step {i + 1}: skip is a list of parts from {', '.join(sorted(SKIPPABLE))}.")
+        if op["subject"].startswith("inventory:") and op["field"] == "not_used" and not isinstance(op["value"], bool):
+            raise LedgerError(f"Step {i + 1}: not_used is true (the person has no such account or card, or never used it) or false.")
         if op["subject"].startswith("inventory:") and op["field"] == "cards" and not isinstance(op["value"], list):
             raise LedgerError(f"Step {i + 1}: cards is the list of inventory ids of the cards the bank's page shows ([] for none).")
         if op["field"] in ("balance", "credited", "used_amount") and not _num(op["value"]):
