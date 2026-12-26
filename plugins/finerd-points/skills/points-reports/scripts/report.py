@@ -78,7 +78,8 @@ def collection_state(led):
 def unknown_deadlines(led, catalog, table):
     out = []
     progs = catalog.get("programs", {})
-    for r in table["accounts"]:
+    away = fl.by_file(led)
+    for r in (r for r in table["accounts"] if r["person"] not in away):
         pf = progs.get(r["program"]) or {}
         rule = pf.get("expiry")
         rule = rule if isinstance(rule, dict) else {}
@@ -223,10 +224,8 @@ def add_to_archive(card, accounts, txns, l_accounts, l_txns):
                                         "coverage_note": own.get("coverage_note") if disputed or len(spans) > 1 else None}
 
 
-def build(led, today, txn_paths=None, days=45, year=None, facts_dir=None):
-    year = year or today.year
-    led = fl.without_unused(led)
-    catalog = ff.load_catalog(facts_dir)
+def inputs(led, txn_paths=None):
+    """(ledger view, accounts, transactions): what is on record from every source, each row once."""
     accounts, txns = crd.load_txns(txn_paths) if txn_paths else ({}, [])
     view, l_accounts, l_txns = ledger_transactions(led)
     for card in view["cards"]:
@@ -234,7 +233,14 @@ def build(led, today, txn_paths=None, days=45, year=None, facts_dir=None):
         if link.get("app") == "cardstore" and f"ledger:card:{card['id']}" in l_accounts and link["account_id"] in accounts:
             add_to_archive(card, accounts, txns, l_accounts, l_txns)
     accounts.update(l_accounts)
-    txns = list(txns) + l_txns
+    return view, accounts, list(txns) + l_txns
+
+
+def build(led, today, txn_paths=None, days=45, year=None, facts_dir=None):
+    year = year or today.year
+    led = rd.lk.one_booking(fl.without_unused(led))
+    catalog = ff.load_catalog(facts_dir)
+    view, accounts, txns = inputs(led, txn_paths)
     page = rd.build(view, catalog, today, accounts, txns)
     cr = crd.analyze(view, catalog, accounts, txns, today, year)
     cr["totals"] = crd.totals(cr)

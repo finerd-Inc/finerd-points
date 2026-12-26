@@ -1,6 +1,6 @@
 ---
 name: points-reports
-description: Builds the person's yearly points and miles report by the finerd points-accounting method — the Points & Miles Year in Review (cash avoided at fallback prices and value redeemed at normalized prices, minus purchased points, tools, annual fees and foregone cash back), with card credits as a separate line, a comparison with a spreadsheet the person already keeps, and an HTML page on request. Use when someone asks «did my points game pay off», «year in review», «points report for 2025», «make my points report», or wants their yearly result compared with their own sheet.
+description: Builds the person's yearly points and miles report by the finerd points-accounting method — the Points & Miles Year in Review (cash avoided at fallback prices and value redeemed at normalized prices, minus purchased points, tools, annual fees and foregone cash back), with card credits as a separate line, a comparison with a spreadsheet the person already keeps, and an HTML page on request. Use when someone asks «did my points game pay off», «year in review», «points report for 2025», «make my points report», wants their yearly result compared with their own sheet, or says «make a points file for my partner», «add my partner's points file», «connect player 2».
 ---
 
 # Points reports
@@ -55,6 +55,10 @@ the 60-day refresh note. Where the host can show a page, show the HTML; otherwis
 sent to somebody else: people are called Player 1 and Player 2 in it, and all numbers show in a chat or mail preview
 too, where the menus do not work. An aggregator's value (AwardWallet) is shown only with its own age and is never
 counted. Totals marked preliminary wait for the person's decision on rows that may be the same; ask them.
+
+## A partner's points
+Each person collects on their own computer; one sends the other a file that holds programs, trips on points and card benefits, and never card
+transactions. Making it («make a points file for my partner») and adding it («here is my partner's file»): `references/partner-file.md`.
 
 ## Contract
 - **Triggers:** yearly result, Year in Review, «did it pay off», comparison with their sheet.

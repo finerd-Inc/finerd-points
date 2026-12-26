@@ -369,7 +369,7 @@ def progress(led, catalog=None, today=None, archive_known=True):
     archives beside the ledger cannot be seen (a chat that holds only ledger.json)."""
     if catalog is None:
         catalog = _catalog()
-    led = fl.without_unused(led)
+    led = fl.read_here(fl.without_unused(led))
     hf = led["_meta"]["setup"].get("history_from")
     if not fl.is_date(hf):
         hf = None  # an unusable date counts as not asked

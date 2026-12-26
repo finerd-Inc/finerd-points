@@ -380,7 +380,8 @@ def pattern(r):
 
 
 def _booked_flights(led):
-    return [r for r in led["redemptions"] if r["status"] == "booked" and r.get("kind") == "flight" and pattern(r)]
+    away = fl.by_file(led)  # what somebody else flies says nothing about this person's choices
+    return [r for r in led["redemptions"] if r["person"] not in away and r["status"] == "booked" and r.get("kind") == "flight" and pattern(r)]
 
 
 def said_cabin(led, r):
@@ -453,8 +454,10 @@ REASON = {"said": "The person named the cabin", "points": "From the cabin they t
 def prices(led, today):
     """For every booked trip on points without a price without points: what the profile says, and the ledger operations
     where the trip itself is at the level the person pays for."""
-    prof, out, ops = profile(led), [], []
+    prof, out, ops, away = profile(led), [], [], fl.by_file(led)
     for r in led["redemptions"]:
+        if r["person"] in away:
+            continue  # priced on their own computer, from what they pay for themselves
         if r["status"] != "booked" or r.get("price_source") == "person" or r.get("kind") not in ("hotel", "flight"):
             continue
         if r.get("fallback") is not None:
@@ -557,19 +560,38 @@ def not_connected(led):
     return [p for p in led["people"] if not (p.get("consent") or {}).get("given")]
 
 
+def twice(led):
+    """Trips of a person's own file that look like one already here under somebody else: [(theirs, the other)]. Two people
+    can book two rooms for the same nights, so nothing is taken out; it is one question."""
+    away, out = fl.by_file(led), []
+    booked = [r for r in led["redemptions"] if r["status"] == "booked"]
+    for r in booked if away else ():
+        same = [x for x in booked if r["person"] in away and x["person"] not in away and x["program"] == r["program"] and x["points"] == r["points"]
+                and (x["points"] or x.get("certificates")) and (x["starts_on"] == r["starts_on"] if x.get("starts_on") and r.get("starts_on")
+                                                                else abs((_day(x["booked_on"]) - _day(r["booked_on"])).days) <= 3)]
+        out += [(r, x) for x in same[:1]]
+    return out
+
+
+def one_booking(led):
+    """The ledger as the report counts it: a trip the person called one booking stands once, under the one it was first recorded for."""
+    gone = {r["id"] for r, _ in twice(led) if (fl.current(led, f"question:twice:{r['id']}", "answer") or {}).get("value") == "One booking"}
+    return {**led, "redemptions": [r for r in led["redemptions"] if r["id"] not in gone]} if gone else led
+
+
 ROUTE = re.compile(r"\b[A-Z]{3}(?:\s*[–—→>-]+\s*[A-Z]{3})+\b")
 
 
 def nights_without_a_stay(led, longest=21):
     """Nights between two flights, away from home, with no hotel on any card or in any program: [{place, from, to, nights}].
     Somebody else's points or card may have paid for them."""
-    flights, stays_ = [], []
+    flights, stays_, away = [], [], fl.by_file(led)
     for r in [r for r in led["redemptions"] if r["status"] == "booked"] + [b for b in bookings(led) if b["status"] in ("taken", "ahead", "no_payment", "not_found", "other_account")]:
         a, z = _day(r.get("starts_on")), _day(r.get("ends_on"))
         if r.get("kind") == "hotel" and (a or z):
             stays_.append((a or z - dt.timedelta(days=1), z or a + dt.timedelta(days=1)))
         route = ROUTE.search(r.get("route") or r.get("description") or "")
-        if r.get("kind") == "flight" and a and route and not r.get("for_guest"):
+        if r.get("kind") == "flight" and a and route and not r.get("for_guest") and r.get("person") not in away:
             stops = re.findall(r"[A-Z]{3}", route[0])
             flights.append((a, z if z and z > a else a + dt.timedelta(days=bool(r.get("overnight"))), stops[0], stops[-1]))
     ends = [x for f in flights for x in f[2:]]

@@ -727,9 +727,10 @@ def other_people(led, names, trip_rows, unread):
         out.insert(0, {"kind": "connect", "id": f"connect:{p['id']}", "find": None, "person": who, "programs": programs,
                        "text": f"{who} is not connected, so the report is incomplete. It has only what your own data shows: {'; '.join(lines) or 'nothing yet'}.",
                        "ask": f"Your own data shows a part of {who}'s points and trips: {'; '.join(lines[:4])}{f'; and {len(lines) - 4} more' if len(lines) > 4 else ''}. "
-                              f"Do you want to add {who}'s accounts{' (' + ', '.join(programs) + ')' if programs else ''} now?",
-                       "why": f"Without them {who}'s other trips, points and card fees are missing. {who} signs in on this computer, or agrees that you do.",
-                       "options": ["Yes, connect them now", "Later", "No, leave them out"], "worth": float("inf")})
+                              f"Do you want {who}'s part{' (' + ', '.join(programs) + ')' if programs else ''} in the report?",
+                       "why": f"Without it {who}'s other trips, points and card fees are missing. {who} collects them on their own computer and sends you one file: programs, trips on "
+                              "points and card benefits, never card transactions.",
+                       "options": ["Yes, tell me what they have to do", "Later", "No, leave it out"], "worth": float("inf")})
     return out
 
 
@@ -737,7 +738,7 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
     """What the report still lacks, most useful first. `find` is the way to the answer and comes first; `ask` is the
     question for the person, only where nobody and nothing else can know it. `id` stays the same, so a search that found
     nothing (`looked`) and an answer «I don't know» are kept."""
-    out, apart = [], lk.not_connected(led)
+    out, apart, here = [], lk.not_connected(led), fl.read_here(led)
 
     def add(kind, text, ident, ask=None, **k):
         out.append({"kind": kind, "text": text, "id": f"{kind}:{ident}", "ask": ask, **k})
@@ -768,6 +769,7 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
     for r in pf.certificate_dates(led):
         add("booked", f"{names.clean(r.get('description') or 'A free night')}: its booking date, {_date_words(r['booked_on'])}, is the date of the free night in the "
             "program history and may be the day the award was given, so the trip may stand in the wrong year.", r["id"], find="booked")
+    away = {r["id"] for r in led["redemptions"] if r["person"] in fl.by_file(led)}
     priced = {p["trip"]: p for p in lk.prices(led, today)["trips"]}
     paid = lk.charges(led, txns, today)  # also when every trip has its price: a price set before they are read may be of the wrong level
     if lk.by_others(led, txns, today):
@@ -797,7 +799,9 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
             p = priced[t["id"]]
             add("price", f"{t['name']} ({t['month']}): the flights you paid for show {p['cabin'].replace('_', ' ')}, and its price without points is of another cabin.",
                 t["id"], find="price", price={k: v for k, v in p.items() if k not in ("trip", "description")})
-        if not t["off"] and t["cash"] is None:
+        if not t["off"] and t["cash"] is None and t["id"] in away:
+            add("price", f"{t['name']} ({t['month']}): {t['person']}'s file has no price without points for it.", t["id"])
+        elif not t["off"] and t["cash"] is None:
             p = priced.get(t["id"], {})
             add("price", f"{t['name']} ({t['month']}): the price without points is not found yet.", t["id"], find="price", price={k: v for k, v in p.items() if k not in ("trip", "description")})
     for c in led["costs"]:
@@ -813,19 +817,31 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
             add("source", f"{names.of(names.program(a['program']), a['person'])} {w['year']}: only totals are on record, not where the points came from.",
                 f"{a['id']}:{w['year']}")
     for y in years:
-        for c in led["cards"]:
+        for c in here["cards"]:
             unsure = sorted({r["name"] for r in records if r["card"] == c["id"] and r["year"] == y and r["unsure"]})
             if unsure:
                 few = ", ".join(unsure[:5]) + (f" and {len(unsure) - 5} more" if len(unsure) > 5 else "")
                 add("credit", f"{y}, {names.card(c)}: it is not known how much of these credits was used: {few}.", f"{c['id']}:{y}",
                     find="credit")
-    for c in led["cards"]:
+    for c in here["cards"]:
         if not c.get("catalog_ref") and c.get("rewards") != "cashback":
             add("card", f"{names.card(c)}: this card's credits are not in the catalog.", c["id"])
         if (c.get("finance_link") or {}).get("account_id") not in accounts and c.get("rewards") != "cashback":
             add("spend", f"{names.card(c)}: no transactions, so its spending is not counted.", c["id"])
     for n in notes:
         add("spend", n, "note")
+    for person in sorted(fl.by_file(led)):
+        who, o = names.player[person], fl.current(led, f"file:{person}", "taken")
+        said = (o or {}).get("value") or {}
+        add("file", f"{who}'s part comes from their own file{' of ' + _date_words(o['as_of']) if o else ''}. It holds no card transactions, so the cash back {who} missed by "
+            f"using points cards is not subtracted, and {who}'s own cash back is not added." + (f" Not read there: {'; '.join(names.clean(x) for x in said['not_read'])}." if said.get("not_read") else "")
+            + (f" Price not known: {'; '.join(said['price_unknown'])}." if said.get("price_unknown") else ""), person)
+    for r, x in lk.twice(led):
+        what = f"{names.clean(r.get('description') or 'A trip')}, {_date_words(r.get('starts_on') or r['booked_on'])}"
+        who, other = names.player[r["person"]], names.player[x["person"]]
+        add("twice", f"{what}: {r['points']:,} {names.program(r['program'])} points are on record both for {other} and in {who}'s file.", r["id"],
+            f"{what}: {r['points']:,} {names.program(r['program'])} points were spent by {other} and also by {who}. Was it one booking or two?",
+            options=["One booking", "Two bookings"], worth=max(r["points"] / 100, 1), why="The report counts both now. One booking must count once.")
 
     obs = fl.active_observations(led)
 
@@ -838,6 +854,7 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
 def not_on_the_cards_page(led, catalog, names, txns, today, years):
     """What the card's own page does not say and has to be found elsewhere: lounge visits, phone cover, how long a card
     is held, whose spending it is, and a card that no sign-in has shown."""
+    everybody, led = led, fl.read_here(led)
     out, cards = [], {c["id"]: c for c in led["cards"]}
     seen = {}
     for o in fl.active_observations(led):
@@ -892,7 +909,7 @@ def not_on_the_cards_page(led, catalog, names, txns, today, years):
     for g in lk.gifts(led):
         add("gift", [g["account"], g["date"]], f"{names.of(names.program(g['program']), g['person'])}: {g['nights']} free night{'s' * (g['nights'] != 1)} given to somebody else on "
             f"{g['date']}. The stay is not on record.")
-    for b in lk.unexplained(led):
+    for b in lk.unexplained(everybody):
         stay = f"{names.clean(b['name'])}, {b['starts_on']} to {b['ends_on']}"
         add("stay", [b["id"]], f"{stay}: the stay is proven, but no payment and no points for it are on record.", find="stay")
         if not lk.not_connected(led):  # else connecting that person answers it

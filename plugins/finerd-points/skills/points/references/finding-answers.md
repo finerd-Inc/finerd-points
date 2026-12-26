@@ -186,9 +186,10 @@ trip or payment, with the sentence from `why` and the `options` as buttons (AskU
 message, and never a general one («which trips would you have bought in business anyway?»): it can only be answered by remembering every trip.
 Record the answer with `source.kind` `person`, then:
 - `cabin:…`: `answer` is the cabin (`business`, `premium_economy`, `economy`). It holds for every flight of that kind: `points_flow.py propose` gives the new prices.
-- `connect:<person>`, yes: they sign in themselves or agree that you read their accounts. Then `{"op":"connect_person","person":"p2","on":"<today>"}`,
-  `add_inventory` for each of their programs and cards (the question names the ones found), and collect them like the first person's, all sign-ins at once. «Later» or «no» is
-  recorded as said: the report stays marked as incomplete and the question is not repeated.
+- `connect:<person>`, yes: they collect on their own computer and send one file. Say what they have to do and add the file when it comes (`partner-file.md`). Only when
+  they ask for it themselves, because they use this same computer, are their accounts read here: `{"op":"connect_person","person":"p2","on":"<today>"}`, `add_inventory` for each of
+  their programs and cards, all sign-ins at once. «Later» or «no» is recorded as said: the report stays marked as incomplete and the question is not repeated.
+- `twice:<trip>`: `answer` is «One booking» (the report counts it once) or «Two bookings».
 - `connect:somebody`: a partner is added as in `others`, then connected or not. Friends or work: the answer settles it.
 - `lost`: a large payment without a trip. Record the booking again with what the answer says (for an employee: `taken` with `for_guest` true; else `taken`, `for_guest`, `other_account`, `not_a_trip`).
 - `purchase`, `trip`, `stay`: record the cost or trip the answer describes, with the right `person`.

@@ -634,6 +634,20 @@ def without_unused(led):
     return {**led, **{k: [x for x in led.get(k, []) if x["id"] not in gone] for k in ("inventory", "accounts", "cards")}}
 
 
+def by_file(led):
+    """People who collect on their own computer and sent a file (`partner.py`): nothing of theirs is read or asked about here."""
+    return {p["id"] for p in led.get("people", []) if (p.get("consent") or {}).get("by") == "file"}
+
+
+def read_here(led):
+    """The ledger without the programs, cards and costs of those people: what this computer collects and can complete."""
+    away = by_file(led)
+    if not away:
+        return led
+    cards = {c["id"] for c in led["cards"] if c.get("person") in away}
+    return {**led, **{k: [x for x in led.get(k, []) if x.get("person") not in away and x.get("card") not in cards] for k in ("inventory", "accounts", "cards", "costs")}}
+
+
 def history(led, subject, field):
     return sorted((o for o in active_observations(led) if o["subject"] == subject and o["field"] == field),
                   key=lambda o: o.get("as_of") or "")
@@ -776,17 +790,20 @@ def _check_connect(led, op, i, staged):
         raise LedgerError(f"Step {i + 1}: {op['person']} is not somebody waiting to be connected.")
     if not is_date(op["on"]):
         raise LedgerError(f"Step {i + 1}: on is the day they agreed, YYYY-MM-DD.")
+    if op.get("by") not in (None, "file"):
+        raise LedgerError(f"Step {i + 1}: by is file (their own points file, `partner.py merge`) or absent.")
     staged.add(("people", op["person"]))
 
 
 def _apply_connect(led, op, ts):
     p = next(p for p in led["people"] if p["id"] == op["person"])
-    p["consent"] = {**p["consent"], "given": True, "on": op["on"]}
+    p["consent"] = {**p["consent"], "given": True, "on": op["on"], **({"by": op["by"]} if op.get("by") else {})}
     return {"op": "connect_person", "id": op["person"]}
 
 
-register_op("connect_person", ("person", "on"), ("person", "on"), _check_connect, _apply_connect,
-            lambda led, op: f"Connect {op['person']}: they agreed on {op['on']} that their accounts are read")
+register_op("connect_person", ("person", "on"), ("person", "on", "by"), _check_connect, _apply_connect,
+            lambda led, op: f"Connect {op['person']}: " + (f"their own points file of {op['on']}; their accounts are not read here" if op.get("by") == "file"
+                                                          else f"they agreed on {op['on']} that their accounts are read"))
 
 
 def _persons_named(obj):
