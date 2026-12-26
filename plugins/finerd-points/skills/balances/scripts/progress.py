@@ -260,6 +260,7 @@ FIND = {"propose": "bought points, fees and trips found in the transactions: run
         "hidden_card": "a card no sign-in has shown: the program names it in its history; it is behind another sign-in at its bank",
         "lounge": "lounge visits: Priority Pass visit history, then the visit emails, then who travelled along",
         "trip": "points spent without a trip: the booking email of that day, then the program's bookings page",
+        "older": "months a site no longer shows: the program's and the hotels' emails, the bank's transfers to the program, older statements",
         "gift": "free nights given away: the booking emails after that day; a stay found is a trip `for_guest`",
         "purchase": "a points purchase: the seller's email of that day, then the program's history of every person in the ledger",
         "credit": "credits not known to be used: the issuer's benefits page, then the wallet the credit goes to (Uber, Bilt, United TravelBank and the like)",

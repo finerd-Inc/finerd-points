@@ -750,6 +750,12 @@ def not_on_the_cards_page(led, catalog, names, txns, today, years):
         add("segment", ids, f"Personal or business is not on record, so personal is assumed: {called(ids)}.")
     for op in pf.missing_fees(led, txns, today):
         add("fee", [op["card"], op["date"]], f"{names.card(cards[op['card']])}: a fee of {op['amount']:,.2f} {op['currency']} on {op['date']} is not recorded yet.", find="propose")
+    for h in lk.short_histories(led):
+        name = names.of(names.program(h["program"]), h["person"])
+        out.append({"kind": "older", "id": f"older:{h['account']}:{h['from']}", "find": "older",
+                    "text": f"{name}: the site shows nothing before {h['shown_from']}. Points and trips from {h['from']} until then are on record only where another source shows them.",
+                    "ask": None if names.key(h["program"]) in names.cash or (catalog or {}).get("programs", {}).get(h["program"], {}).get("kind") == "bank" else
+                    f"{name} shows only what happened since {h['shown_from']}. Did you use {name} points between {h['from']} and then, and for what?"})
     for g in lk.gifts(led):
         add("gift", [g["account"], g["date"]], f"{names.of(names.program(g['program']), g['person'])}: {g['nights']} free night{'s' * (g['nights'] != 1)} given to somebody else on "
             f"{g['date']}. The stay is not on record.")

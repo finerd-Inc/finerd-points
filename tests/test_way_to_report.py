@@ -214,6 +214,15 @@ class Answers(Folder):
         view = json.loads(json.dumps(led))  # the archive is linked to the cards in this copy only
         return pf.missing_fees(view, report.crd.load_txns(cs.local_inputs(view, self.root / "ledger.json", []))[1], TODAY)
 
+    def test_months_a_site_no_longer_shows_are_searched_before_they_are_asked(self):
+        led = ledger(HYATT)
+        plan(led, activity_read(covered=["2025-12-09", "2026-12-09"]), awards_read())
+        n = self.next(led)["next"]
+        self.assertEqual((n["step"], [m["find"] for m in n["look_up"]]), ("look_up", ["older"]))
+        apply(led, [{**says(f"question:{m['id']}", "looked", ["email"]), "source": {"kind": "calculation"}} for m in n["look_up"]])
+        n = self.next(led)["next"]
+        self.assertEqual((n["step"], len(n["questions"])), ("answers", 1))
+
     def test_a_real_answer_ends_the_question(self):
         led = self.ready()
         apply(led, [says(f"benefit:summit/alaska-lounge-passes/{2026}", "actual_visits", 0),

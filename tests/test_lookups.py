@@ -52,6 +52,10 @@ class Prices(unittest.TestCase):
         apply(led, out["operations"])
         self.assertEqual({r["id"]: r.get("fallback") for r in led["redemptions"]}, {"spa": 700, "airport": None})
 
+    def test_two_free_nights_on_one_date_are_two_rooms(self):
+        led = ledger(HOTELS, [trip("two", purpose="sleep", nights=1, certificates=2, points=0, normalized=340)])
+        self.assertEqual(lk.prices(led, TODAY)["trips"][0]["do"], "same")
+
     def test_what_is_missing_first_is_named(self):
         led = ledger(HOTELS, [trip("a"), trip("b", purpose="rest", nights=1)])
         self.assertEqual({t["trip"]: t["do"] for t in lk.prices(led, TODAY)["trips"]}, {"a": "purpose", "b": "normalized"})
@@ -99,6 +103,17 @@ class PaidTrips(unittest.TestCase):
     def test_a_free_night_given_away_is_noticed(self):
         led = self.history(row("2026-10-05", 0, "Gift · Free night Cat 1-4 · Award Gifted"), row("2026-10-04", 0, "Guest of Honor Gifting Credit"))
         self.assertEqual([(g["date"], g["nights"]) for g in lk.gifts(led)], [("2026-10-05", 1)])
+
+
+class ShortHistories(unittest.TestCase):
+
+    def test_a_site_with_twelve_months_leaves_a_gap_that_is_searched(self):
+        led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC])
+        plan(led, activity_read(covered=["2025-12-09", "2026-12-09"]))
+        self.assertEqual([h["shown_from"] for h in lk.short_histories(led)], ["2025-12-09"])
+        led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC])
+        plan(led, activity_read())
+        self.assertEqual(lk.short_histories(led), [])
 
 
 class Texts(unittest.TestCase):

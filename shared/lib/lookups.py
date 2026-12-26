@@ -267,7 +267,8 @@ def prices(led, today):
             continue
         t = {"trip": r["id"], "description": r.get("description")}
         fair = r.get("normalized")
-        fair_night = fair * (r.get("fx_rate") or 1) / r["nights"] if fair is not None and r.get("nights") else None
+        # two free nights for one date are two rooms
+        fair_night = fair * (r.get("fx_rate") or 1) / max(r["nights"], r.get("certificates") or 0) if fair is not None and r.get("nights") else None
         if r["kind"] == "hotel":
             want = purpose(r)
             if not want:
@@ -324,6 +325,22 @@ def gifts(led):
                                                       "date": r["date"], "text": r["text"], "nights": 0})
                 g["nights"] += 1
     return sorted(out.values(), key=lambda g: g["date"])
+
+
+# ---------------------------------------------------------------- years a site no longer shows
+
+def short_histories(led):
+    """Histories that start later than the ledger, because the site shows only its last 12 months or so. What was spent
+    before is in emails, statements and the banks' transfers. [{account, person, program, from, shown_from}]"""
+    start, out = str(led["_meta"]["setup"].get("history_from") or ""), []
+    if not fl.is_date(start):
+        return out
+    for a in led["accounts"]:
+        spans = [c["covered"][0] for s in led["sources"] for x in s.get("accounts", []) if a["id"] in (x.get("inventory"), x["id"])
+                 for c in s.get("coverage", []) if c["account"] == x["id"] and c["section"] == "activity" and c.get("covered") and c["state"] in ("complete", "ends_unreconciled")]
+        if spans and (dt.date.fromisoformat(min(spans)) - dt.date.fromisoformat(start)).days > 31:
+            out.append({"account": a["id"], "person": a["person"], "program": a["program"], "from": start, "shown_from": min(spans)})
+    return out
 
 
 # ---------------------------------------------------------------- cards
@@ -423,7 +440,7 @@ def main():
     except fl.LedgerError as e:
         print(json.dumps({"refused": str(e)}))
         sys.exit(2)
-    print(json.dumps({"charges": charges(led, txns, today), "stays": stays(led, txns, today), "profile": profile(led), "prices": prices(led, today), "hidden_cards": hidden_cards(led, today), "gifts": gifts(led),
+    print(json.dumps({"charges": charges(led, txns, today), "stays": stays(led, txns, today), "profile": profile(led), "prices": prices(led, today), "hidden_cards": hidden_cards(led, today), "gifts": gifts(led), "short_histories": short_histories(led),
                       "phone_bills": {str(y): phone_bills(led, txns, y) for y in range(today.year - 1, today.year + 1)},
                       "held_since": {c["id"]: [str(x) for x in h] for c in led["cards"] if (h := held_since(led, c, txns))}}, indent=1, ensure_ascii=False))
 

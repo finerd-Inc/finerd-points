@@ -75,13 +75,22 @@ other sign-in»). Then read the card like any other. When the person cannot open
 ## `gift` and other trips that a history does not show
 - A free night given away: the hotel's booking emails after that day, also at the person's other addresses. Record the stay as a trip with
   `for_guest`, `certificates` and `points` 0.
-- A site whose history starts later than the ledger's: the program's booking emails for the months before.
 - Money from a wallet (Bilt Cash, Uber Cash, a travel bank) that paid for a trip: `wallet_credit`, from the booking email or the wallet's activity.
+
+## `older`: months a site no longer shows
+Some programs show only the last 12 months. For the time before, in this order:
+1. The program's emails of those months: account summaries, points receipts, booking and stay emails, also at the person's other addresses.
+2. The other side: transfers to this program in a bank's history, points bought from a seller, taxes of an award on a card.
+3. Older statements of the bank or program, where the site has them as files; an export or a balance service the person already uses.
+4. The city: a flight, a train or many card charges in a place, with no hotel on record for those nights, point to a stay on points.
+A trip found this way is recorded like any other, `confidence` by what shows it. What you searched goes into `looked`; only then the
+one question about these months is asked.
 
 ## `credit`: credits not known to be used
 1. The issuer's benefits page: used and left per period.
 2. The card's own transactions over the whole period: a credit that never posted is 0.
-3. The wallet it goes to: Uber (Wallet, Uber Cash activity), United (Wallet, TravelBank, activity), Bilt (Wallet, Bilt Cash activity).
+3. The wallet it goes to: Uber (wallet.uber.com, Uber Cash activity), United (Wallet, TravelBank, activity; its reminder
+   «TravelBank cash expiring» shows what was still unused that day), Bilt (Wallet, Bilt Cash activity).
 4. The hotel's bill, for a credit used at the hotel.
 Record `used_amount`.
 
