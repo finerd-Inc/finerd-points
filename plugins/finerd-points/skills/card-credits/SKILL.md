@@ -18,7 +18,7 @@ The ledger is `<folder>/ledger.json` (default folder `~/finerd points`); scripts
   answers for credits banks never show.
 - **Outputs:** a table per card: credit, this period, used, left, deadline, status; questions for
   what cannot be seen; a proposed ledger batch recording posted credits and annual fees.
-- **Side effects:** only the ledger batch, after one preview and the person's yes.
+- **Side effects:** only the ledger batch.
 - **Stops when:** no ledger (send to `points` setup); a card is not in the catalog (say so); a script
   refuses (show its message); amounts are in another currency without a rate (say they are left out);
   a card's terms are in another currency than the report (credits for it are not supported yet).
@@ -59,7 +59,7 @@ end with its `next.say` in one sentence and go on with it when the person agrees
    "field":"used_amount","value":10,"source":{"kind":"person"},"as_of":"<today>","confidence":"confirmed"}`;
    enrollment → `{"op":"observe","subject":"benefit:<card>/<benefit>","field":"enrolled","value":true,
    "source":{"kind":"person"},…}`. Add these to the same batch file as `credits-batch.json`, preview it
-   once with `ledger.py preview --folder <folder> --batch credits-batch.json`, and apply on yes with
+   once with `ledger.py preview --folder <folder> --batch credits-batch.json`, check it (`writes.md`, 4), and apply it with
    `ledger.py apply --folder <folder> --batch credits-batch.json --confirm <hash>`.
 
 Each bank transaction counts for one benefit only, a reversal comes off the credit it reverses,

@@ -22,9 +22,9 @@ A fresh archive has no coverage. Never infer completeness from a prior visit or 
 1. Match the user's cards and issuer identity against inventory. Distinguish same-product cards
    with stable ledger IDs and the masked suffix. Never key history by the display name or suffix alone.
    Keep the same ID across a replacement only after verifying account continuity. Add missing cards
-   through the normal approved ledger flow. Never mix people or accounts in one original.
-2. Agree on the bank, cards, document types, dates and destination once per collection if not
-   already specified. State that originals may contain personal financial data and are stored
+   through the normal ledger flow. Never mix people or accounts in one original.
+2. Ask once for the whole collection, in the message that names the sign-ins, whether you may download statements and
+   transaction files: name the banks, the period and the folder. No answer for a bank: read its table on the page. State that originals may contain personal financial data and are stored
    locally as provided, without additional encryption. Default to the full available bank history
    for a new archive, subject to the person's scope. Ask for the oldest available date in the
    bank UI by checking its date controls. Use the actual date for planning even if earlier than
@@ -42,7 +42,7 @@ A fresh archive has no coverage. Never infer completeness from a prior visit or 
 5. Check activity since the newest covered posting date through today, including pending charges.
    Use unfiltered online activity for any remaining gaps. Save each page to the existing work read
    before continuing. Use the benefits tracker separately for enrollment, balances, credits used,
-   and reset dates. Preserve tracker evidence with the ledger preview and approval flow.
+   and reset dates. Preserve tracker evidence with the ledger preview flow.
 6. Save each file as it arrives. Archive first if parsing would hold up the bank session. Resume
    with plan after interruption. Do not fetch a statement again merely because parsing failed.
    At the end, verify, review and report missing ranges by card, unresolved rows and files needing
@@ -60,12 +60,33 @@ Example for a reviewed, unfiltered two-row export:
 
     python3 scripts/cardstore.py --folder "<folder>" --card gold import "<file>" --spec "<spec.json>"
 
-Inspect the preview. Within the approved local archive scope, repeat with --confirm <preview>
+Check the preview yourself and repeat with --confirm <preview>
 to commit the exact input. Stop if the preview differs from the intended card, dates, source or
 destination. The hash detects stale previews. It does not grant permission. The archive is separate
 from ledger.json. Do not also import these rows as new ledger activity. Keep benefits, balances,
 and other observations in the ledger as usual. Never put the originals in a ledger batch.
 
+- `negative_is` is `credit` when money spent is a positive number (Amex) and `debit` when it is negative (Chase).
+- What the banks show (checked December 2026): Amex exports a CSV per card and year from the statements page; its points
+  activity goes back 12 months, 90 days at a time. Bank of America exports one statement month at a time, 12 months back (the
+  Download box on the activity page has its own list of months, so no other page has to be opened). A whole earlier year is one PDF:
+  Statements & Documents → the next year → Credit Card Year-end Summary. Import it as a `statement` from January 1 to December 31 with
+  its transactions as `rows`, `opening` 0 and `closing` the «Total spent». It has no payments. Bilt exports a year from the wallet's activity list; map
+  `merchant` to its «Raw Merchant Name», which tells a flight from a hotel at Booking.com and points from a stay at Hilton. IHG and Hilton show the last 12 months.
+- Whose card paid: authorized users and employees have their own card on the same account, and their trips say nothing about this person. Map `cardholder` to the
+  column that names them (Bilt «Name on Card», Amex «Card Member»; where there is only a card ending, that one) and sort its values into `own` (the person's)
+  and `others`: "columns":{…,"cardholder":"Name on Card"},"own":["<the person>"],"others":["<another name>"]. The import stops while a file names several and this is missing. Only `paid_by`
+  owner or other is saved, never the other name. For a file imported before, import the same file again with this mapping.
+  Their spending, points, cashback, credits and fees stay the account owner's; only the trips are left out.
+- Find out for every card whether somebody else pays with it, in this order, while the person is signed in for the card anyway; ask nobody first:
+  1. the file: a column with the cardholder or the card ending. One value only means one card is in use;
+  2. a PDF statement: a card ending on each line (Bank of America), or a section for each cardholder;
+  3. the page: a card member or card filter over the transactions, or the list of cards on the account;
+  4. the bank's emails («added an authorized user») and a fee for an additional card.
+  Reading the table on the page instead of a file loses the column: prefer the file (Amex «Card Member»). The bank does not know
+  everything: a card can be given to a relative without an authorized user. So also compare the purchases: groceries, pharmacies or taxis in one country on days
+  when the person's other cards pay in another mean that somebody else has this card. That is a sign, not proof: put the card in the question and name the sign. Record the result as
+  `other_users` (`finding-answers.md`, `who_pays`). Only cards where all four show nothing certain are asked about, in one question.
 - Use ISO dates for the inclusive range. Match date format, currency and sign to a known purchase.
   CSV uses UTF-8. Optional column keys are posted_date, merchant, site_id, currency and status
   (posted/pending). Map debit and credit instead of amount for split-column exports. Map only a

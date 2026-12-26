@@ -22,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fpfacts as ff  # noqa: E402
 import fpledger as fl  # noqa: E402
+import normalize as nz  # noqa: E402
 
 EPS = 0.005
 VISIBLE = {"statement_credit"}
@@ -62,6 +63,8 @@ def load_txns(paths):
             if prev.get("scope") != a.get("scope"):
                 prev["scope"] = "filtered"
         for t in d["transactions"]:
+            if t["kind"] == "refund" and nz.PAYMENT_RE.search(t["description"]):
+                t = {**t, "kind": "payment"}  # saved before the bank's wording was known
             key = (t["account_id"], t["id"])
             if key not in seen:
                 seen[key] = len(txns)

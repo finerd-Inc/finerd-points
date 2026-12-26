@@ -33,8 +33,8 @@ It is a set of skills, not a service. There is no server and no sign-up: your le
 you own, and nothing is sent to us. Your AI only reads: it never pays, redeems, transfers, enrolls or
 changes anything on a site, and it never handles passwords or codes. The scripts never go online;
 the logos and card pictures on the report come with the plugin. Every value keeps the on-page text it came from; a history counts as complete only when the site showed its end; nothing is counted twice
-when you refresh. It writes into your ledger, calendar or finance app only after you see the whole list
-of changes, and never deletes anything in your apps. Card terms come from an open catalog with the
+when you refresh. It saves what it reads in your own ledger, writes into your calendar or finance app only after you see the
+whole list of changes, and never deletes anything in your apps. Card terms come from an open catalog with the
 issuer's own page and a check date behind every fact. A finance app is optional.
 
 ## Capabilities (each ≤ 120 characters)
@@ -46,11 +46,11 @@ issuer's own page and a check date behind every fact. A finance app is optional.
 5. Puts deadlines into your calendar as private events and marks them done when a credit is used.
 6. Builds a Year in Review of your points game and compares it line by line with your own spreadsheet.
 7. Keeps a ledger you own in a folder on your computer; no server, nothing sent anywhere.
-8. Writes only after one preview of the whole batch, never deletes, never duplicates.
+8. Writes into other apps only after you approve the whole list; never deletes, never duplicates.
 
 ## Three working examples (synthetic data in tests/fixtures and docs/examples)
 
-1. «Collect my points» with a loyalty program site open → the rows found, one preview, the first report.
+1. «Collect my points» with a loyalty program site open → the rows found and saved, the first report.
 2. «Which card credits haven't I used this year?» with the issuer's benefits page open → per-card table
    with what is used, left and by when.
 3. «What expires in the next 60 days? Put it in my calendar.» → dated list, one private event per date

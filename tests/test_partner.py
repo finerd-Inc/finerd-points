@@ -1,0 +1,227 @@
+"""Two people, two computers: the file one sends holds points and benefits only, and adding it counts nothing twice.
+Everybody and everything here is made up. python3 -m unittest discover -s tests"""
+import datetime as dt
+import html
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_progress import CATALOG, HYATT_ACC, HYATT_INV, activity_read, apply, awards_read, ledger, plan  # noqa: E402
+from test_way_to_report import HYATT, Folder, card, says  # noqa: E402
+import cardstore as cs  # noqa: E402
+import fpledger as fl  # noqa: E402
+import partner  # noqa: E402
+import progress as pg  # noqa: E402
+import report  # noqa: E402
+
+TODAY = dt.date(2026, 12, 9)
+SHOPS = [("2025-01-04", "CORNER GROCERY 8841", "-61.17"), ("2026-02-11", "SMITH DENTAL OFFICE", "-412.35"), ("2026-03-02", "HOTEL ZEBRA LISBON", "-733.90"),
+         ("2026-03-09", "RESY CREDIT", "50.00"), ("2026-05-20", "EXAMPLE PHARMACY", "-18.44"), ("2026-06-01", "ANNUAL MEMBERSHIP FEE", "-325.00")]
+
+
+def trip(tid, person="me", **more):
+    return {"op": "add_redemption", "id": tid, "person": person, "program": "world-of-hyatt", "booked_on": "2026-04-02", "points": 30000, "fees": 0, "status": "booked", "currency": "USD",
+            "kind": "hotel", "description": "Sample Bay", "purpose": "rest", "nights": 2, "starts_on": "2026-07-01", "ends_on": "2026-07-03", "normalized": 640, "fallback": 500,
+            "price_source": "looked_up", **more}
+
+
+def bought(cid, person, amount=420.0, date="2026-05-05", **more):
+    return {"op": "add_cost", "id": cid, "date": date, "kind": "points_purchase", "amount": amount, "currency": "USD", "program": "world-of-hyatt", "person": person, **more}
+
+
+FOUND = {"op": "add_person", "id": "p2", "name": "Bea", "consent": {"given": False, "found_in": ["email"]}}
+
+
+class TwoPeople(Folder):
+
+    def bea(self, *more):
+        """Player 2's own ledger, on Player 2's own computer: Bea travels with Adam and pays with a gold card."""
+        led = ledger(HYATT, card("gold", "amex-gold", opened_on="2024-06-01", last4="4417"), [
+            {"op": "add_person", "id": "adam", "name": "Adam", "consent": {"given": False, "found_in": ["email"]}},
+            {"op": "add_certificate", "id": "night", "account": "hyatt", "type": "Free night (Cat 1-4)", "expires_on": "2027-03-01", "note": "from card 4417"},
+            {"op": "add_certificate", "id": "old", "account": "hyatt", "type": "Free night (Cat 1-4)", "expires_on": "2026-03-01"},
+            trip("bay", description="Sample Bay with Adam", note="Paid the bar with card 4417", price_note="Seen next to HOTEL ZEBRA"),
+            trip("city", booked_on="2026-08-01", points=0, certificates=1, nights=1, description="HOTEL ZEBRA LISBON", starts_on="2026-09-01", ends_on="2026-09-02"),
+            trip("adams", person="adam", points=11111),
+            bought("buy", "me"), {"op": "add_cost", "id": "fee", "date": "2026-06-01", "kind": "annual_fee", "amount": 325.0, "currency": "USD", "card": "gold", "person": "me",
+                                  "description": "ANNUAL MEMBERSHIP FEE"},
+            {"op": "add_cost", "id": "app", "date": "2026-06-02", "kind": "tool", "amount": 9.99, "currency": "USD", "description": "AWARD SEARCH APP"},
+            says("account:hyatt", "qualifying_nights_2026", 14), says("account:hyatt", "card_note", "member since the wedding"),
+            says("benefit:gold/dunkin-credit/2026-05", "missed_purchase", "CORNER GROCERY 8841"),
+            {**says("paid_trip:z", "booking", {"kind": "hotel", "status": "taken", "name": "Hotel Zebra", "price": 733.9, "charges": ["2026-03-02 733.90"]})}], *more)
+        led["_meta"]["setup"]["home"] = "ignored"
+        self.archive(led, "gold", "2025-01-01", dt.date.today().isoformat(), SHOPS)
+        return led
+
+    def file(self, led, today=TODAY, unread=()):
+        view = json.loads(json.dumps(led))
+        view, accounts, txns = report.inputs(view, cs.local_inputs(view, self.root / "ledger.json", []))
+        self.txns = txns
+        return partner.export(view, CATALOG, accounts, txns, today, unread)
+
+    def add(self, led, doc, txns=(), **more):
+        ops, summary = partner.merge(led, doc, today=TODAY, txns=txns, **more)
+        if ops:
+            apply(led, ops)
+        return ops, summary
+
+    def test_the_file_holds_no_transaction_shop_name_or_number(self):
+        led = self.bea()
+        doc = self.file(led)
+        self.assertEqual(len(self.txns), len(SHOPS))
+        page = partner.page(doc)
+        for secret in [t["description"] for t in self.txns] + ["GROCERY", "DENTAL", "PHARMACY", "ZEBRA", "Zebra", "61.17", "412.35", "733.9", "18.44", "4417", "8841", "Adam", "Bea", "Rad",
+                                                               "wedding", "11,111", "11111", "AWARD SEARCH", "9.99", led["ledger_id"]] + [t["id"] for t in self.txns]:
+            self.assertNotIn(secret, page)
+        spend = sum(t["amount"] for t in self.txns if t["kind"] == "purchase")
+        numbers = {v for s in partner.SECTIONS for r in doc[s] for v in r.values() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+        self.assertNotIn(round(spend, 2), numbers)
+        self.assertEqual(numbers & {t["amount"] for t in self.txns}, {50.0, 325.0})  # the credit used and the annual fee
+        self.assertFalse([k for k in json.dumps(doc) .split('"') if k in ("note", "price_note", "last4", "transactions", "charges", "finance_link", "merchant")])
+
+    def test_what_is_in_the_file(self):
+        doc = self.file(self.bea(), unread=["World of Hyatt: awards"])
+        self.assertEqual([p["program"] for p in doc["programs"]], ["world-of-hyatt"])
+        self.assertEqual({b["what"]: b["value"] for b in doc["balances"]}, {"balance": 52310, "qualifying_nights_2026": 14, "status_tier": "Member"})
+        self.assertEqual([(a["type"], a["expires_on"]) for a in doc["awards"]], [("Free night (Cat 1-4)", "2027-03-01")])
+        self.assertEqual([(t["points"], t["fallback"], t["description"]) for t in doc["trips"]], [(30000, 500, "Sample Bay with …"), (0, 500, "Hotel with World of Hyatt")])
+        self.assertEqual([(c["amount"], c["date"]) for c in doc["bought_points"] + doc["annual_fees"]], [(420.0, "2026-05-05"), (325.0, "2026-06-01")])
+        used = [(b["benefit"], b["period"], b["value"]) for b in doc["benefits"] if b["what"] == "used_amount" and b["value"]]
+        self.assertEqual(used, [("resy-credit", "2026-H1", 50.0)])
+
+    def test_the_page_is_the_file_and_shows_every_value(self):
+        doc = self.file(self.bea())
+        text = partner.page(doc)
+        path = self.root / "sent.html"
+        path.write_text(text, encoding="utf-8")
+        self.assertEqual(partner.read(path), doc)
+        tables = text.split("<details>")[0]
+        for s in partner.SECTIONS:
+            for r in doc[s]:
+                for k, v in r.items():
+                    if k not in ("ref", "account", "card") and not isinstance(v, bool):
+                        self.assertIn(f"<td>{v:,}</td>" if isinstance(v, (int, float)) else f"<td>{html.escape(v.replace('_', ' ') if k == 'what' else v)}</td>", tables)
+        self.assertNotIn("<script", text)
+
+    def test_a_file_with_anything_more_is_refused(self):
+        good = self.file(self.bea())
+        for change in (lambda d: d.update(transactions=[{"date": "2026-01-01"}]), lambda d: d["trips"][0].update(note="x"), lambda d: d["cards"][0].update(last4="4417"),
+                       lambda d: d.update(format="other"), lambda d: d["annual_fees"][0].update(card="nobody"), lambda d: d["trips"][0].update(points="many"),
+                       lambda d: d["trips"][0].update(description="x" * 500)):
+            bad = json.loads(json.dumps(good))
+            change(bad)
+            self.assertRaises(fl.LedgerError, partner.check, bad)
+
+    def adam(self, *more):
+        """Player 1's ledger, which already knows a part of Player 2's trips, purchases and transfers."""
+        led = ledger(HYATT, [FOUND, says("question:others:search", "looked", ["email"]),
+                             trip("seen", person="p2", booked_on="2026-04-20", description="Sample Bay", fallback=None, normalized=None, price_source=None, starts_on=None, ends_on=None, nights=None),
+                             trip("own", booked_on="2025-01-10", points=9000, starts_on="2025-02-01", ends_on="2025-02-02", nights=1),
+                             bought("theirs", "p2", date="2026-05-06"),
+                             {**says("found:p2/move", "trace", {"what": "points_moved", "program": "world-of-hyatt", "points": 5000, "text": "5,000 points moved to Bea"}), "person": "p2"}], *more)
+        plan(led, activity_read(), awards_read())
+        return led
+
+    def test_nothing_is_counted_twice(self):
+        led, doc = self.adam(), self.file(self.bea())
+        _, summary = self.add(led, doc)
+        page = report.build(led, TODAY)["page"]
+        theirs = [t for t in page["trips"] if t["person"] == "Player 2"]
+        self.assertEqual(sorted((t["id"] == "seen", t["cash"]) for t in theirs), [(False, 500), (True, 500)])  # completed with its price, not added
+        self.assertEqual([x["amount"] for x in page["money"]["2026"]["bought"]], [420.0])
+        self.assertEqual([r for r in page["flow"] if r[2] != "world-of-hyatt" or r[3] > 5000], [])  # the points moved to them are nobody's new points
+        self.assertEqual(sum(page["money"]["2026"]["fees"].values()), 325.0)
+        self.assertEqual((len(summary["already_here"]), page["incomplete"], page["players"]), (2, [], 2))
+        self.assertFalse([m for m in page["missing"] if m["kind"] in ("connect", "twice", "purchase")])
+
+    def test_the_same_file_again_changes_nothing_and_a_newer_one_only_what_changed(self):
+        led, hers = self.adam(), self.bea()
+        self.add(led, self.file(hers))
+        self.assertEqual(self.add(led, self.file(hers))[0], [])
+        apply(hers, [{"op": "amend", "target": "redemptions", "id": "city", "field": "status", "value": "cancelled", "reason": "cancelled"}, says("certificate:night", "state", "used"),
+                     {**says("account:hyatt", "balance", 60000), "as_of": "2026-12-10"}])
+        later = dt.date(2026, 12, 10)
+        ops, _ = self.add(led, self.file(hers, later))
+        self.assertEqual(sorted((o["op"], o.get("field")) for o in ops), [("amend", "status"), ("observe", "balance"), ("observe", "state"), ("observe", "taken")])
+        self.assertEqual(self.add(led, self.file(hers, later))[0], [])
+        with self.assertRaisesRegex(fl.LedgerError, "older"):
+            self.add(led, self.file(hers))
+
+    def test_a_ledger_begun_again_does_not_double_the_first_file(self):
+        led = self.adam()
+        self.add(led, self.file(self.bea()))
+        count = {k: len(led[k]) for k in ("accounts", "cards", "redemptions", "costs", "certificates")}
+        again = self.file(self.bea())
+        self.assertFalse({t["ref"] for t in again["trips"]} & {t["id"][3:] for t in led["redemptions"]})
+        self.add(led, again)
+        self.assertEqual({k: len(led[k]) for k in count}, count)
+
+    def test_the_credits_come_out_the_same_on_both_sides(self):
+        hers, led = self.bea(), self.adam()
+        self.add(led, self.file(hers))
+        view = json.loads(json.dumps(hers))
+        own = report.build(view, TODAY, cs.local_inputs(view, self.root / "ledger.json", []))["page"]["records"]
+        got = report.build(led, TODAY)["page"]["records"]
+        line = lambda rs: sorted((r["year"], r["name"], r["face"], r["used"], r["open"], r["lost"]) for r in rs if not r.get("also") and not r["unsure"])  # noqa: E731
+        self.assertEqual(line(got), line(own))
+
+    def test_points_player_1_paid_for_become_one_cost(self):
+        hers = self.bea()
+        doc = self.file(hers)
+        doc["bought_points"] = [{"ref": "r1", "program": "world-of-hyatt", "date": "2026-10-10", "points": 20000}]  # arrived there, and nobody there knows the price
+        led = self.adam(card("local", rewards="cashback", segment="personal", opened_on="2025-01-01"))
+        self.archive(led, "local", "2025-01-01", dt.date.today().isoformat(), [("2026-10-11", "POINTS.COM HYATT", "-480.00")])
+        view = json.loads(json.dumps(led))
+        txns = report.inputs(view, cs.local_inputs(view, self.root / "ledger.json", []))[2]
+        ops, _ = partner.merge(view, doc, today=TODAY, txns=txns)
+        apply(led, ops)
+        cost = [o for o in ops if o["op"] == "add_cost" and o["kind"] == "points_purchase"]
+        self.assertEqual([(c["amount"], c["card"], c["person"]) for c in cost], [(480.0, "local", "p2")])
+        led2 = self.adam()
+        self.assertEqual(self.add(led2, doc)[1]["price_unknown"], ["20,000 points bought on 2026-10-10"])  # without the charge it is said, not guessed
+
+    def test_one_trip_in_both_accounts_is_one_question(self):
+        led = self.adam([trip("mine")])
+        self.add(led, self.file(self.bea()))
+        page = report.build(led, TODAY)["page"]
+        q = [m for m in page["missing"] if m["kind"] == "twice"]
+        self.assertEqual((len(q), q[0]["options"]), (1, ["One booking", "Two bookings"]))
+        for answer, trips in (("Two bookings", 2), ("One booking", 1)):
+            apply(led, [says(f"question:{q[0]['id']}", "answer", answer)])
+            page = report.build(led, TODAY)["page"]
+            self.assertEqual((sum(t["points"] == 30000 and t["name"] == "Sample Bay" for t in page["trips"]), [m for m in page["missing"] if m["kind"] == "twice"]), (trips, []))
+
+    def test_player_1_is_never_sent_into_player_2s_accounts(self):
+        led = self.adam()
+        self.add(led, self.file(self.bea(), unread=["Sample Air: history"]))
+        self.assertEqual([i["id"] for i in pg.progress(led, CATALOG)["items"]], ["hyatt"])
+        built = report.build(led, TODAY)
+        gold = next(c["id"] for c in led["cards"])
+        self.assertFalse([m["id"] for m in built["page"]["missing"] if gold in m["id"]])
+        self.assertEqual(built["progress"]["next"]["step"], "report")
+        said = next(m["text"] for m in built["page"]["missing"] if m["kind"] == "file")
+        self.assertIn("no card transactions", said)
+        self.assertIn("Sample Air", said)
+
+    def test_a_person_collected_here_or_the_own_file_is_refused(self):
+        hers = self.bea()
+        doc = self.file(hers)
+        self.assertRaisesRegex(fl.LedgerError, "same ledger", partner.merge, hers, doc)
+        led = self.adam()
+        apply(led, [{"op": "connect_person", "person": "p2", "on": "2026-12-09"}])
+        self.assertRaisesRegex(fl.LedgerError, "already collected", partner.merge, led, doc)
+        self.assertRaisesRegex(fl.LedgerError, "--name", partner.merge, ledger([HYATT_INV, HYATT_ACC]), doc)
+        self.assertEqual(self.add(ledger([HYATT_INV, HYATT_ACC]), doc, name="Bea")[0][0]["consent"]["by"], "file")
+
+    def test_who_leaves_takes_the_file_along(self):
+        led = self.adam()
+        self.add(led, self.file(self.bea()))
+        gone = fl.redact_person(led, "p2", fl.redaction_plan(led, "p2")[0])
+        self.assertIsNotNone(gone)
+        self.assertFalse([x for k in ("cards", "accounts", "redemptions", "observations", "people") for x in led[k] if x.get("person") == "p2" or x["id"] == "p2"])
+
+
+if __name__ == "__main__":
+    unittest.main()
