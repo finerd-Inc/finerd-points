@@ -43,6 +43,7 @@ CATEGORIES = [(n, re.compile(rx, re.I)) for n, rx in (
     ("Dining & lifestyle", r"dining|resy|dunkin|restaurant|food|beverage|grubhub|uber|lyft|rideshare|car rental|walmart|membership|saks|equinox"),
     ("Air travel", r"air|flight|travelbank|united|delta"))]
 CASH_BACK = re.compile(r"cash ?back|travel credit|rewards? (redemption|credit)|statement credit.*reward", re.I)
+CARD_CASH = re.compile(CASH_BACK.pattern + r"|statement credit adj", re.I)  # how a bank books cash back on a cash-back card
 WHOLE = re.compile(r"(miles|points|avios)_(expiry|expires|expiration)$|^expires_on$")
 DATED = re.compile(r"(.+?)_(expires|expiry|expiration|choice_due|use_by)$")
 GENERIC = {"points", "point", "miles", "mile", "rewards", "travel", "customized", "free", "night", "award", "club", "one", "cash", "the", "all"}
@@ -489,22 +490,27 @@ def missed_candidates(led, catalog, accounts, txns, today, year):
 # ---------------------------------------------------------------- money
 
 def cash_back(led, names, txns, year, today):
-    """Rewards that came as money: what the program's page says was redeemed in the year, else the credits the card
-    itself received."""
-    out = []
-    for a in led["accounts"]:
-        if names.key(a["program"]) not in names.cash:
-            continue
-        o = fl.current(led, f"account:{a['id']}", f"redeemed_value_{year}")
-        value = o["value"] if o else None
-        if not value:
-            link = {(c.get("finance_link") or {}).get("account_id") for c in led["cards"] if c["id"].startswith(
-                a["id"].replace("-rewards", ""))}
-            value = round(sum(t["amount"] for t in txns if t["account_id"] in link and t["direction"] == "credit" and not
-                              t.get("pending") and t["date"].startswith(str(year)) and t["date"] <= today.isoformat()
-                              and t["kind"] != "refund" and CASH_BACK.search(t["description"])), 2)
+    """Rewards that came as money: what the page of the program or the card says was redeemed in the year, else the
+    credits the card itself received."""
+    out, counted = [], set()
+
+    def add(subject, name, links, wording=CASH_BACK):
+        o = fl.current(led, subject, f"redeemed_value_{year}")
+        value = o["value"] if o else round(sum(
+            t["amount"] for t in txns if t["account_id"] in links and t["direction"] == "credit" and not t.get("pending")
+            and t["date"].startswith(str(year)) and t["date"] <= today.isoformat() and t["kind"] != "refund"
+            and wording.search(t["description"])), 2)
         if value:
-            out.append({"name": names.program(a["program"]), "amount": value})
+            counted.update(links)
+            out.append({"name": name, "amount": value})
+    for a in led["accounts"]:
+        if names.key(a["program"]) in names.cash:
+            add(f"account:{a['id']}", names.program(a["program"]), {(c.get("finance_link") or {}).get("account_id") for c in led["cards"]
+                if c["id"].startswith(a["id"].replace("-rewards", ""))} - {None})
+    for c in led["cards"]:
+        link = {(c.get("finance_link") or {}).get("account_id")} - {None}
+        if not link & counted and (c.get("rewards") == "cashback" or not c.get("catalog_ref")):
+            add(f"card:{c['id']}", names.card(c), link, CARD_CASH if c.get("rewards") == "cashback" else CASH_BACK)
     return out
 
 
@@ -742,6 +748,11 @@ def not_on_the_cards_page(led, catalog, names, txns, today, years):
             ids = [c["id"] for c in led["cards"] if c["id"] not in seen.get((str(y), what), ()) and _gives(led, catalog, c, y, today, what)]
             if ids:
                 add(what, ids, text.format(y=y, c=called(ids)), y)
+    for c in led["cards"]:  # a card that pays money: its yearly summary, else its transactions
+        if c.get("rewards") == "cashback" or not c.get("catalog_ref"):
+            for y in years:
+                if (c.get("finance_link") or {}).get("account_id") not in saved and not fl.current(led, f"card:{c['id']}", f"redeemed_value_{y}"):
+                    add("cash_back", [c["id"]], f"{y}: the cash back taken from {names.card(c)} is not on record.", y)
     ids = [c["id"] for c in led["cards"] if c.get("catalog_ref") and not c.get("opened_on") and not c.get("held_from")]
     if ids:
         add("held", ids, f"Since when these cards are held is not on record, so a full year of credits is assumed: {called(ids)}.")
@@ -759,6 +770,10 @@ def not_on_the_cards_page(led, catalog, names, txns, today, years):
     for g in lk.gifts(led):
         add("gift", [g["account"], g["date"]], f"{names.of(names.program(g['program']), g['person'])}: {g['nights']} free night{'s' * (g['nights'] != 1)} given to somebody else on "
             f"{g['date']}. The stay is not on record.")
+    for b in lk.unexplained(led):
+        stay = f"{names.clean(b['name'])}, {b['starts_on']} to {b['ends_on']}"
+        add("stay", [b["id"]], f"{stay}: the stay is proven, but no payment and no points for it are on record.", find="stay")
+        out[-1]["ask"] = f"{stay}: no card paid for this stay. Whose points or free nights were used, in which program, and how many?"
     for h in lk.hidden_cards(led, today):
         add("hidden_card", [h["account"], h["from"]], f"{names.of(names.program(h['program']), h['person'])} got {h['points']:,} points about the {h['day']}th of the month, "
             f"from {h['from']} to {h['to']}, from a card that is not in this report.", program=h["program"])

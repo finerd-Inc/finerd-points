@@ -26,7 +26,7 @@ import fpledger as fl
 
 I = re.I
 PURPOSES, CABINS = fl.CHOICES["purpose"], fl.CHOICES["cabin"]
-STATES = ("taken", "ahead", "cancelled", "not_a_trip")
+STATES = ("taken", "ahead", "cancelled", "not_a_trip", "no_payment")
 NEAREST = {"rest": ("base",), "base": ("rest", "sleep"), "sleep": ("base",), "long_stay": ()}
 NEAR_FLIGHT = {"overnight": ("long_day",), "long_day": ("overnight",), "short": ()}
 SMALL = 40  # a coffee in the lobby or wifi on board is no booking
@@ -93,6 +93,8 @@ def check_booking(v):
         return None if v.get("charges") else "not_a_trip names the charges it settles"
     if v.get("kind") not in ("hotel", "flight"):
         return "booking kind is hotel or flight"
+    if v["status"] == "no_payment" and not (v["kind"] == "hotel" and v.get("name") and _day(v.get("starts_on")) and _day(v.get("ends_on"))):
+        return "no_payment is a hotel stay with name, starts_on and ends_on, for which no payment was found"
     if v.get("purpose") not in (None, *PURPOSES) or v.get("cabin") not in (None, *CABINS):
         return f"purpose is one of {', '.join(PURPOSES)}; cabin one of {', '.join(CABINS)}"
     for k in ("price", "nights", "rooms", "stars", "guest_score", "local_rank", "hours", "travellers", "fx_rate"):
@@ -319,6 +321,19 @@ def gifts(led):
                                                       "date": r["date"], "text": r["text"], "nights": 0})
                 g["nights"] += 1
     return sorted(out.values(), key=lambda g: g["date"])
+
+
+def unexplained(led):
+    """Stays that a ride receipt or charges in the city prove, with no payment on any card and no award on record:
+    somebody's points or free nights paid. A stay on points recorded for the same nights settles it."""
+    award = [(_day(r.get("starts_on")), _day(r.get("ends_on"))) for r in led["redemptions"] if r["status"] == "booked" and r.get("kind") == "hotel"]
+    out = []
+    for b in bookings(led):
+        if b["status"] == "no_payment":
+            a, z = _day(b["starts_on"]), _day(b["ends_on"])
+            if not any(x and y and x < z and y > a for x, y in award):
+                out.append(b)
+    return sorted(out, key=lambda b: b["starts_on"])
 
 
 # ---------------------------------------------------------------- years a site no longer shows

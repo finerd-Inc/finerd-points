@@ -109,6 +109,15 @@ class PaidTrips(unittest.TestCase):
 
 class ShortHistories(unittest.TestCase):
 
+    def test_a_stay_without_a_payment_is_asked_about_until_the_points_are_found(self):
+        stay = paid("city", status="no_payment", name="Hotel City", starts_on="2025-09-10", ends_on="2025-09-13")
+        led = ledger([stay])
+        self.assertEqual([b["name"] for b in lk.unexplained(led)], ["Hotel City"])
+        self.assertEqual(lk.profile(led).get("hotels", []) or [], [])
+        apply(led, [trip("hotel-city", starts_on="2025-09-10", ends_on="2025-09-13")])
+        self.assertEqual(lk.unexplained(led), [])
+        self.assertIn("no_payment is a hotel stay", lk.check_booking({"kind": "hotel", "status": "no_payment", "name": "Hotel City"}))
+
     def test_a_site_with_twelve_months_leaves_a_gap_that_is_searched(self):
         led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC])
         plan(led, activity_read(covered=["2025-12-09", "2026-12-09"]))

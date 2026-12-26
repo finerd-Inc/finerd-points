@@ -26,8 +26,10 @@ They show what this person buys when it is their own money, so all of them count
  "price":310,"currency":"USD","stars":4,"purpose":"base","charges":["2026-02-11 310.00"]},
  "source":{"kind":"email","name":"Booking email"},"as_of":"2026-12-26","confidence":"confirmed"}
 ```
-- `status`: `taken`, `ahead`, `cancelled`, `not_a_trip` (dinner, spa, parking, a refund). `for_guest` true: booked for somebody
+- `status`: `taken`, `ahead`, `cancelled`, `no_payment` (see `older`), `not_a_trip` (dinner, spa, parking, a refund). `for_guest` true: booked for somebody
   else; it says nothing about the person's own taste. No names of other travellers and no booking numbers.
+- The payment lines of the confirmation: money from a wallet (Bilt Cash, Uber Cash, a travel bank) is a trip paid with rewards as well.
+  Add it with `add_redemption`: that program, `points` 0, `wallet_credit` and `fallback` the amount taken off. A card's hotel credit is a used credit, not a trip.
 - `price` is the whole stay or ticket with taxes, before credits. A stay that was refunded is `cancelled`.
 - A flight has `route`, `cabin` (economy, extra_legroom, premium_economy, business, first), `hours`, `overnight`, `travellers`.
 - `charges`: every charge it covers, `date amount` as `charges` prints them. They then leave the list.
@@ -70,6 +72,12 @@ First the fair price (`normalized`), then `fallback`. Both for the same number o
 4. Record per card and year `actual_visits` and `confirmed_guest_visits` (`record-shapes.md`); 0 only when a history was read to its end.
    A guest is confirmed by the history, or `inferred_guest_visits` when the ticket of that day was for two.
 
+## `cash_back`: rewards taken as money
+Record per card and year `card:<id>` `redeemed_value_<year>`: what was redeemed, not what was earned; 0 when the page says 0.
+- Bank of America: the rewards page → Credit card rewards → Summary → Filter by → Previous year shows every card at once.
+- Chase: the saved transactions; a redemption on a cash-back card is booked as `Statement Credit Adjustment` and is counted by itself.
+- Another bank: its yearly rewards summary, else the credits in the transactions.
+
 ## `hidden_card`: a card no sign-in has shown
 Points arrive every month from a card that is not in the ledger. The bank has it under another sign-in: a second profile, often
 the business one. The email shows a second address the bank writes to. Put it in the one sign-in message («Chase, with your
@@ -86,8 +94,17 @@ Some programs show only the last 12 months. For the time before, in this order:
 2. The other side: transfers to this program in a bank's history, points bought from a seller, taxes of an award on a card.
 3. Older statements of the bank or program, where the site has them as files; an export or a balance service the person already uses.
 4. The city: a flight, a train or many card charges in a place, with no hotel on record for those nights, point to a stay on points.
+   Ride receipts of those days (Bolt, Uber, Cabify, a taxi app) name the hotel: it is where the last ride to the airport starts. A
+   lounge visit gives the travel day. The calendar can name it too, when it is connected.
+   The hotel is known but not who paid: record it as `paid_trip:<id>` with `status` `no_payment`, `name`, `starts_on`, `ends_on`.
+   The report then asks only whose points they were.
 A trip found this way is recorded like any other, `confidence` by what shows it. What you searched goes into `looked`; only then the
 one question about these months is asked.
+
+## `stay`: a stay without a payment
+Search the point histories of every person in the ledger for those nights, then the hotel's and the program's emails, then the banks'
+transfers to the program just before. Found: record the trip with `add_redemption`; the entry disappears by itself. Not found: `looked`,
+and the report asks.
 
 ## `credit`: credits not known to be used
 1. The issuer's benefits page: used and left per period.

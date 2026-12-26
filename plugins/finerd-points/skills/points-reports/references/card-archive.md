@@ -68,8 +68,10 @@ and other observations in the ledger as usual. Never put the originals in a ledg
 
 - `negative_is` is `credit` when money spent is a positive number (Amex) and `debit` when it is negative (Chase).
 - What the banks show (checked December 2026): Amex exports a CSV per card and year from the statements page; its points
-  activity goes back 12 months, 90 days at a time. Bank of America exports one statement month at a time, 12 months back; older
-  months are PDFs. Bilt exports a year from the wallet's activity list. IHG and Hilton show the last 12 months.
+  activity goes back 12 months, 90 days at a time. Bank of America exports one statement month at a time, 12 months back (the
+  Download box on the activity page has its own list of months, so no other page has to be opened). A whole earlier year is one PDF:
+  Statements & Documents → the next year → Credit Card Year-end Summary. Import it as a `statement` from January 1 to December 31 with
+  its transactions as `rows`, `opening` 0 and `closing` the «Total spent». It has no payments. Bilt exports a year from the wallet's activity list. IHG and Hilton show the last 12 months.
 - Use ISO dates for the inclusive range. Match date format, currency and sign to a known purchase.
   CSV uses UTF-8. Optional column keys are posted_date, merchant, site_id, currency and status
   (posted/pending). Map debit and credit instead of amount for split-column exports. Map only a

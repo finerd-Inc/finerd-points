@@ -223,6 +223,22 @@ class Answers(Folder):
         n = self.next(led)["next"]
         self.assertEqual((n["step"], len(n["questions"])), ("answers", 1))
 
+    def test_cash_back_comes_from_the_card_itself(self):
+        led = ledger(card("local", rewards="cashback", segment="personal", opened_on="2025-01-01"),
+                     card("travel", rewards="points", segment="personal", opened_on="2025-01-01"))
+        self.archive(led, "local", "2025-01-01", NOW, [("2025-03-02", "GROCERY", "-40.00"), ("2025-03-20", "Statement Credit Adjustme", "60.50")])
+
+        def seen():
+            view = json.loads(json.dumps(led))
+            return report.build(view, TODAY, cs.local_inputs(view, self.root / "ledger.json", []))["page"]
+        ids = [m["id"] for m in seen()["missing"]]
+        self.assertIn("cash_back:2025:travel", ids)
+        self.assertNotIn("cash_back:2025:local", ids)
+        apply(led, [says("card:travel", "redeemed_value_2025", 9.39), says("card:travel", "redeemed_value_2026", 0)])
+        d = seen()
+        self.assertEqual(sorted(x["amount"] for x in d["money"]["2025"]["cashback"]), [9.39, 60.5])
+        self.assertFalse([m for m in d["missing"] if m["kind"] == "cash_back"])
+
     def test_a_real_answer_ends_the_question(self):
         led = self.ready()
         apply(led, [says(f"benefit:summit/alaska-lounge-passes/{2026}", "actual_visits", 0),
