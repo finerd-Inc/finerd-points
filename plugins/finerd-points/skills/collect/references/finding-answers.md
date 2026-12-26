@@ -121,6 +121,13 @@ Points arrive every month from a card that is not in the ledger. The bank has it
 the business one. The email shows a second address the bank writes to. Put it in the one sign-in message («Chase, with your
 other sign-in»). Then read the card like any other. When the person cannot open it, record the search as `looked`.
 
+## `booked`: the booking date of a free night
+A stay paid only with a free night has a history row without points. Its date can be the day the award was given, months before
+the booking; several hotels on one date show it. The year of the trip in the report comes from `booked_on`, so correct it:
+1. The booking email gives the date: amend `booked_on`. The row's date was right after all: record `looked` with the email as the place.
+2. No email, and the stay is over: amend `booked_on` to the first day of the stay and `booked_approx` to true.
+3. No email, and the stay is ahead: amend `booked_on` to the day the booking was first seen and `booked_approx` to true.
+
 ## `gift` and other trips that a history does not show
 - A free night given away: the hotel's booking emails after that day, also at the person's other addresses. Record the stay as a trip with
   `for_guest`, `certificates` and `points` 0.

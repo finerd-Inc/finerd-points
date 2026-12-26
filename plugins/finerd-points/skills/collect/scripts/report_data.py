@@ -765,6 +765,9 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
         add("trip", f"{line} are not recorded as a trip.", f"{t['account']}:{t['date']}:{t['points']}",
             f"{line}: what was it, and for which dates?", find="trip", worth=t["points"] / 100,
             options=["A flight", "A hotel", "Not a trip"], why=f"At a cent a point these points are worth about ${t['points'] / 100:,.0f}, and now they count as nothing.")
+    for r in pf.certificate_dates(led):
+        add("booked", f"{names.clean(r.get('description') or 'A free night')}: its booking date, {_date_words(r['booked_on'])}, is the date of the free night in the "
+            "program history and may be the day the award was given, so the trip may stand in the wrong year.", r["id"], find="booked")
     priced = {p["trip"]: p for p in lk.prices(led, today)["trips"]}
     paid = lk.charges(led, txns, today)  # also when every trip has its price: a price set before they are read may be of the wrong level
     if any(lk.LOW_COST.search(c["merchant"]) for c in paid if c["kind"] == "flight"):

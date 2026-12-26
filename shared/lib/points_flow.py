@@ -439,6 +439,16 @@ def missing_trips(led, today):
     return out
 
 
+def certificate_dates(led):
+    """Stays paid only with free nights that carry the date of the program's own award row. That row has no points, and
+    some programs date it by the day the award was given, months before the booking: the trip then lands in the wrong year."""
+    acc = {a["id"]: a for a in led["accounts"]}
+    rows = {(acc[aid]["program"], acc[aid]["person"], str(r["date"])[:10]) for aid, rs in histories(led).items() for r in account_rows(rs)
+            if not r["points"] and re.search(r"award|free night|night redeemed|certificate", r["text"], I) and not re.search(r"gift", r["text"], I)}
+    return [r for r in led["redemptions"] if r["status"] == "booked" and r.get("certificates") and not r["points"] and not r.get("booked_approx")
+            and (r["program"], r["person"], str(r["booked_on"])[:10]) in rows and not fl.current(led, f"question:booked:{r['id']}", "looked")]
+
+
 def trip_proposals(trips):
     """The part of each trip that is known. Prices are never invented: the person gives them, or they are looked
     up and marked price_source looked_up or estimate."""

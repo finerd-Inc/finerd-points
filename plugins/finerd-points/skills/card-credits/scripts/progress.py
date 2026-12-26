@@ -261,6 +261,7 @@ FIND = {"propose": "bought points, fees and trips found in the transactions: run
         "lounge": "lounge visits: Priority Pass visit history, then the visit emails, then who travelled along",
         "trip": "points spent without a trip: the booking email of that day, then the program's bookings page",
         "older": "months a site no longer shows: the program's and the hotels' emails, the bank's transfers to the program, older statements",
+        "booked": "the booking date of a free night: the booking email, else the stay itself",
         "stay": "a stay without a payment: point histories of every person in the ledger, the hotel's and the program's emails, the banks' transfers",
         "others": "somebody else's points and cards in the person's own data: emails that name another member, points moved or pooled, bookings that are not in their own account, "
                   "nights without a hotel; record each as a trip or a `found:<person>/<name>` `trace`",

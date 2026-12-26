@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_progress import (BALANCE_FROM_PAGE, CATALOG, HYATT_ACC, HYATT_INV, HYATT_SRC, ROOT, STATUS, activity_read, apply,  # noqa: E402
@@ -265,6 +266,17 @@ class Answers(Folder):
                                                     "overnight": True, "price": 900, "charges": ["2026-03-02 900.00", "2026-03-05 300.00"]})])
         kinds = {m["id"] for m in page()["page"]["missing"]}
         self.assertFalse(kinds & {"paid:trips", "cabin:overnight:business"}, kinds)
+
+    def test_a_free_night_is_not_booked_on_the_day_the_award_was_given(self):
+        led = ledger(HYATT, [{"op": "add_redemption", "id": "night", "person": "me", "program": "world-of-hyatt", "booked_on": "2025-10-18", "points": 0, "fees": 0,
+                              "status": "booked", "kind": "hotel", "description": "Hotel Example", "certificates": 1, "nights": 1, "starts_on": "2026-02-03", "ends_on": "2026-02-04"}])
+        rows = lambda text: {led["accounts"][0]["id"]: [{"date": "2025-10-18", "points": 0, "text": text, "type": None}]}
+        with mock.patch.object(pf, "histories", lambda _: rows("Award Redemption · Hotel Example")), mock.patch.object(pf, "account_rows", lambda rs: rs):
+            self.assertEqual([r["id"] for r in pf.certificate_dates(led)], ["night"])
+            apply(led, [{"op": "amend", "target": "redemptions", "id": "night", "field": "booked_on", "value": "2026-02-03", "reason": "No booking email"},
+                        {"op": "amend", "target": "redemptions", "id": "night", "field": "booked_approx", "value": True, "reason": "No booking email"}])
+            self.assertEqual(pf.certificate_dates(led), [])
+        self.assertEqual([t["year"] for t in report.build(led, TODAY)["page"]["trips"]], [2026])
 
     def test_a_large_payment_without_a_trip_becomes_one_question(self):
         def lost(i, name, charge):
