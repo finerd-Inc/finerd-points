@@ -615,6 +615,23 @@ def current(led, subject, field, obs=None):
             "confidence": best.get("confidence"), "observation": best["id"], "conflicts": conflicts}
 
 
+def without_unused(led):
+    """The ledger as every read of it should see it: without the programs and cards the person never used
+    (`inventory:<id>` `not_used`). One that holds a balance, a history or a trip stays: then it was used."""
+    obs = active_observations(led)
+    said = {o["subject"][10:] for o in obs if o["field"] == "not_used" and o["subject"].startswith("inventory:")}
+    gone = {i for i in said if current(led, f"inventory:{i}", "not_used", obs)["value"] is True}
+    if not gone:
+        return led
+    lived = {r.get("account") for r in led.get("records", [])} | {c.get("account") for c in led.get("certificates", [])} | {
+        c.get("card") for c in led.get("costs", [])} | {o["subject"][8:] for o in obs if o["field"] == "balance" and o["value"]}
+    trips = {(r["program"], r["person"]) for r in led.get("redemptions", [])}
+    lived |= {a["id"] for a in led["accounts"] if (a["program"], a["person"]) in trips}
+    lived |= {c["id"] for c in led["cards"] if c.get("finance_link")}
+    gone -= lived
+    return {**led, **{k: [x for x in led.get(k, []) if x["id"] not in gone] for k in ("inventory", "accounts", "cards")}}
+
+
 def history(led, subject, field):
     return sorted((o for o in active_observations(led) if o["subject"] == subject and o["field"] == field),
                   key=lambda o: o.get("as_of") or "")
@@ -653,7 +670,7 @@ ALLOWED = {
                        "status", "description", "note", "source", "purchased_points_cost", "cancellation_fee",
                        "cancelled_on", "currency", "fx_rate", "fx_source", "kind", "starts_on", "ends_on",
                        "nights", "certificates", "for_guest", "paid_with", "wallet_credit", "price_source",
-                       "price_note", "booked_approx"},
+                       "price_note", "booked_approx", "purpose", "cabin", "hours", "overnight", "priced_cabin"},
     "add_cost": {"id", "date", "kind", "amount", "currency", "card", "program", "person", "description",
                  "source", "redemption", "fx_rate", "fx_source", "note"},
     "add_certificate": {"id", "account", "type", "issued_on", "expires_on", "value_cap", "source", "note"},
@@ -673,7 +690,7 @@ AMENDABLE = {
     "redemptions": ("status", "fees", "fallback", "normalized", "points", "booked_on", "cancellation_fee",
                     "cancelled_on", "purchased_points_cost", "description", "currency", "fx_rate", "fx_source",
                     "kind", "starts_on", "ends_on", "nights", "certificates", "for_guest", "paid_with",
-                    "wallet_credit", "price_source", "price_note", "booked_approx"),
+                    "wallet_credit", "price_source", "price_note", "booked_approx", "purpose", "cabin", "hours", "overnight", "priced_cabin"),
     "costs": ("amount", "date", "kind", "currency", "fx_rate", "fx_source", "description", "card", "program", "person"),
     "certificates": ("expires_on", "type", "value_cap", "issued_on"),
     "signup_offers": ("deadline", "spend", "bonus", "start_date"),
@@ -681,14 +698,17 @@ AMENDABLE = {
 DATE_FIELDS = ("booked_on", "date", "issued_on", "expires_on", "opened_on", "deadline", "cancelled_on",
                "start_date", "starts_on", "ends_on", "held_from", "closed_on")
 MONEY_FIELDS = ("fees", "fallback", "normalized", "amount", "purchased_points_cost", "cancellation_fee", "spend",
-                "wallet_credit")
+                "wallet_credit", "hours")
 COST_KINDS = ("annual_fee", "points_purchase", "tool", "cancellation_fee", "other")
 REDEMPTION_STATUS = ("booked", "cancelled", "cancelled_with_fee")
 CHOICES = {"segment": ("personal", "business"), "rewards": ("points", "cashback"),
-           "price_source": ("person", "looked_up", "estimate")}  # where a trip's cash price came from
+           "price_source": ("person", "looked_up", "estimate"),  # where a trip's cash price came from
+           "purpose": ("rest", "base", "sleep", "long_stay"),  # what a hotel stay was for
+           "cabin": ("economy", "extra_legroom", "premium_economy", "business", "first"),
+           "priced_cabin": ("economy", "extra_legroom", "premium_economy", "business", "first")}  # the cabin «fallback» is the price of
 TRIP_KINDS = ("hotel", "flight", "car", "other")
 COUNT_FIELDS = ("nights", "certificates")
-FLAG_FIELDS = ("for_guest", "booked_approx")
+FLAG_FIELDS = ("for_guest", "booked_approx", "overnight")
 SETTINGS_KEYS = ("foregone_cashback_rate", "foregone_cashback_exclusions", "calendar_min_value",
                  "reminder_days_before", "stale_after_days", "credit_values", "lounge_visit_value",
                  "phone_cover_value")
@@ -746,6 +766,25 @@ def register_op(name, required, allowed, check, apply, describe):
     REQUIRED[name] = tuple(required)
     ALLOWED[name] = set(allowed)
     EXTRA_OPS[name] = {"check": check, "apply": apply, "describe": describe}
+
+
+def _check_connect(led, op, i, staged):
+    p = next((p for p in led["people"] if p["id"] == op["person"]), None)
+    if not p or (p.get("consent") or {}).get("given"):
+        raise LedgerError(f"Step {i + 1}: {op['person']} is not somebody waiting to be connected.")
+    if not is_date(op["on"]):
+        raise LedgerError(f"Step {i + 1}: on is the day they agreed, YYYY-MM-DD.")
+    staged.add(("people", op["person"]))
+
+
+def _apply_connect(led, op, ts):
+    p = next(p for p in led["people"] if p["id"] == op["person"])
+    p["consent"] = {**p["consent"], "given": True, "on": op["on"]}
+    return {"op": "connect_person", "id": op["person"]}
+
+
+register_op("connect_person", ("person", "on"), ("person", "on"), _check_connect, _apply_connect,
+            lambda led, op: f"Connect {op['person']}: they agreed on {op['on']} that their accounts are read")
 
 
 def _persons_named(obj):
@@ -807,13 +846,24 @@ def _check_op(led, op, i, staged_ids):
         if kind == "add_redemption" and op.get("starts_on") and op.get("ends_on") and op["ends_on"] < op["starts_on"]:
             raise LedgerError(f"Step {i + 1}: ends_on is before starts_on.")
         if kind == "add_person":
-            if not isinstance(op["consent"], dict) or not op["consent"].get("given"):
-                raise LedgerError(f"Step {i + 1}: a person is added only with their consent.")
+            found = op["consent"].get("found_in") if isinstance(op["consent"], dict) else None
+            if not isinstance(op["consent"], dict) or not (op["consent"].get("given") or isinstance(found, list) and found):
+                raise LedgerError(f"Step {i + 1}: a person is added with their consent, or as found in the owner's own data: "
+                                  f"consent {{\"given\": false, \"found_in\": [\"email\"]}}.")
+            if not op["consent"].get("given"):  # nothing of theirs may be read yet, so cards, accounts and sources stay closed
+                if ("people_found", op["id"]) in staged_ids:
+                    raise LedgerError(f"Step {i + 1} (add_person): {op['id']} already exists.")
+                staged_ids.discard(("people", op["id"]))
+                staged_ids.add(("people_found", op["id"]))
             if op.get("role", "member") == "owner":
                 raise LedgerError(f"Step {i + 1}: the ledger already has its owner.")
         if kind in ("add_card", "add_account", "add_redemption") and op.get("person"):
-            if not any(p["id"] == op["person"] for p in led["people"]) and ("people", op["person"]) not in staged_ids:
+            known = {p["id"]: (p.get("consent") or {}).get("given") for p in led["people"]}
+            if op["person"] not in known and not {("people", op["person"]), ("people_found", op["person"])} & set(staged_ids):
                 raise LedgerError(f"Step {i + 1}: person {op['person']} is not in the ledger (add them with consent first).")
+            if kind != "add_redemption" and not known.get(op["person"]) and ("people", op["person"]) not in staged_ids:
+                raise LedgerError(f"Step {i + 1}: {op['person']} was only found in the owner's data; their cards and accounts "
+                                  f"wait for their consent (connect_person).")
         cur = op.get("currency")
         if cur and cur != led["_meta"]["setup"]["report_currency"] and kind in ("add_cost", "add_redemption") \
                 and not op.get("fx_rate"):
@@ -831,6 +881,24 @@ def _check_op(led, op, i, staged_ids):
         if op["subject"].startswith("inventory:") and op["field"] == "skip" and not (
                 isinstance(op["value"], list) and set(op["value"]) <= SKIPPABLE):
             raise LedgerError(f"Step {i + 1}: skip is a list of parts from {', '.join(sorted(SKIPPABLE))}.")
+        if op["subject"].startswith("paid_trip:"):
+            import lookups
+            wrong = "a paid trip has one field, booking" if op["field"] != "booking" else lookups.check_booking(op["value"])
+            if wrong:
+                raise LedgerError(f"Step {i + 1}: {wrong}.")
+        if op["subject"].startswith("found:"):
+            import lookups
+            wrong = "a trace has one field, trace" if op["field"] != "trace" else lookups.check_trace(op["value"])
+            who = op["subject"][6:].split("/")[0]
+            if not wrong and (op.get("person") != who or not (any(p["id"] == who for p in led["people"]) or {("people", who), ("people_found", who)} & set(staged_ids))):
+                wrong = "a trace is found:<person id>/<name>, with the same id in person, of somebody in the ledger"
+            if wrong:
+                raise LedgerError(f"Step {i + 1}: {wrong}.")
+        if op["subject"].startswith("question:") and op["field"] == "looked" and not (
+                isinstance(op["value"], list) and op["value"] and all(isinstance(x, str) and x.strip() for x in op["value"])):
+            raise LedgerError(f"Step {i + 1}: looked is the list of places that were searched, at least one.")
+        if op["subject"].startswith("inventory:") and op["field"] == "not_used" and not isinstance(op["value"], bool):
+            raise LedgerError(f"Step {i + 1}: not_used is true (the person has no such account or card, or never used it) or false.")
         if op["subject"].startswith("inventory:") and op["field"] == "cards" and not isinstance(op["value"], list):
             raise LedgerError(f"Step {i + 1}: cards is the list of inventory ids of the cards the bank's page shows ([] for none).")
         if op["field"] in ("balance", "credited", "used_amount") and not _num(op["value"]):
@@ -928,6 +996,8 @@ def _payload_text(op):
 def _describe(led, op):
     k = op["op"]
     if k == "add_person":
+        if not op["consent"].get("given"):
+            return f"Add person «{op['name']}», found in the owner's own data and not connected"
         return f"Add person «{op['name']}» (consent recorded {op['consent'].get('on', '')})"
     if k == "add_card":
         tail = f" ending {op['last4']}" if op.get("last4") else ""

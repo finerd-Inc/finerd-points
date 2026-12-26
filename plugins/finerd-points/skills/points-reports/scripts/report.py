@@ -98,7 +98,7 @@ def _kind(desc, direction):
         return "noncash"
     if direction == "debit":
         return "fee" if nz.FEE_RE.search(desc) else "purchase"
-    if "PAYMENT" in up or "AUTOPAY" in up or "THANK YOU" in up:
+    if nz.PAYMENT_RE.search(desc):
         return "payment"
     if "CREDIT" in up and not __import__("re").search(r"\b(REFUND|RETURN)", up):
         return "credit"
@@ -225,6 +225,7 @@ def add_to_archive(card, accounts, txns, l_accounts, l_txns):
 
 def build(led, today, txn_paths=None, days=45, year=None, facts_dir=None):
     year = year or today.year
+    led = fl.without_unused(led)
     catalog = ff.load_catalog(facts_dir)
     accounts, txns = crd.load_txns(txn_paths) if txn_paths else ({}, [])
     view, l_accounts, l_txns = ledger_transactions(led)
@@ -261,7 +262,7 @@ def not_read(r):
     if gaps:
         out.append(f"Not read yet: {gaps}. The numbers may be incomplete.")
     if pg.left_out_line(prog):
-        out.append(f"Left out, as you decided: {pg.left_out_line(prog)}.")
+        out.append(f"Left out: {pg.left_out_line(prog)}.")
     out += [f"Check: {c}." for c in prog.get("conflicts", [])]
     out += [f"Could not be read completely: {p['what']}, {p['state']}, {p['why']}" for p in r["collection"]["problems"]]
     return [n for n in out if n]
@@ -279,6 +280,8 @@ def results_markdown(page, y):
     out = [f"**Points & Miles Year in Review {', '.join(map(str, years))}**", ""]
     if problems:
         out += ["**Incomplete — the numbers below leave things out:**"] + [f"- {p}" for p in problems] + [""]
+    if page.get("incomplete"):
+        out += [f"**Incomplete:** {' and '.join(page['incomplete'])} is not connected; only what the owner's own data shows about them is counted.", ""]
     out += ["| Line | " + " | ".join(f"{n} to date" if page["as_of"].startswith(str(n)) else str(n) for n in years) + " |",
             "|---|" + "---:|" * len(years)]
     for name, key, sign in (("Cash avoided on trips (fallback − fees)", "trips", 1), ("Redeemed credits and benefits", "credits", 1),
@@ -307,7 +310,7 @@ def to_markdown(r):
         if missing:
             out += [f"**Not read yet:** {missing}. The numbers below may be incomplete.", ""]
         if pg.left_out_line(prog):
-            out += [f"**Left out, as the person decided:** {pg.left_out_line(prog)}.", ""]
+            out += [f"**Left out:** {pg.left_out_line(prog)}.", ""]
         for c in prog.get("conflicts", []):
             out += [f"**Check:** {c}.", ""]
     out.append("## Balances")
@@ -355,7 +358,7 @@ def to_markdown(r):
     if prog and prog["next"]["step"] != "report":
         n = prog["next"]
         out += ["", "## Next step toward the full report", n["do"]] + ([f"Tell the person: {n['say']}"] if n.get("say") else [])
-        out += [f"- `{q['id']}` {q['ask']}" for q in n.get("questions", [])]
+        out += [f"- `{q['id']}` {q['ask']} {q.get('why') or ''} [{' / '.join(q['options'])}]" for q in n.get("questions", [])]
     return "\n".join(out)
 
 

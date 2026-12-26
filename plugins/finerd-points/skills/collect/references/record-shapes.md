@@ -40,7 +40,7 @@
 - A trip shows on the report page with these optional fields of `add_redemption`: `kind` (hotel | flight | car |
   other), `starts_on`, `ends_on`, `nights`, `certificates` (free nights used), `wallet_credit` (money from a wallet
   such as Bilt Cash), `paid_with` (own words, when points alone do not say it), `for_guest`, `price_source`
-  (person | looked_up | estimate), `price_note`, `booked_approx` (true when only the month is known). In
+  (person | looked_up | estimate), `price_note`, `purpose` (hotel: rest | base | sleep | long_stay), `cabin`, `hours`, `overnight` (flight), `priced_cabin` (the cabin `fallback` is the price of), `booked_approx` (true when only the month is known). In
   `description`, put details after « · »: `LIS–YUL · Economy · 1 pax`.
 - Optional card fields: `segment` (personal | business), `rewards` (points | cashback), `held_from` (when `opened_on`
   is unknown), `closed_on`.
@@ -49,7 +49,7 @@
   `actual_visits`, `confirmed_guest_visits` or `inferred_guest_visits` (lounges), `used` true (phone cover, benefit id
   `phone-protection`), `missed_purchase` (one plain sentence about a purchase that could have used the credit).
   Subject `account:<id>`: `status_since` (the day a status was reached, when the program shows it), `status_basis` (one
-  plain sentence on how: nights, spending, a match, a card), `redeemed_value_<year>` (cash back redeemed), `milestone_<year>_<nights>` (what the program
+  plain sentence on how: nights, spending, a match, a card), `redeemed_value_<year>` (cash back redeemed; for a card without a program account the subject is `card:<id>`), `milestone_<year>_<nights>` (what the program
   shows was received or chosen at that step, as `2026-05-02 | 2K Next Stay Award`, or `Choose by 2027-02-24 | the options`),
   `earned_<year>_<source>` (points by source when
   only a yearly total is known; sources are listed in `points_flow.py`).
@@ -57,10 +57,17 @@
   `{"op":"observe","subject":"inventory:<item id>","field":"skip","value":["history"],"source":{"kind":"person"},"as_of":"2026-11-02",
   "confidence":"confirmed","note":"the bank shows 12 months only"}` (parts: cards of a bank, balance, history, awards, status, credits, transactions,
   and `rewards_program` on a card whose program the person does not have; `value` is the whole list, `[]` takes it back; a part
-  that is read later counts as read), and `{"op":"observe","subject":"question:<id from next.questions>","field":"answer",
-  "value":"unknown",…}`. Never record either without the person's word or a page that shows no more.
+  that is read later counts as read). `skip` keeps the item in the report as left out. An item the person never used, or an account
+  the bank's or program's own site shows does not exist, leaves the report altogether:
+  `{"op":"observe","subject":"inventory:<item id>","field":"not_used","value":true,…}` (`false` takes it back; an item that already holds a
+  balance, a history or a trip stays). A question answered «I don't know» is recorded as `{"op":"observe","subject":"question:<id from next.questions>","field":"answer",
+  "value":"unknown",…}`: the report still names it as missing. Any other answer settles it («the points went to a partner's account»), and so
+  does one you found in the records yourself, with `source` `calculation` or `email` and what you found as the value. Never record
+  one of these without the person's word, a page, or a record that shows it.
 - Subject `account:<id>`, status: `status_tier` as the program names it (`Member` when there is none), `status_valid_until`, and the
   numbers toward the next tier under the names in `facts/status.json` (`metrics`, `fields`, with the year filled in).
+- A trip paid with money: subject `paid_trip:<id>`, field `booking`. What was searched without result: subject `question:<id>`, field `looked`, a list of
+  places. What the owner's own data shows about somebody who is not connected: subject `found:<person>/<name>`, field `trace`. All are in `finding-answers.md`.
 - `fallback` is what the person would really have paid in cash; `normalized` is the normalized
   price of an equivalent cash option. Leave them null (and say so) rather than guessing.
 - Settings: `{"op":"set_setting","key":"foregone_cashback_rate","value":0.02}`, also

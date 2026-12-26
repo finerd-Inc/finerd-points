@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_progress import (BALANCE_FROM_PAGE, CATALOG, HYATT_ACC, HYATT_INV, HYATT_SRC, ROOT, STATUS, activity_read, apply,  # noqa: E402
@@ -96,7 +97,8 @@ class Steps(Folder):
     def test_a_program_the_cards_earn_in_is_named(self):
         led = ledger(card("gold", "amex-gold"))
         n = pg.progress(led, CATALOG)["next"]
-        self.assertEqual((n["step"], n["programs"], n["waits_for"]), ("inventory", ["amex-membership-rewards"], "person"))
+        self.assertEqual((n["step"], n["programs"], n["waits_for"]), ("inventory", ["amex-membership-rewards"], None))
+        self.assertNotIn("say", n)  # it is added, not asked about
         apply(led, [says("inventory:gold", "skip", ["rewards_program"])])
         self.assertEqual(pg.progress(led, CATALOG)["next"]["step"], "read")
 
@@ -106,7 +108,22 @@ class Steps(Folder):
             {**HYATT_ACC, "id": "mr", "program": "amex-membership-rewards"}], [HYATT_INV, HYATT_ACC])
         n = pg.progress(led, CATALOG)["next"]
         self.assertEqual(n["same_visit"], ["platinum", "mr"])
-        self.assertIn("Next is American Express", n["say"])
+        self.assertEqual([(s["site"], s["items"]) for s in n["sign_ins"]],
+                         [("Priority Pass", ["platinum"]), ("World of Hyatt", ["hyatt"]), ("American Express", ["gold", "platinum", "mr"])])
+
+    def test_all_sign_ins_are_asked_for_at_once(self):
+        led = ledger(card("gold", "amex-gold") + [
+            {"op": "add_inventory", "id": "mr", "kind": "program", "label": "Membership Rewards", "person": "me"},
+            {**HYATT_ACC, "id": "mr", "program": "amex-membership-rewards"}], HYATT)
+        n = pg.progress(led, CATALOG)["next"]
+        self.assertIn("2 sites", n["say"])
+        self.assertIn("World of Hyatt and American Express", n["say"])  # the bank is last: it signs people out first
+        self.assertEqual([(s["host"], s["bank"]) for s in n["sign_ins"]],
+                         [("www.hyatt.com", False), ("www.americanexpress.com", True)])
+        self.assertEqual(sum(len(s["items"]) for s in n["sign_ins"]), len(pg.progress(led, CATALOG)["left"]))
+        plan(led, activity_read(), awards_read())  # Hyatt is read: one sign-in is left, and Hyatt is not named again
+        n = pg.progress(led, CATALOG)["next"]
+        self.assertIn("One sign-in is left: American Express", n["say"])
         self.assertNotIn("Hyatt", n["say"])
 
     def test_every_step_says_who_acts(self):
@@ -131,8 +148,8 @@ class LeftOut(Folder):
         p = self.next(led)
         self.assertEqual(p["next"]["step"], "report")
         r = report.build(led, TODAY)
-        self.assertIn("Left out, as the person decided:** World of Hyatt: history, awards.", report.to_markdown(r))
-        self.assertIn("Left out, as you decided: World of Hyatt: history, awards.", " ".join(report.not_read(r)))
+        self.assertIn("Left out:** World of Hyatt: history, awards.", report.to_markdown(r))
+        self.assertIn("Left out: World of Hyatt: history, awards.", " ".join(report.not_read(r)))
         apply(led, [{**says("inventory:hyatt", "skip", []), "as_of": "2026-12-10"}])
         self.assertEqual(self.next(led)["next"]["step"], "read")
 
@@ -171,24 +188,132 @@ class Answers(Folder):
     def test_the_report_waits_for_what_only_the_person_knows(self):
         led = self.ready()
         n = self.next(led)["next"]
+        found, asked = set(), set()
+        for _ in range(9):  # first everything is searched, without a word to the person
+            if n["step"] != "look_up":
+                break
+            self.assertIsNone(n["waits_for"])
+            self.assertNotIn("say", n)
+            found |= {m["find"] for m in n["look_up"]}
+            apply(led, self.fees(led) if n["look_up"][0]["find"] == "propose" else
+                  [{**says(f"question:{m['id']}", "looked", ["email", "the site"]), "source": {"kind": "calculation"}} for m in n["look_up"]])
+            n = self.next(led)["next"]
+        self.assertTrue({"trip", "lounge", "segment", "propose"} <= found, found)
         self.assertEqual((n["step"], n["waits_for"]), ("answers", "person"))
-        kinds = {q["id"].split(":")[0] for q in n["questions"]}
-        self.assertTrue({"trip", "lounge", "held", "segment", "fee"} <= kinds, kinds)
         for _ in range(9):  # «I don't know» to everything: nothing is asked twice, and the way ends
             if n["step"] == "report":
                 break
+            self.assertEqual(len(n["questions"]), 1)  # one at a time, each with its context and choices
+            self.assertTrue(n["questions"][0]["why"] and len(n["questions"][0]["options"]) > 1)
+            asked |= {q["id"].split(":")[0] for q in n["questions"]}
             apply(led, [says(f"question:{q['id']}", "answer", "unknown") for q in n["questions"]])
             n = self.next(led)["next"]
         self.assertEqual(n["step"], "report")
+        self.assertEqual(asked, {"trip"})  # visits, dates, fees and prices are never a question
         missing = report.build(led, TODAY)["page"]["missing"]
         self.assertTrue([m for m in missing if m["kind"] == "trip"])  # and the report still names it
+
+    def fees(self, led):
+        view = json.loads(json.dumps(led))  # the archive is linked to the cards in this copy only
+        return pf.missing_fees(view, report.crd.load_txns(cs.local_inputs(view, self.root / "ledger.json", []))[1], TODAY)
+
+    def test_months_a_site_no_longer_shows_are_searched_before_they_are_asked(self):
+        led = ledger(HYATT)
+        plan(led, activity_read(covered=["2025-12-09", "2026-12-09"]), awards_read())
+        n = self.next(led)["next"]
+        self.assertEqual((n["step"], [m["find"] for m in n["look_up"]]), ("look_up", ["older"]))
+        apply(led, [{**says(f"question:{m['id']}", "looked", ["email"]), "source": {"kind": "calculation"}} for m in n["look_up"]])
+        self.assertEqual(self.next(led)["next"]["step"], "report")  # named in the report; nobody is asked to remember a year
+
+    def test_cash_back_comes_from_the_card_itself(self):
+        led = ledger(card("local", rewards="cashback", segment="personal", opened_on="2025-01-01"),
+                     card("travel", rewards="points", segment="personal", opened_on="2025-01-01"))
+        self.archive(led, "local", "2025-01-01", NOW, [("2025-03-02", "GROCERY", "-40.00"), ("2025-03-20", "Statement Credit Adjustme", "60.50")])
+
+        def seen():
+            view = json.loads(json.dumps(led))
+            return report.build(view, TODAY, cs.local_inputs(view, self.root / "ledger.json", []))["page"]
+        ids = [m["id"] for m in seen()["missing"]]
+        self.assertIn("cash_back:2025:travel", ids)
+        self.assertNotIn("cash_back:2025:local", ids)
+        apply(led, [says("card:travel", "redeemed_value_2025", 9.39), says("card:travel", "redeemed_value_2026", 0)])
+        d = seen()
+        self.assertEqual(sorted(x["amount"] for x in d["money"]["2025"]["cashback"]), [9.39, 60.5])
+        self.assertFalse([m for m in d["missing"] if m["kind"] == "cash_back"])
+
+    def test_paid_trips_are_read_even_when_every_trip_has_a_price(self):
+        """A run once priced every award in economy while dozens of paid charges were still unread, and the report did not say so."""
+        led = ledger(card("local", rewards="cashback", segment="personal", opened_on="2025-01-01"), HYATT,
+                     [{"op": "add_redemption", "id": "far", "person": "me", "program": "world-of-hyatt", "booked_on": "2026-05-01", "points": 90000, "fees": 0,
+                       "status": "booked", "currency": "USD", "kind": "flight", "description": "Far flight", "cabin": "business", "hours": 9, "overnight": True,
+                       "normalized": 2000, "fallback": 600, "priced_cabin": "economy", "price_source": "estimate"}])
+        self.archive(led, "local", "2025-01-01", NOW, [("2026-03-02", "EXAMPLE AIRLINES", "-900.00"), ("2026-03-05", "BKG*BOOKING.COM HOTEL", "-300.00")])
+        look = says("question:paid:trips", "looked", ["email"])
+
+        def page():
+            view = json.loads(json.dumps(led))
+            return report.build(view, TODAY, cs.local_inputs(view, self.root / "ledger.json", []))
+        apply(led, [look])
+        kinds = {m["id"]: m for m in page()["page"]["missing"]}
+        self.assertEqual((kinds["paid:trips"]["find"], kinds["paid:trips"]["sites"]), ("paid", ["Booking.com"]))
+        cabin = kinds["cabin:overnight:business"]
+        self.assertIn("That is an assumption", cabin["text"])
+        self.assertEqual(cabin["options"], ["Business", "Premium economy", "Economy"])
+        for part in ("Far flight", "9 hours, overnight", "$2,000", "$600"):  # one real flight with its prices, not «which trips»
+            self.assertIn(part, cabin["ask"])
+        self.assertEqual([t["assumed"] for t in page()["page"]["trips"]], ["economy"])
+        apply(led, [says("paid_trip:x", "booking", {"kind": "flight", "status": "taken", "name": "Example Airlines", "cabin": "economy", "hours": 9,
+                                                    "overnight": True, "price": 900, "charges": ["2026-03-02 900.00", "2026-03-05 300.00"]})])
+        kinds = {m["id"] for m in page()["page"]["missing"]}
+        self.assertFalse(kinds & {"paid:trips", "cabin:overnight:business"}, kinds)
+
+    def test_a_free_night_is_not_booked_on_the_day_the_award_was_given(self):
+        led = ledger(HYATT, [{"op": "add_redemption", "id": "night", "person": "me", "program": "world-of-hyatt", "booked_on": "2025-10-18", "points": 0, "fees": 0,
+                              "status": "booked", "kind": "hotel", "description": "Hotel Example", "certificates": 1, "nights": 1, "starts_on": "2026-02-03", "ends_on": "2026-02-04"}])
+        rows = lambda text: {led["accounts"][0]["id"]: [{"date": "2025-10-18", "points": 0, "text": text, "type": None}]}
+        with mock.patch.object(pf, "histories", lambda _: rows("Award Redemption · Hotel Example")), mock.patch.object(pf, "account_rows", lambda rs: rs):
+            self.assertEqual([r["id"] for r in pf.certificate_dates(led)], ["night"])
+            apply(led, [{"op": "amend", "target": "redemptions", "id": "night", "field": "booked_on", "value": "2026-02-03", "reason": "No booking email"},
+                        {"op": "amend", "target": "redemptions", "id": "night", "field": "booked_approx", "value": True, "reason": "No booking email"}])
+            self.assertEqual(pf.certificate_dates(led), [])
+        self.assertEqual([t["year"] for t in report.build(led, TODAY)["page"]["trips"]], [2026])
+
+    def test_a_large_payment_without_a_trip_becomes_one_question(self):
+        def lost(i, name, charge):
+            return says(f"paid_trip:{i}", "booking", {"kind": "hotel", "status": "not_found", "name": name, "charges": [charge], "note": "email, calendar"})
+        led = ledger(HYATT, [lost("a", "Hotel Example", "2026-02-02 900.00"), lost("b", "Hotel Example", "2026-02-09 400.00"), lost("c", "Small Inn", "2026-03-03 90.00")])
+        got = {m["id"]: m for m in report.build(led, TODAY)["page"]["missing"]}
+        q = got["lost:hotel-example"]
+        self.assertIn("$900.00 on Feb 2, 2026 and $400.00 on Feb 9, 2026", q["ask"])
+        self.assertIn("Small Inn", got["paid:not-found"]["text"])
+        self.assertNotIn("Hotel Example", got["paid:not-found"]["text"])
+        self.assertIsNone(got["paid:not-found"]["ask"])
+
+    def test_what_is_found_about_a_partner_is_shown_and_asks_for_the_rest(self):
+        led = ledger(HYATT, [says("question:others:search", "looked", ["email"]),
+                             {"op": "add_person", "id": "p2", "name": "Ann", "consent": {"given": False, "found_in": ["email"]}},
+                             {"op": "add_redemption", "id": "hers", "person": "p2", "program": "world-of-hyatt", "booked_on": "2026-05-01", "points": 9000, "fees": 0, "status": "booked",
+                              "currency": "USD", "kind": "hotel", "description": "Sample Bay", "purpose": "rest", "nights": 1, "normalized": 200, "fallback": 200},
+                             {**says("found:p2/move", "trace", {"what": "points_moved", "program": "world-of-hyatt", "text": "5,000 points moved to Ann"}), "person": "p2"}])
+        plan(led, activity_read(), awards_read())
+        page = report.build(led, TODAY)["page"]
+        self.assertEqual((page["incomplete"], [t["person"] for t in page["trips"]]), (["Player 2"], ["Player 2"]))
+        n = self.next(led)["next"]
+        self.assertEqual((n["step"], [q["id"] for q in n["questions"]]), ("answers", ["connect:p2"]))
+        q = n["questions"][0]
+        self.assertIn("5,000 points moved to Player 2", q["ask"])
+        self.assertNotIn("Ann", q["ask"])
+        self.assertIn("I don't know", q["options"])
+        apply(led, [says("question:connect:p2", "answer", "Later")])
+        self.assertEqual(self.next(led)["next"]["step"], "report")
+        self.assertIn("connect:p2", [m["id"] for m in report.build(led, TODAY)["page"]["missing"]])  # still said to be incomplete
 
     def test_a_real_answer_ends_the_question(self):
         led = self.ready()
         apply(led, [says(f"benefit:summit/alaska-lounge-passes/{2026}", "actual_visits", 0),
                     {"op": "amend", "target": "cards", "id": "local", "field": "segment", "value": "business", "reason": "said so"},
                     {"op": "amend", "target": "cards", "id": "summit", "field": "held_from", "value": "2026-01-01", "reason": "said so"}])
-        ids = [q["id"] for q in self.next(led)["next"]["questions"]]
+        ids = [m["id"] for m in report.build(led, TODAY)["page"]["missing"]]
         self.assertFalse([i for i in ids if i.startswith(("lounge", "segment", "held"))], ids)
 
     def test_a_fee_on_the_card_is_proposed_once(self):
@@ -218,6 +343,42 @@ class CommandLine(unittest.TestCase):
         for skill in ("points", "collect"):
             text = (ROOT / "plugins/finerd-points/skills" / skill / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("## The goal is the finished report, and you lead", text)
+            self.assertIn("**Save without asking.**", text)
+            self.assertIn("**One round of sign-ins.**", text)
+
+    def test_what_is_read_is_saved_without_a_question(self):
+        files = [ROOT / "plugins/finerd-points/skills" / s / "SKILL.md" for s in ("points", "collect", "balances", "card-credits")]
+        files += [ROOT / "shared/references" / f for f in ("writes.md", "first-run.md", "email-senders.md", "card-archive.md")]
+        for f in files:
+            text = " ".join(f.read_text(encoding="utf-8").split())
+            for old in ("Is this right?", "Write on yes", "apply on yes", "ask for one yes", "You confirm the list",
+                        "confirms the list", "after the person's yes", "only after they agree"):
+                self.assertNotIn(old, text, f.name)
+        writes = " ".join((ROOT / "shared/references/writes.md").read_text(encoding="utf-8").split())
+        for kept in ("writes into another app", "removes a household member's data", "the person told you themselves"):
+            self.assertIn(kept, writes)  # these still wait for a yes
+
+
+class NeverUsed(unittest.TestCase):
+
+    def test_a_program_never_used_is_in_no_part_of_the_report(self):
+        led = ledger([*HYATT, {"op": "add_inventory", "id": "inn", "kind": "program", "label": "Inn Rewards", "person": "me", "found_by": "email"},
+                     {"op": "add_account", "id": "inn", "person": "me", "program": "inn-rewards", "nickname": "Inn Rewards", "unit": "points"}])
+        self.assertIn("Inn Rewards", report.to_markdown(report.build(led, TODAY)))
+        apply(led, [says("inventory:inn", "not_used", True)])
+        self.assertNotIn("Inn Rewards", report.to_markdown(report.build(led, TODAY)))
+        apply(led, [{**says("inventory:inn", "not_used", False), "as_of": "2026-12-10"}])
+        self.assertIn("Inn Rewards", report.to_markdown(report.build(led, TODAY)))
+
+    def test_a_program_with_a_balance_cannot_be_hidden(self):
+        led = ledger(HYATT)
+        apply(led, [says("inventory:hyatt", "not_used", True)])
+        self.assertIn("World of Hyatt", report.to_markdown(report.build(led, TODAY)))
+
+    def test_what_the_site_does_not_have_is_not_called_the_persons_choice(self):
+        led = ledger(HYATT)
+        apply(led, [{**says("inventory:hyatt", "skip", ["history", "awards"]), "source": {"kind": "program_page"}, "note": "the site shows no history"}])
+        self.assertIn("left out: the site shows no history", report.to_markdown(report.build(led, TODAY)))
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ The ledger is `<folder>/ledger.json` (default folder `~/finerd points`); every c
 **First run `ledger.py open --folder <folder>` and look at `progress.next`.** No ledger, or `setup`: go to the `points` skill
 and set it up now; the report is the end of that way, so do not stop at «there is no ledger». `read` or `decide`: something
 is still to be collected; say in one sentence what, and go on with it (`collect`), or build the report as it is if the person
-wants it now. `answers`: ask its questions as below. `report`: build and show it, without asking. Whatever the person asked,
+wants it now. `answers`: show the report, then ask its one question as below. `report`: build and show it, without asking. Whatever the person asked,
 end with the next step (`say`), never with «let me know what you want next».
 
 ## The report (shown after every collection and refresh)
@@ -33,18 +33,20 @@ the page gives a text to paste here; its lines end like `[1a2b3c4d5e fallback=50
 `python3 scripts/report_data.py --ledger <folder>/ledger.json --prices <file> > batch.json`, then preview, apply and
 build the report again. The old price stays in the trip's history, and the new one counts as given by the person.
 
-Before you show it, close the gaps the script lists under «Still missing» (`next` is `answers` while the person has not been
-asked):
+Before you show it, close the gaps the script lists under «Still missing» (`next` is `look_up` while
+something can still be found, and `answers` only after that):
 1. `python3 scripts/points_flow.py --ledger <folder>/ledger.json propose` compares the program histories of
    **every** household member with the recorded costs and trips. `proposals` are ready ledger operations: bought
    points whose card charge was found, annual fees found on the cards, and bookings without a trip. `questions` are for the person. Fill in the
    trips as in `references/year-in-review-formula.md` («The report page»), then preview and apply one batch.
 2. `python3 scripts/report_data.py --ledger <folder>/ledger.json --missed` lists charges on other cards that may have
    fitted a credit still unused. Check each against the credit's terms; record what holds as `missed_purchase`.
-3. Ask what only the person knows: `next.questions`, up to six at a time, in one message and in plain words (cash prices
-   they would have paid, lounge visits, phone cover, credits the bank did not show). Record the answers in one batch; what they
-   do not know is recorded as `question:<id>` `unknown`. Then ask the next ones, until `next` is `report`. Each input is in the table of that reference, with where it
-   comes from. What stays unknown is left empty and shown as missing.
+3. Find what is still missing yourself, as `references/finding-answers.md` says for each kind: trips paid with money and the
+   prices that follow from them, lounge visits, cards behind another sign-in, credits in wallets, dates. Never ask the person what
+   they would have paid, how often they were in a lounge or when they got a card.
+   Build and show the report, then ask the one question `next.questions` holds, with its options as buttons, record the answer, and take the
+   next one (`references/finding-answers.md`, «One question at a time»). What they do not know is recorded as `question:<id>` `unknown`. What stays
+   unknown is left empty and shown as missing.
 4. Build the report again.
 
 Show the markdown in its order: what is not read yet; balances with date and source; credits; deadlines and those

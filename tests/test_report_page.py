@@ -223,6 +223,75 @@ class Flow(unittest.TestCase):
         self.assertIsNone(pf.trip_proposals(trips)[0]["fallback"])
 
 
+class RealHistories(unittest.TestCase):
+    """What a run on real accounts asked needlessly (December 2026), with invented numbers and places."""
+
+    def bank(self):
+        led = household()
+        put(led, [{"op": "add_inventory", "id": "mr", "kind": "program", "label": "Membership Rewards", "person": "me"},
+                  {"op": "add_account", "id": "mr", "person": "me", "program": "amex-membership-rewards", "nickname": "MR", "unit": "points"}])
+        return led
+
+    def test_a_banks_transfers_and_paid_charges_are_not_trips(self):
+        led = self.bank()
+        history(led, "mr-site", "mr", [("2026-06-06", -200000, "AIR FRANCE (card ending 1)", None), ("2026-07-01", -320, "SOFTWARE STORE", None),
+                                       ("2026-07-02", -45000, "Travel booking, flight LIS-YUL", None)])
+        self.assertEqual([t["points"] for t in pf.missing_trips(led, TODAY)], [45000])
+
+    def test_an_unnamed_arrival_is_matched_to_the_banks_row(self):
+        led = self.bank()
+        put(led, [{"op": "add_inventory", "id": "ba", "kind": "program", "label": "Club", "person": "me"},
+                  {"op": "add_account", "id": "ba", "person": "me", "program": "british-airways-club", "nickname": "Club", "unit": "points"}])
+        history(led, "mr-site", "mr", [("2026-08-05", -200000, "BRITISH AIRWAYS (card ending 1)", None)])
+        history(led, "ba-site", "ba", [("2026-08-05", 260000, "Collection", None), ("2026-08-20", 500, "Collection", None)])
+        got = {r[1]: r[3] for r in pf.flow(led, TODAY)["rows"] if r[2] == "ba"}
+        self.assertEqual(got, {"transfer_bonus": 60000, "unsorted": 500})
+
+    def test_a_booking_changed_the_same_day_counts_once(self):
+        led = household()
+        nights = [("2026-06-24", -44000, "Redeemed points for stay on 2027-01-10", None), ("2026-06-24", -47000, "Redeemed points for stay on 2027-01-09", None),
+                  ("2026-06-24", -53000, "Redeemed points for stay on 2027-02-10", None), ("2026-06-24", -52000, "Redeemed points for stay on 2027-02-09", None),
+                  ("2026-06-24", 44000, "Stay reversal for 2027-01-10", None), ("2026-06-24", 47000, "Stay reversal for 2027-01-09", None)]
+        history(led, "hyatt-site", "hyatt", nights)
+        self.assertEqual([t["points"] for t in pf.missing_trips(led, TODAY)], [105000])
+
+    def test_a_booking_given_back_whole_is_no_trip(self):
+        led = household()
+        history(led, "hyatt-site", "hyatt", [("2026-06-24", -44000, "Award stay", None), ("2026-06-24", 44000, "Rollback: Award stay", None)])
+        self.assertEqual(pf.missing_trips(led, TODAY), [])
+
+    def test_a_card_purchase_at_a_points_seller_is_not_bought_points(self):
+        self.assertEqual(pf.classify("Hotel Points by Point 800 USA · 2X Points on All Transactions", bank=True), "personal_spend")
+        self.assertEqual(pf.classify("CORNER CAFE · 1x All Transactions", bank=True), "personal_spend")
+        self.assertEqual(pf.classify("POINTS.COM · Bilt accrual"), "moved")
+        self.assertEqual(pf.classify("AMERICAN EXPRESS MEMBERSHIP REWARD MILES"), "moved")
+        self.assertEqual(pf.classify("POINTS.COM instant points"), "purchased")
+
+    def test_bought_points_and_their_bonus_are_one_purchase(self):
+        led = household()
+        history(led, "hyatt-site", "hyatt", [("2026-09-02", 240000, "Points Purchase, Base", None), ("2026-09-02", 288000, "Points Purchase 120% Bonus", None)])
+        found = pf.purchases(led, [], TODAY)["problems"]
+        self.assertEqual([p["entry"]["points"] for p in found], [528000])
+
+    def test_an_answer_settles_a_question_and_not_knowing_keeps_it_named(self):
+        led = household()
+        history(led, "hyatt-site", "hyatt", [("2026-09-10", -12000, "Free night booking", "redemption"), ("2026-10-10", -13000, "Free night booking", "redemption")])
+        ids = [m["id"] for m in rd.build(led, CATALOG, TODAY)["missing"] if m["kind"] == "trip"]
+        self.assertEqual(len(ids), 2)
+        for i, value in zip(ids, ("the booking was given back", "unknown")):
+            put(led, [{"op": "observe", "subject": f"question:{i}", "field": "answer", "value": value, "source": {"kind": "person"},
+                       "as_of": "2026-11-01", "confidence": "confirmed"}])
+        self.assertEqual([m["id"] for m in rd.build(led, CATALOG, TODAY)["missing"] if m["kind"] == "trip"], ids[1:])
+
+    def test_days_before_the_history_starts_do_not_open_a_year(self):
+        led = household()
+        accounts, txns = transactions(led, [("shop", "2023-12-28", 40.0, "debit", "purchase", "GROCERY"), ("shop", "2026-02-01", 40.0, "debit", "purchase", "GROCERY")])
+        led["_meta"]["setup"]["history_from"] = "2023-01-01"
+        self.assertIn(2023, rd.build(led, CATALOG, TODAY, accounts, txns)["resultYears"])
+        led["_meta"]["setup"]["history_from"] = "2024-01-01"
+        self.assertNotIn(2023, rd.build(led, CATALOG, TODAY, accounts, txns)["resultYears"])
+
+
 class SmallRows(unittest.TestCase):
 
     def test_a_row_kept_as_a_sentence_still_counts(self):

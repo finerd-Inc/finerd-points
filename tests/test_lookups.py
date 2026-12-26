@@ -1,0 +1,269 @@
+"""What the person would have paid is found in what they paid before, and nobody is asked about it. Made-up data.
+python3 -m unittest discover -s tests"""
+import datetime as dt
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_progress import HYATT_ACC, HYATT_INV, HYATT_SRC, activity_read, apply, ledger, plan  # noqa: E402
+import fpledger as fl  # noqa: E402
+import lookups as lk  # noqa: E402
+
+TODAY = dt.date(2026, 12, 9)
+
+
+def paid(ident, **b):
+    b = {"kind": "hotel", "status": "taken", "name": f"Hotel {ident}", "nights": 1, "rooms": 1, "currency": "USD", **b}
+    return {"op": "observe", "subject": f"paid_trip:{ident}", "field": "booking", "value": b, "source": {"kind": "email", "name": "Booking email"},
+            "as_of": "2026-12-01", "confidence": "confirmed"}
+
+
+def trip(ident, **more):
+    return {"op": "add_redemption", "id": ident, "person": "me", "program": "world-of-hyatt", "booked_on": "2026-05-01", "points": 20000, "fees": 0,
+            "status": "booked", "currency": "USD", "kind": "hotel", "description": ident, **more}
+
+
+def charge(date, amount, merchant, ident="t1"):
+    return {"id": ident, "date": date, "amount": amount, "currency": "USD", "kind": "purchase", "direction": "debit", "merchant": merchant,
+            "description": merchant, "account_id": "card"}
+
+
+def row(date, amount, text):
+    return {"date": date, "amount": amount, "description": text, "status": "posted", "evidence": {"text": f"{date} {amount}", "where": "Activity", "method": "text"}}
+
+
+HOTELS = [paid("sleep", purpose="sleep", price=180, starts_on="2026-02-01", ends_on="2026-02-02", stars=4),
+          paid("rest", purpose="rest", price=1200, nights=3, starts_on="2026-03-01", ends_on="2026-03-04", stars=5)]
+
+
+class Prices(unittest.TestCase):
+
+    def test_the_level_depends_on_the_purpose(self):
+        hotels = lk.profile(ledger(HOTELS))["hotels"]
+        self.assertEqual((hotels["sleep"]["night_most"], hotels["rest"]["night_most"]), (180, 400))
+        self.assertEqual((hotels["sleep"]["stars"], hotels["rest"]["stars"]), (4, 5))
+
+    def test_a_hotel_at_their_level_is_worth_its_own_price_and_another_is_looked_up(self):
+        led = ledger(HOTELS, [trip("spa", purpose="rest", nights=2, normalized=700), trip("airport", purpose="sleep", nights=1, normalized=390)])
+        out = lk.prices(led, TODAY)
+        self.assertEqual({t["trip"]: t["do"] for t in out["trips"]}, {"spa": "same", "airport": "look_up"})
+        self.assertEqual(next(t for t in out["trips"] if t["trip"] == "airport")["level"]["stars"], 4)
+        apply(led, out["operations"])
+        self.assertEqual({r["id"]: r.get("fallback") for r in led["redemptions"]}, {"spa": 700, "airport": None})
+
+    def test_two_free_nights_on_one_date_are_two_rooms(self):
+        led = ledger(HOTELS, [trip("two", purpose="sleep", nights=1, certificates=2, points=0, normalized=340)])
+        self.assertEqual(lk.prices(led, TODAY)["trips"][0]["do"], "same")
+
+    def test_what_is_missing_first_is_named(self):
+        led = ledger(HOTELS, [trip("a"), trip("b", purpose="rest", nights=1)])
+        self.assertEqual({t["trip"]: t["do"] for t in lk.prices(led, TODAY)["trips"]}, {"a": "purpose", "b": "normalized"})
+
+    def test_a_price_the_person_gave_is_left_alone(self):
+        led = ledger(HOTELS, [trip("spa", purpose="rest", nights=2, normalized=700, price_source="person")])
+        self.assertEqual(lk.prices(led, TODAY), {"trips": [], "operations": []})
+
+    def test_guests_and_cancelled_bookings_say_nothing_about_taste(self):
+        led = ledger([paid("friend", purpose="sleep", price=900, for_guest=True), paid("off", purpose="sleep", price=900, status="cancelled")])
+        self.assertEqual(lk.profile(led)["hotels"], {})
+
+    def test_a_cabin_bought_only_with_points_is_not_what_they_would_pay_for(self):
+        flight = dict(kind="flight", cabin="business", hours=9, overnight=True, normalized=2000)
+        short = paid("hop", kind="flight", cabin="extra_legroom", hours=2, overnight=False, price=90)
+        seat = lambda *more: [(t["do"], t["cabin"]) for t in lk.prices(ledger([trip("one", **flight), trip("two", **flight)], list(more)), TODAY)["trips"]]  # noqa: E731
+        self.assertEqual(seat(paid("bed", purpose="sleep", price=90)), [("look_up", "economy")] * 2)
+        self.assertEqual(seat(short), [("look_up", "extra_legroom")] * 2)
+        self.assertEqual(seat(short, paid("far", kind="flight", cabin="business", hours=10, overnight=True, price=1900)), [("same", "business")] * 2)
+
+
+class PaidTrips(unittest.TestCase):
+
+    def test_a_recorded_booking_takes_its_charge_off_the_list(self):
+        txns = [charge("2026-02-01", 180.0, "HOTEL EXAMPLE"), charge("2026-02-01", 9.0, "HOTEL EXAMPLE", "t2"), charge("2026-02-03", 60.0, "GROCERY", "t3")]
+        led = ledger()
+        self.assertEqual([c["amount"] for c in lk.charges(led, txns, TODAY)], [180.0])
+        apply(led, [paid("x", price=180, purpose="sleep", charges=["2026-02-01 180.00"])])
+        self.assertEqual(lk.charges(led, txns, TODAY), [])
+
+    def test_a_wrong_booking_is_refused(self):
+        for wrong in ({"purpose": "fun"}, {"status": "maybe"}, {"guest_name": "Ann"}):
+            with self.assertRaises(fl.LedgerError):
+                apply(ledger(), [paid("x", **wrong)])
+
+    def history(self, *rows):
+        led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC])
+        plan(led, activity_read(rows=list(rows)))
+        return led
+
+    def test_a_paid_stay_in_the_hotel_history_needs_no_email(self):
+        led = self.history(row("2026-10-07", 2500, "Stay · Sample Bay Resort · Oct 4 to 2026-10-07"))
+        txns = [charge("2026-10-07", 900.0, "SAMPLE BAY RESORT"), charge("2026-10-06", 55.0, "SAMPLE BAY RESORT", "t2")]
+        got = lk.stays(led, txns, TODAY)
+        self.assertEqual([(b["starts_on"], b["nights"], b["price"]) for b in got], [("2026-10-04", 3, 900.0)])
+
+    def test_a_free_night_given_away_is_noticed(self):
+        led = self.history(row("2026-10-05", 0, "Gift · Free night Cat 1-4 · Award Gifted"), row("2026-10-04", 0, "Guest of Honor Gifting Credit"))
+        self.assertEqual([(g["date"], g["nights"]) for g in lk.gifts(led)], [("2026-10-05", 1)])
+
+
+class PaidFlights(unittest.TestCase):
+    FLIGHT = dict(kind="flight", cabin="business", hours=9, overnight=True, normalized=2000)
+
+    def test_a_low_cost_airline_needs_no_email(self):
+        led, txns = ledger(), [charge("2026-02-01", 80.5, "RYANAIR LTD"), charge("2026-02-02", 900.0, "EXAMPLE AIRLINES", "t2")]
+        apply(led, lk.low_cost(led, txns, TODAY))
+        self.assertEqual([c["amount"] for c in lk.charges(led, txns, TODAY)], [900.0])
+        self.assertEqual(lk.profile(led)["flights"]["short"]["cabin"], "economy")
+
+    def test_a_cabin_without_a_paid_flight_is_an_assumption_until_one_is_found(self):
+        led = ledger([trip("far", **self.FLIGHT, fallback=600, priced_cabin="economy")])
+        self.assertEqual(lk.assumed(led), {"far": ("economy", "none")})
+        self.assertEqual(lk.prices(led, TODAY)["trips"], [])
+        apply(led, [paid("day", kind="flight", cabin="economy", hours=10, overnight=False, price=440)])
+        self.assertEqual(lk.assumed(led), {"far": ("economy", "none")})  # a day in economy says nothing about a night
+        apply(led, [paid("night", kind="flight", cabin="economy", hours=10, overnight=True, price=440)])
+        self.assertEqual((lk.assumed(led), lk.prices(led, TODAY)["trips"]), ({}, []))
+
+    def test_a_better_cabin_found_later_brings_the_price_back(self):
+        led = ledger([paid("long", kind="flight", cabin="business", hours=8, overnight=True, price=2400)],
+                     [trip("far", **self.FLIGHT, fallback=600, priced_cabin="economy")])
+        out = lk.prices(led, TODAY)
+        self.assertEqual([(t["do"], t["cabin"]) for t in out["trips"]], [("same", "business")])
+        apply(led, out["operations"])
+        self.assertEqual([(r["fallback"], r["priced_cabin"]) for r in led["redemptions"]], [(2000, "business")])
+        self.assertEqual(lk.prices(led, TODAY)["trips"], [])
+
+    def test_a_charge_searched_in_vain_is_settled_only_with_the_places(self):
+        self.assertIn("places", lk.check_booking({"status": "not_found", "charges": ["2026-02-02 900.00"]}))
+        led, txns = ledger(), [charge("2026-02-02", 900.0, "EXAMPLE AIRLINES")]
+        apply(led, [paid("lost", kind="flight", name="Example Airlines", status="not_found", charges=["2026-02-02 900.00"], note="email, calendar, airline account")])
+        self.assertEqual((lk.charges(led, txns, TODAY), len(lk.not_found(led)), lk.profile(led)["flights"]), ([], 1, {}))
+
+    def test_what_is_found_later_completes_a_stay(self):
+        led = ledger([paid("a", purpose="sleep")])
+        apply(led, [{**paid("a", purpose="sleep", price=150), "confidence": "likely"}])
+        self.assertEqual([b.get("price") for b in lk.bookings(led)], [150])
+
+
+class Sellers(unittest.TestCase):
+    def test_a_booking_site_that_names_what_it_sold(self):
+        self.assertEqual([lk.kind_of({"description": d}) for d in ("BKG*BOOKING.COM FLIGHT", "Hotel at Booking.com", "Hilton Honors by Point", "Hilton Honors by Points", "HILTON PARIS")],
+                         ["flight", "hotel", None, None, "hotel"])
+
+    def test_the_question_names_the_program_the_seller_named(self):
+        import report_data as rd
+        names = rd.Names(ledger(), {"valuations": {"programs": {"hilton-honors": {"name": "Hilton Honors"}}}})
+        t = {"description": "Hilton Hotels", "merchant": "Hilton Honors by Point", "amount": 640.0, "date": "2026-03-01"}
+        q = rd._seller_question(t, ledger(), names)
+        self.assertTrue(q.startswith("Hilton Honors points were bought for $640.00"), q)
+        self.assertIn("Which program", rd._seller_question({**t, "merchant": "POINTS.COM"}, ledger(), names))
+
+
+class ShortHistories(unittest.TestCase):
+
+    def test_a_stay_without_a_payment_is_asked_about_until_the_points_are_found(self):
+        stay = paid("city", status="no_payment", name="Hotel City", starts_on="2025-09-10", ends_on="2025-09-13")
+        led = ledger([stay])
+        self.assertEqual([b["name"] for b in lk.unexplained(led)], ["Hotel City"])
+        self.assertEqual(lk.profile(led).get("hotels", []) or [], [])
+        apply(led, [trip("hotel-city", starts_on="2025-09-10", ends_on="2025-09-13")])
+        self.assertEqual(lk.unexplained(led), [])
+        self.assertIn("no_payment is a hotel stay", lk.check_booking({"kind": "hotel", "status": "no_payment", "name": "Hotel City"}))
+
+    def test_a_site_with_twelve_months_leaves_a_gap_that_is_searched(self):
+        led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC])
+        plan(led, activity_read(covered=["2025-12-09", "2026-12-09"]))
+        self.assertEqual([h["shown_from"] for h in lk.short_histories(led)], ["2025-12-09"])
+        led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC])
+        plan(led, activity_read())
+        self.assertEqual(lk.short_histories(led), [])
+
+
+def award(ident, cabin, hours, overnight, **more):
+    return trip(ident, kind="flight", cabin=cabin, hours=hours, overnight=overnight, **{"normalized": 2000, "description": f"{ident} · {cabin}", **more})
+
+
+class CabinPattern(unittest.TestCase):
+    """Economy by day up to eight hours, premium economy a little above, a bed for the night or much longer."""
+    AWARDS = [award("day9", "premium_economy", 9, False), award("day14", "business", 14, False), award("night7", "business", 7.5, True), award("night14", "business", 14, True),
+              award("friend", "business", 24, True, for_guest=True), award("day7", "business", 7, False)]
+    MONEY = [paid("day8", kind="flight", cabin="economy", hours=8.1, overnight=False, price=440), paid("seat", kind="flight", cabin="extra_legroom", hours=6.2, overnight=False, price=570)]
+    HOTEL = [paid("spa", purpose="rest", price=900, nights=2, stars=4)]
+
+    def cabins(self, *money):
+        led = ledger(self.AWARDS, list(money))
+        return {r["id"]: lk.cabin_without_points(led, r) for r in led["redemptions"]}
+
+    def test_length_and_night_decide_the_cabin(self):
+        got = self.cabins(*self.MONEY, *self.HOTEL)
+        self.assertEqual(got["day7"], ("economy", "paid"))
+        self.assertEqual(got["day9"], ("premium_economy", "points"))
+        self.assertEqual({got[k] for k in ("day14", "night7", "night14", "friend")}, {("business", "points")})
+
+    def test_without_spending_on_comfort_a_seat_on_points_is_a_treat(self):
+        got = self.cabins(self.MONEY[0])
+        self.assertEqual({v for k, v in got.items() if k != "day7"}, {("economy", "none")})
+
+    def test_one_answer_holds_for_all_flights_of_the_kind(self):
+        led = ledger(self.AWARDS, self.MONEY, self.HOTEL)
+        apply(led, [{"op": "observe", "subject": "question:cabin:overnight:business", "field": "answer", "value": "Premium economy", "source": {"kind": "person"},
+                     "as_of": "2026-12-09", "confidence": "confirmed"}])
+        got = {r["id"]: lk.cabin_without_points(led, r) for r in led["redemptions"]}
+        self.assertEqual({got[k] for k in ("night7", "night14", "friend")}, {("premium_economy", "said")})
+        self.assertEqual(got["day14"], ("business", "points"))
+        self.assertNotIn("night7", lk.assumed(led))
+
+
+class SomebodyElse(unittest.TestCase):
+    P2 = {"op": "add_person", "id": "p2", "name": "Ann", "consent": {"given": False, "found_in": ["email"]}}
+
+    def trace(self, person="p2", **more):
+        return {"op": "observe", "subject": "found:p2/move", "field": "trace", "person": person, "as_of": "2026-12-01", "confidence": "confirmed", "source": {"kind": "email"},
+                "value": {"what": "points_moved", "program": "world-of-hyatt", "text": "5,000 points moved to Ann", **more}}
+
+    def test_found_but_not_connected_opens_no_account(self):
+        account = {"op": "add_account", "id": "theirs", "person": "p2", "program": "world-of-hyatt", "nickname": "Hyatt", "unit": "points"}
+        led = ledger([self.P2, self.trace(), {**trip("x"), "person": "p2"}])
+        self.assertEqual([p["id"] for p in lk.not_connected(led)], ["p2"])
+        self.assertEqual(len(lk.traces(led, "p2")), 1)
+        for op in (account, {"op": "add_card", "id": "c", "person": "p2", "nickname": "Card"},
+                   {"op": "add_inventory", "id": "i", "kind": "program", "label": "Hyatt", "person": "p2"}):
+            with self.assertRaises(fl.LedgerError):
+                apply(led, [op])
+        with self.assertRaises(fl.LedgerError):
+            apply(ledger(), [self.P2, account])
+        apply(led, [{"op": "connect_person", "person": "p2", "on": "2026-12-09"}, account])
+        self.assertEqual(lk.not_connected(led), [])
+
+    def test_a_person_needs_consent_or_a_place_where_they_were_found(self):
+        for consent in ({"given": False}, {"given": False, "found_in": []}, {}):
+            with self.assertRaises(fl.LedgerError):
+                apply(ledger(), [{**self.P2, "consent": consent}])
+
+    def test_a_wrong_trace_is_refused(self):
+        led = ledger([self.P2])
+        for op in (self.trace(person="me"), self.trace(what="gossip"), self.trace(text=""), self.trace(member_number="1")):
+            with self.assertRaises(fl.LedgerError):
+                apply(led, [op])
+
+    def test_nights_between_flights_without_a_hotel_are_noticed(self):
+        fly = lambda i, route, day, **k: paid(i, kind="flight", cabin="economy", route=route, starts_on=day, hours=4, overnight=False, **k)  # noqa: E731
+        led = ledger([fly("a", "BCN–MLE", "2026-03-01"), fly("b", "MLE–DOH–BCN", "2026-03-06"), fly("c", "BCN–LIS", "2026-03-10"), fly("d", "LIS–BCN", "2026-03-12"),
+                      paid("lis", purpose="base", starts_on="2026-03-10", ends_on="2026-03-12", nights=2, price=300)])
+        self.assertEqual([(g["place"], g["from"], g["nights"]) for g in lk.nights_without_a_stay(led)], [("MLE", "2026-03-01", 5)])
+
+    def test_a_booking_in_another_account_is_settled_only_with_the_page_that_was_read(self):
+        self.assertIn("other_account", lk.check_booking({"kind": "hotel", "status": "other_account", "charges": ["2026-02-02 900.00"]}))
+
+
+class Texts(unittest.TestCase):
+
+    def test_every_way_to_an_answer_is_described(self):
+        import progress as pg
+        text = (Path(__file__).resolve().parent.parent / "shared/references/finding-answers.md").read_text(encoding="utf-8")
+        self.assertEqual([k for k in pg.FIND if f"`{k}`" not in text], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

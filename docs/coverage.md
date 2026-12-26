@@ -17,7 +17,7 @@ Updated with every release. «Tested» means used on real data or a probe on tha
 
 Credits that live inside a merchant app or on a hotel bill never appear as bank transactions
 (for example Uber Cash, hotel collection credits, IHG food-and-beverage vouchers). finerd points
-asks the person about them and records the answer with its source.
+looks in the wallet or app itself, and names in the report what it could not find.
 
 ## Platforms
 

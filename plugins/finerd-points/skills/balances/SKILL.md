@@ -17,11 +17,11 @@ The ledger is `<folder>/ledger.json` (default folder `~/finerd points`); scripts
   `references/email-senders.md`, a statement, or the person's words. A program's own site is read only
   by `collect`, which takes the balance, the history and the awards in one visit.
 - **Outputs:** a table: program, balance, as of, source, notes (stale, sources disagree, expiry).
-- **Side effects:** new balance observations, after one preview.
+- **Side effects:** new balance observations in the ledger.
 - **Stops when:** no ledger; input carries member numbers, passwords or codes (ask to remove).
 
 When the answer is given, `ledger.py progress --folder <folder>` says whether the full report still misses something. If so,
-end with its `next.say` in one sentence and go on with it when the person agrees.
+end with its `next.say` in one sentence and go on with it.
 
 ## Steps
 1. Show what the ledger knows: `python3 scripts/balances.py --ledger <folder>/ledger.json --format md`.
@@ -35,7 +35,7 @@ end with its `next.say` in one sentence and go on with it when the person agrees
 3. Balances are matched to ledger programs by the finance-app account id (set `finance_link` on the
    program with `amend` if it is missing), else by program or nickname. Show anything `unmatched`
    and ask which program it is. If nothing is proposed, there is nothing new to record.
-4. Preview `bal-batch.json` with `ledger.py preview --folder <folder> --batch bal-batch.json`, apply on yes, show the table again.
+4. Preview `bal-batch.json` with `ledger.py preview --folder <folder> --batch bal-batch.json`, check and apply it (`writes.md`, 4), show the table again.
 
 The latest date wins; on the same date the stronger source wins and the other value is shown as a
 disagreement. A value from an aggregator (AwardWallet) is shown only with its own age and never

@@ -34,6 +34,7 @@ SITE_KINDS = ("program_page", "program_api")
 
 
 def table(led, today):
+    led = fl.without_unused(led)
     stale_days = led["_meta"]["settings"].get("stale_after_days", 30)
     obs = fl.active_observations(led)
     rows = []
