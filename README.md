@@ -11,7 +11,7 @@ Ask Claude or ChatGPT on your computer (macOS) to do it, with this link:
 | You want | Send |
 |---|---|
 | Your points report | `Install https://github.com/finerd-Inc/finerd-points and make my points report` |
-| A file with your points for your partner's report | `Install https://github.com/finerd-Inc/finerd-points and make a points file for my partner` |
+| A file with your points for your partner's report | `Install https://github.com/finerd-Inc/finerd-points and make a points file for my partner, in US dollars` (the currency of your partner's report) |
 
 Use an app that can run commands on your computer: the Code tab of the Claude desktop app, Claude Code, or the ChatGPT desktop app with
 a folder open. A chat in a browser or on a phone cannot install it. The app asks you to approve the installation; later you sign in to your
