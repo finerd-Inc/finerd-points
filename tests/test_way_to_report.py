@@ -96,7 +96,8 @@ class Steps(Folder):
     def test_a_program_the_cards_earn_in_is_named(self):
         led = ledger(card("gold", "amex-gold"))
         n = pg.progress(led, CATALOG)["next"]
-        self.assertEqual((n["step"], n["programs"], n["waits_for"]), ("inventory", ["amex-membership-rewards"], "person"))
+        self.assertEqual((n["step"], n["programs"], n["waits_for"]), ("inventory", ["amex-membership-rewards"], None))
+        self.assertNotIn("say", n)  # it is added, not asked about
         apply(led, [says("inventory:gold", "skip", ["rewards_program"])])
         self.assertEqual(pg.progress(led, CATALOG)["next"]["step"], "read")
 
@@ -106,7 +107,22 @@ class Steps(Folder):
             {**HYATT_ACC, "id": "mr", "program": "amex-membership-rewards"}], [HYATT_INV, HYATT_ACC])
         n = pg.progress(led, CATALOG)["next"]
         self.assertEqual(n["same_visit"], ["platinum", "mr"])
-        self.assertIn("Next is American Express", n["say"])
+        self.assertEqual([(s["site"], s["items"]) for s in n["sign_ins"]],
+                         [("World of Hyatt", ["hyatt"]), ("American Express", ["gold", "platinum", "mr"])])
+
+    def test_all_sign_ins_are_asked_for_at_once(self):
+        led = ledger(card("gold", "amex-gold") + [
+            {"op": "add_inventory", "id": "mr", "kind": "program", "label": "Membership Rewards", "person": "me"},
+            {**HYATT_ACC, "id": "mr", "program": "amex-membership-rewards"}], HYATT)
+        n = pg.progress(led, CATALOG)["next"]
+        self.assertIn("2 sites", n["say"])
+        self.assertIn("World of Hyatt and American Express", n["say"])  # the bank is last: it signs people out first
+        self.assertEqual([(s["host"], s["bank"]) for s in n["sign_ins"]],
+                         [("www.hyatt.com", False), ("www.americanexpress.com", True)])
+        self.assertEqual(sum(len(s["items"]) for s in n["sign_ins"]), len(pg.progress(led, CATALOG)["left"]))
+        plan(led, activity_read(), awards_read())  # Hyatt is read: one sign-in is left, and Hyatt is not named again
+        n = pg.progress(led, CATALOG)["next"]
+        self.assertIn("One sign-in is left: American Express", n["say"])
         self.assertNotIn("Hyatt", n["say"])
 
     def test_every_step_says_who_acts(self):
@@ -218,6 +234,20 @@ class CommandLine(unittest.TestCase):
         for skill in ("points", "collect"):
             text = (ROOT / "plugins/finerd-points/skills" / skill / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("## The goal is the finished report, and you lead", text)
+            self.assertIn("**Save without asking.**", text)
+            self.assertIn("**One round of sign-ins.**", text)
+
+    def test_what_is_read_is_saved_without_a_question(self):
+        files = [ROOT / "plugins/finerd-points/skills" / s / "SKILL.md" for s in ("points", "collect", "balances", "card-credits")]
+        files += [ROOT / "shared/references" / f for f in ("writes.md", "first-run.md", "email-senders.md", "card-archive.md")]
+        for f in files:
+            text = " ".join(f.read_text(encoding="utf-8").split())
+            for old in ("Is this right?", "Write on yes", "apply on yes", "ask for one yes", "You confirm the list",
+                        "confirms the list", "after the person's yes", "only after they agree"):
+                self.assertNotIn(old, text, f.name)
+        writes = " ".join((ROOT / "shared/references/writes.md").read_text(encoding="utf-8").split())
+        for kept in ("writes into another app", "removes a household member's data", "the person told you themselves"):
+            self.assertIn(kept, writes)  # these still wait for a yes
 
 
 if __name__ == "__main__":

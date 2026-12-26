@@ -18,8 +18,8 @@ Read `references/writes.md` before any change and `references/ledger-format.md` 
 - **Inputs:** what the person says or pastes; their ledger; read-only connectors they connected
   (mail for program discovery, a finance app, Sheets).
 - **Outputs:** the ledger folder and ledger; the inventory; plain-language answers.
-- **Side effects:** creating the ledger folder the person chose; ledger writes they approved in one
-  preview.
+- **Side effects:** creating the ledger folder the person chose; ledger writes for what they asked,
+  each checked in a preview first.
 - **Stops when:** the person declines; the ledger folder cannot be reached (limited mode); input holds
   card numbers, passwords, codes, keys, member or ID numbers (ask the person to remove them); a script
   refuses (show its message as it is).
@@ -39,12 +39,16 @@ Not in this version: status forecasts, «keep or cancel this card», unattended 
 already made, and nothing in the ledger can answer it.
 
 From the first message until the report is shown, you run this as one task: collect everything into the folder, then
-build the report. The person signs in, answers and says yes; they never have to ask what is next.
+build the report. The person signs in and answers; they never have to ask what is next, and they approve no list and no save.
 - `ledger.py open`, `progress` and every `apply` print `next`: `do` is for you, `say` is for the person (in their
   language), `waits_for` tells who acts. `null`: do it now, without asking whether to. `"person"`: end your message with
   what `say` asks. Never end with «what would you like to do next?» or with a list of things they could ask you.
-- Put the preview of one source and the next sign-in in the same message («Is this right? If yes, open … next»), so one
-  answer moves two steps.
+- **Save without asking.** Asking for the report is the approval to save what you read in the person's own ledger
+  (`references/writes.md`, 4). Check each preview yourself, apply it, and say in one sentence what was saved.
+- **One round of sign-ins.** `next.sign_ins` lists every site still to be read. Open them all, each in its own tab, and
+  look which are signed in already. Name the others in ONE message, never one sign-in at a time, and read the open ones
+  meanwhile. When the person is in, read the banks first: they sign people out within minutes.
+- **One question at the end.** Whether a program, bank or card is missing is asked once, together with the finished report.
 - After a break, in a new conversation or in another app: `open` first, then straight on with `next`. The ledger knows
   where you stopped; do not ask the person.
 - «Not now» or a site that is down: go on with the next one in `left` and come back to it at the end. A part the person
@@ -92,8 +96,9 @@ build the report. The person signs in, answers and says yes; they never have to 
    Do not look in a finance app for this list, even when one is connected: a bank's own site shows the cards
    the email missed, and `collect` adds them. Only when nothing is connected or nothing was found, ask in one question for every loyalty program and every credit
    card (also those without a fee, and business cards).
-6. **Show one list** and ask for one yes (prepare the batch of step 7 first, so that this yes covers it): what you found, where from, and apart from it what is uncertain. In the same question invite any bank or program that never
-   wrote to them: only they know it. Each confirmed
+6. **Save what you found, without asking whether the list is right.** The sites themselves show it: an account that does
+   not exist is recorded as `skip` when its site says so. An uncertain one (`email-senders.md`) is not added now; name it in the
+   one question at the end. Each found
    one becomes an `add_inventory` item with its owner (`found_by`: `email`, `person`, or `source` for a spreadsheet or AwardWallet); a
    program also gets `add_account` with the same id (its balances are observed on `account:<id>`), and a card gets
    `add_card` with the same id (so what its own site shows reaches the credit calculator) (match the catalog,
@@ -101,10 +106,10 @@ build the report. The person signs in, answers and says yes; they never have to 
    an `add_inventory` item of kind `bank`: its page shows which cards there are. In the same batch add the program each card earns in
    (`rewards_program` in its catalog file), and say so. Do not ask for opening dates, anniversaries or missing cards:
    the bank's own page shows them. Never card numbers.
-7. One batch file, `ledger.py preview --folder <folder> --batch setup.json`, show it, then
+7. One batch file, `ledger.py preview --folder <folder> --batch setup.json`, check it yourself, then at once
    `ledger.py apply --folder <folder> --batch setup.json --confirm <hash>`.
-8. **Go on to the first sign-in in the same message as the list:** open the site in the person's browser, so that one
-   answer («yes, and I am in») moves both steps. `apply` prints `progress.next`: end with its `say` and hand over
+8. **Go straight on to the sign-ins:** say in one sentence what you found, and open every site of `next.sign_ins` in the
+   person's browser, with one message that names those that need a sign-in. `apply` prints `progress.next`: end with its `say` and hand over
    to `collect`. From then on every write prints the next step, until the report is shown.
 
 ### Record shapes

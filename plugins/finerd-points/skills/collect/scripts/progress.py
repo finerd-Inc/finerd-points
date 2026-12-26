@@ -296,6 +296,18 @@ def _site(item, card, account, catalog):
     return own[0] if own else None
 
 
+def _sign_ins(todo, whose, host):
+    """Every site still to be read, once each: [{site, host, items, bank}]. Programs first, banks last: a bank signs the
+    person out within minutes, so its sign-in should be the freshest."""
+    out = {}
+    for i in todo:
+        key = i["login"] or ("", i["id"])
+        s = out.setdefault(key, {"site": i["login"][0] if i["login"] else whose(i), "host": None, "items": [], "bank": bool(i["login"])})
+        s["items"].append(i["id"])
+        s["host"] = s["host"] or host(i)
+    return sorted(out.values(), key=lambda s: s["bank"])
+
+
 def _unlisted(led, catalog, obs):
     """Programs the person's own cards earn in and nobody listed: [(card, program id)]."""
     have = {(a["program"], a["person"]) for a in led.get("accounts", [])}
@@ -378,28 +390,30 @@ def progress(led, catalog=None, today=None, archive_known=True):
     elif not items:
         nxt = _step("inventory", "Find the person's programs and cards yourself, do not ask for a list, nor whether you may look. Before you write "
                     "to the person, look in their connected email (`references/email-senders.md`: senders and dates only), not in a finance app: "
-                    "a bank's own site shows the cards the email missed. Then show one list of what you found, what is uncertain apart, and invite any bank or program that never wrote to them, as the preview of the "
-                    "batch that adds it, and in the same message open the first site. Say in one sentence where you looked. Only "
+                    "a bank's own site shows the cards the email missed. Save what you found at once, without asking whether the list is right; keep "
+                    "the uncertain ones for the question at the end. Say in one sentence what you found and where, and go on. Only "
                     "when nothing is connected, or nothing was found, ask `ask_instead`.",
                     ask_instead="Which loyalty programs and which credit cards do you have? List them all, also the ones you rarely use.")
     elif unlisted:
         names = [f"{c['nickname']} earns {_program(p, catalog)}" for c, p in unlisted]
         nxt = _step("inventory", f"Not on the person's list, but their cards earn there: {'; '.join(p for _, p in unlisted)}. Add each to "
-                    f"the inventory with `add_account` in the next batch and tell the person. Where they say no such account exists, "
-                    f"record `inventory:<card id>` `skip` [\"rewards_program\"] (`record-shapes.md`).",
-                    f"{_names(names)}. I will add {'it' if len(names) == 1 else 'them'} to your list, so the report has those points too. "
-                    f"Is there any other program or card I should know about?", programs=[p for _, p in unlisted])
+                    f"the inventory with `add_account` now, without asking, and say it in one sentence ({_names(names)}). Where the site or the "
+                    f"person says that no such account exists, record `inventory:<card id>` `skip` [\"rewards_program\"] (`record-shapes.md`).",
+                    programs=[p for _, p in unlisted])
     elif todo:
         i = todo[0]
         visit = [i] + [x for x in todo[1:] if i["login"] and x["login"] == i["login"]]
         site = i["login"][0] if i["login"] else whose(i)
         host = _site(next(x for x in led["inventory"] if x["id"] == i["id"]), cards.get(i["id"]), accounts.get(i["id"]), catalog)
         cut = [f"{PART_WORDS[k]} — {i['parts'][k]['why'].rstrip('.')}" for k in i["left"] if i["parts"][k].get("unfinished")]
-        parts = lambda x: _names([PART_WORDS[k] for k in x["left"]])  # noqa: E731
-        what = f"its {parts(i)}" if site == whose(i) else "; ".join(f"{whose(x)}: {parts(x)}" for x in visit)
+        signs = _sign_ins(todo, whose, lambda x: _site(next(y for y in led["inventory"] if y["id"] == x["id"]), cards.get(x["id"]),
+                                                      accounts.get(x["id"]), catalog))
+        names = [s["site"] for s in signs]
         nxt = _step("read", f"Read {i['label']} ({', '.join(PART_WORDS[k] for k in i['left'])}) with the `collect` skill: open "
                     + (f"https://{host}" if host else "the site (its address from the person)") + " in the person's own browser "
-                    f"when you can reach it; they sign in. Name the source account's `inventory` as {i['id']!r} so this read counts."
+                    f"when you can reach it. Ask for all sign-ins at once: open every site of `sign_ins` in its own tab, see which are signed in "
+                    f"already, and send `say` once, naming only the others. A site that is signed in is read and saved now, without asking or "
+                    f"waiting; banks first, they sign people out within minutes. Close each tab when its site is saved. Name the source account's `inventory` as {i['id']!r} so this read counts."
                     + "".join(f" {PART_WORDS[k].capitalize()}: {HOW[k]}." for k in HOW if any(k in x["left"] for x in visit))
                     + (f" Behind the same sign-in, read in the same visit: {'; '.join(x['id'] + ' (' + ', '.join(x['left']) + ')' for x in visit[1:])}."
                        if visit[1:] else "")
@@ -407,16 +421,18 @@ def progress(led, catalog=None, today=None, archive_known=True):
                        f"(history back to {hf}); rows already in the ledger are matched, not added twice." if cut else "")
                     + " What the site does not have, or the person does not want read, is recorded as skipped (`record-shapes.md`), "
                       "so nobody asks again; «not now» is not a skip: go on with the next one in `left`.",
-                    f"{len(items) - len(todo)} of {len(items)} are done. Next is {site}: please sign in there in your browser and tell me "
-                    f"when you are in. I will read {what}."
-                    + (f" If you have more than one sign-in at {site}, start with any; the others come after it." if i["login"] else ""),
-                    site=host, item=i["id"], label=i["label"], parts=i["left"], same_visit=[x["id"] for x in visit[1:]])
+                    f"{len(items) - len(todo)} of {len(items)} are done. "
+                    + (f"Please sign in to these {len(names)} sites in your browser, all in one go, and tell me when you are done: {_names(names)}. "
+                       "Leave out any you cannot open now." if len(names) > 1 else
+                       f"One sign-in is left: {names[0]}. Please sign in there in your browser and tell me when you are in.")
+                    + (" If you have more than one sign-in at a bank, start with any; I will ask for the others together." if any(s["bank"] for s in signs) else ""),
+                    sign_ins=signs, site=host, item=i["id"], label=i["label"], parts=i["left"], same_visit=[x["id"] for x in visit[1:]])
     else:
         have = "; ".join(f"{w}: {', '.join(i['label'] for i in items if i['kind'] == k) or 'none'}"
                          for k, w in (("program", "programs"), ("card", "cards")))
         nxt = _step("report", f"Everything in the inventory is read or left out by the person ({have}). Build the full report "
-                    f"(`points-reports`) and show it now, without asking; then ask which other loyalty programs and credit cards the "
-                    f"person has: each one joins the inventory and is read next."
+                    f"(`points-reports`) and show it now, without asking; then ask once whether any other loyalty program, bank or credit "
+                    f"card is missing, naming the uncertain ones from the email: each one joins the inventory and is read next."
                     + (f" Read only partly: {'; '.join(partly)}; the report says why." if partly else ""))
     return {"history_from": hf, "items": items, "read": len(items) - len(todo), "total": len(items),
             "conflicts": conflicts,

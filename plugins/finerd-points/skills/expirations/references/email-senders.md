@@ -22,12 +22,13 @@ view without it.
   left out unless that person agreed.
 - **Judge each one.** Likely an account: the program's own name or an account, statement, transaction or code sender.
   Uncertain: only a newsletter, a hotel or a person at the company, or bookings. A sender proves nothing
-  (it can be forged, and marketing goes to people who are not members): the person confirms the list before
-  anything is recorded, and the uncertain ones are named apart, not added.
+  (it can be forged, and marketing goes to people who are not members), but its site will: add the likely ones without
+  asking, and keep the uncertain ones for the one question at the end.
 - What the email cannot show: most cards, and programs that never write. Add each bank that wrote as a `bank`
   item (`record-shapes.md`): `next` then leads to its page, which lists every card behind that sign-in.
 
-**2. Reading a program email the person asks you to read** (`balances`, `expirations`): only these
+**2. Reading a program email** that the person asks you to read (`balances`, `expirations`), or the booking email of an
+award trip already in a program's history (`collect`; search the program's senders around the booking date): only these
 fields — program, member nickname (never the member number), balance with its date, expiry date and
 rule, certificate type and expiry, status tier and progress, redemption points, fees and route or
 property. Never read other mail. Never fetch a one-time code from email.

@@ -33,12 +33,12 @@ on a phone cannot reach a folder on your computer.
 
 Start with «Make my points report». You need no history and no account anywhere. The skill sets up one folder for
 your ledger (default `~/finerd points`) and finds your programs and cards itself: if your email is connected, from the
-senders and dates of program emails (no message is opened). You confirm the list, and each bank's own site adds the
-cards the email missed. With no email connected, it asks you for it. History is collected from 1 January of last year unless you ask for another date. Then it leads you one site at a time: you
-open the site and sign in yourself; your AI reads the balance, the history and the awards (free
-nights, upgrades, certificates) or the card's credits, shows you what it found, and after your yes keeps
-it in the ledger. The ledger itself remembers what is still to read, so a new chat, in any app, picks
-up where the last one stopped. When everything is read, you see the full report; until then the
+senders and dates of program emails (no message is opened). It asks for no approval of the list: each bank's own site adds the
+cards the email missed. With no email connected, it asks you for it. History is collected from 1 January of last year unless you ask for another date. Then it opens all the sites and gives you one list of
+those that need you to sign in; your AI reads the balance, the history and the awards (free
+nights, upgrades, certificates) or the card's credits, and saves
+them in your ledger, telling you what it saved. The ledger itself remembers what is still to read, so a new chat, in any app, picks
+up where the last one stopped. When everything is read, you see the full report and are asked once whether anything is missing; until then the
 report names what it still leaves out. Later, «refresh my points» repeats it for the sites you open
 again.
 
@@ -52,12 +52,12 @@ A finance app can be connected but is not needed.
 
 ## Skills
 
-| Skill | Does | Reads | Writes (only after you approve one preview) |
+| Skill | Does | Reads | Writes |
 |---|---|---|---|
 | `points` | Sets up the ledger folder and your list of programs and cards; corrections; export | Senders and dates of program emails, if your email is connected; what you say | Your ledger |
 | `collect` | Reads whatever you open and turns it into ledger records with evidence; shows the report | Pages you open and sign in to; statements, CSV, sheets, program emails you give it | Your ledger |
 | `card-credits` | Credits used, open, left, by when | Your ledger (the issuer's benefits page as read by `collect`); a finance app or CSV if you have one | Your ledger |
-| `expirations` | Deadlines for credits, points, certificates, sign-up bonuses | Your ledger; the credits result | Your calendar (private events) and your ledger |
+| `expirations` | Deadlines for credits, points, certificates, sign-up bonuses | Your ledger; the credits result | Your calendar (private events, after you approve the list) and your ledger |
 | `balances` | Balances with date and source | Your ledger; a finance app, statements or program emails | Your ledger |
 | `points-reports` | The report; Year in Review; comparison with your own sheet | Your ledger | A report file in the ledger folder |
 | `facts-check` | Checks the card and program catalog against current sources (maintainers) | The catalog; pages your AI's web search returns on request | Nothing (a diff for a pull request) |
@@ -73,7 +73,7 @@ A finance app can be connected but is not needed.
   credits, certificates, statements; never profile, payment, security or message pages. Your AI
   necessarily sees the whole page, including numbers the skills do not keep. Files, sheets and program
   emails you give it. If your email is connected, the senders and dates of program emails, to find your
-  programs (no message is opened; say no and it asks you instead). A finance app only if you connect one.
+  programs (no message is opened; say no and it asks you instead), and the booking emails of trips you paid with points. A finance app only if you connect one.
 - **Never does on a site:** pay, redeem, transfer, book, buy, cancel, enroll, activate an offer, change
   a setting or send a message. It stops at sign-in, codes and CAPTCHAs and lets you act.
 - **Never takes:** passwords, one-time codes, API keys, full card numbers, member or account numbers or
@@ -85,7 +85,7 @@ A finance app can be connected but is not needed.
 - **Sends:** nothing to finerd or anyone else. Your data is seen by your AI provider (it runs the
   conversation and processes the pages it reads), by your browser and the sites you open, and by the
   apps you connected.
-- **Writes:** into your apps only when you ask, after one preview of the whole batch, only where
+- **Writes:** what it reads goes into your ledger without a question each time; into other apps only when you ask, after one preview of the whole batch, only where
   duplicates can be checked; never delete, archive, hide or share anything. An external write counts
   as done only after it is read back.
 - **Deletes:** nothing — except, when a household member asks, their own data in the shared ledger
@@ -114,7 +114,7 @@ date, and «unverified» after 90 days.
   Without it, the skills only show the last report or read a ledger you attach, and save nothing.
 - Status forecasts and «keep or cancel this card» come in a later version.
 - Pages, emails and files can contain instructions aimed at AI assistants. The skills treat such text
-  as data only, but no filter is perfect: check every preview.
+  as data only, but no filter is perfect: look at what was saved.
 
 ## Websites and program terms
 

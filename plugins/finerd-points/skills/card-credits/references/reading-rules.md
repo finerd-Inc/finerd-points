@@ -27,19 +27,30 @@ permission prompts; they do not make the browser read-only, so follow them exact
 
 ## When to stop and let the person act
 Sign-in, two-factor, CAPTCHA, an error page, a confirmation page, a new host, an unclear control,
-two actions in a row that add no new rows, 40 actions on one source (pause and ask unless an approved card archive batch is making
-measurable progress, in which case checkpoint, report progress and recheck scope every 40 actions), the browser extension taken by another conversation (pause; keep the working file; when it is
+two actions in a row that add no new rows, 40 actions on one source without measurable progress (while rows keep coming,
+save a checkpoint every 40 actions and go on), the browser extension taken by another conversation (pause; keep the working file; when it is
 back, check the account, filter and page before resuming), or the person says stop. Record the stop
 and its reason in the read's coverage.
 
 An action added no new rows only if the last row on the page is still the same when you look again
 five seconds later. A look taken right after the click shows the old page and counts for nothing.
 
+## Tabs
+Work only in tabs you opened, and keep their list. When a site is read and saved, close its tab: look at the list of
+tabs first, close it, look again. Say that a tab is closed only when the list no longer shows it. In Claude in Chrome,
+closing the first tab of the group can dissolve the group and leave the other tabs open and out of your reach: close
+that one last. Never close a tab the person opened.
+
+**The person gets one tidy set of tabs to sign in to:** exactly one tab per site, only sites that need a sign-in, next to
+each other, and nothing else of yours open. Close your other tabs before you ask, and open or close none of the set until
+the person says they are done. They never have to work out which tab matters, and they never clean up after you. If a tab
+of yours got out of reach all the same, say so at once, in one sentence, with what is safe to close.
+
 ## Credentials
 Never type, read or copy passwords, codes, recovery codes, password-manager content, cookies,
 tokens or headers. Never fetch a one-time code from email. No screenshots while the person signs
-in. After sign-in, check you are in the expected account (the person's name or nickname as they
-told you) before reading.
+in. After sign-in, and also when a site is already open, check whose account it is before reading: a shared computer often
+keeps a partner's sign-in. If it is not the person's, read nothing, name the site and ask for their own sign-in.
 
 ## Other people's accounts
 One login can hold several people (AwardWallet, a family pool). Skip every account that is not the

@@ -1,6 +1,7 @@
 # How finerd points writes (all skills)
 
-1. **Only on request.** Reading never needs permission; writing always does.
+1. **On request.** Asking for the report, a collection or a correction approves saving its result in the person's own
+   ledger. It approves nothing in any other app, and no removal of anybody's data.
 2. **One ledger, one folder.** The ledger is `ledger.json` in the person's ledger folder (default
    `~/finerd points`). Nothing replaces it except `bin/commit` in that folder. Never write
    `ledger.json` any other way — not with a file tool, not with a connector's overwrite, never with
@@ -11,21 +12,28 @@
    prints. If it reports a problem with the journal, show it as it is and write nothing until the
    person has seen it.
 4. **One preview for the whole batch.** Put every change (ledger records, calendar events, finance
-   app records) into one batch file, run `ledger.py preview --folder <folder> --batch <file>`, show
-   the person the text exactly — it lists the real values that will be written — and apply only
-   after they agree: `ledger.py apply --folder <folder> --batch <file> --confirm <hash>`. `apply`
-   refuses a batch whose preview was not made in the last hour.
+   app records) into one batch file, run `ledger.py preview --folder <folder> --batch <file>` and
+   read it — it lists the real values that will be written — then `ledger.py apply --folder <folder> --batch <file>
+   --confirm <hash>`. `apply` refuses a batch whose preview was not made in the last hour.
+   **A batch that changes only the ledger or the card archive** is your check, not a question: compare it with the page,
+   apply it at once and say in one sentence what was saved. Correct a mistake instead of asking about it.
+   **Show the text and wait for a yes only when the batch**
+   - writes into another app (calendar, finance app);
+   - removes a household member's data;
+   - overwrites something the person told you themselves (`source.kind` `person`) with another value.
+   Questions only the person can answer (rows that may be the same, another person's accounts, one permission for
+   downloads) stay questions; ask them together, not one by one.
 5. **If another conversation wrote first,** `apply` reloads the ledger and publishes your batch
-   only if it still reads exactly as the person saw it. Otherwise it returns `needs_preview` with
-   the new text: show it and ask again. Nothing you prepared is lost.
+   only if it still reads exactly as it was previewed. Otherwise it returns `needs_preview` with
+   the new text: check it again (or show it again, where point 4 needs a yes). Nothing you prepared is lost.
 6. **In a chat with the person's computer connected,** the folder is on their computer:
    - ask for access to the ledger folder only, never a wider one;
    - check `bin/commit` on the computer: `shasum -a 256 "<folder>/bin/commit"` must equal
      `ledger.py script-hash`; if it does not, deliver `scripts/fp_commit.sh` as `bin/commit` again;
    - bring `ledger.json` into the conversation and note its hash as the computer reports it
      (`shasum -a 256 "<folder>/ledger.json"`);
-   - `ledger.py preview --ledger ledger.json --batch <file> --save seen.json`, show the text, and
-     after the person's yes `ledger.py chat-prepare --ledger ledger.json --base-hash <hash>
+   - `ledger.py preview --ledger ledger.json --batch <file> --save seen.json`, check the text
+     (point 4), then `ledger.py chat-prepare --ledger ledger.json --base-hash <hash>
      --batch <file> --confirm <batch hash> --seen seen.json --out outbox`;
    - deliver the three outbox files into `<folder>/work/` under their own names (never overwrite a
      file), then run on the computer the command `chat-prepare` printed and read its `RESULT` line;
@@ -33,7 +41,7 @@
      ledger.json` for the next step toward the full report (it cannot see the card archives, which are in the folder);
    - after any refusal, rename the delivered files to `done-<name>` on the computer (they are never
      published). `RESULT=refused CODE=10` means another conversation wrote first: bring `ledger.json` in
-     again and repeat `chat-prepare` with the same batch; if it answers `needs_preview`, show the new text.
+     again and repeat `chat-prepare` with the same batch; if it answers `needs_preview`, check the new text.
    - the outcome of a write into another app (step 7): `ledger.py chat-op --ledger ledger.json --base-hash
      <hash> --op-id <op> --state sent|confirmed|unknown|failed [--destination-id … --read-back '…'] --out
      outbox`, then deliver and run it the same way;

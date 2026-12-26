@@ -22,9 +22,9 @@ A fresh archive has no coverage. Never infer completeness from a prior visit or 
 1. Match the user's cards and issuer identity against inventory. Distinguish same-product cards
    with stable ledger IDs and the masked suffix. Never key history by the display name or suffix alone.
    Keep the same ID across a replacement only after verifying account continuity. Add missing cards
-   through the normal approved ledger flow. Never mix people or accounts in one original.
-2. Agree on the bank, cards, document types, dates and destination once per collection if not
-   already specified. State that originals may contain personal financial data and are stored
+   through the normal ledger flow. Never mix people or accounts in one original.
+2. Ask once for the whole collection, in the message that names the sign-ins, whether you may download statements and
+   transaction files: name the banks, the period and the folder. No answer for a bank: read its table on the page. State that originals may contain personal financial data and are stored
    locally as provided, without additional encryption. Default to the full available bank history
    for a new archive, subject to the person's scope. Ask for the oldest available date in the
    bank UI by checking its date controls. Use the actual date for planning even if earlier than
@@ -42,7 +42,7 @@ A fresh archive has no coverage. Never infer completeness from a prior visit or 
 5. Check activity since the newest covered posting date through today, including pending charges.
    Use unfiltered online activity for any remaining gaps. Save each page to the existing work read
    before continuing. Use the benefits tracker separately for enrollment, balances, credits used,
-   and reset dates. Preserve tracker evidence with the ledger preview and approval flow.
+   and reset dates. Preserve tracker evidence with the ledger preview flow.
 6. Save each file as it arrives. Archive first if parsing would hold up the bank session. Resume
    with plan after interruption. Do not fetch a statement again merely because parsing failed.
    At the end, verify, review and report missing ranges by card, unresolved rows and files needing
@@ -60,7 +60,7 @@ Example for a reviewed, unfiltered two-row export:
 
     python3 scripts/cardstore.py --folder "<folder>" --card gold import "<file>" --spec "<spec.json>"
 
-Inspect the preview. Within the approved local archive scope, repeat with --confirm <preview>
+Check the preview yourself and repeat with --confirm <preview>
 to commit the exact input. Stop if the preview differs from the intended card, dates, source or
 destination. The hash detects stale previews. It does not grant permission. The archive is separate
 from ledger.json. Do not also import these rows as new ledger activity. Keep benefits, balances,
