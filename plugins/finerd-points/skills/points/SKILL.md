@@ -36,7 +36,7 @@ Not in this version: status forecasts, «keep or cancel this card», unattended 
 
 ## The goal is the finished report, and you lead
 **Look it up before you ask.** A question goes to the person only when no connected app, no page behind a sign-in they
-already made, and nothing in the ledger can answer it.
+already made, and nothing in the ledger can answer it. `next.look_up` names what to find, `references/finding-answers.md` how.
 
 From the first message until the report is shown, you run this as one task: collect everything into the folder, then
 build the report. The person signs in and answers; they never have to ask what is next, and they approve no list and no save.

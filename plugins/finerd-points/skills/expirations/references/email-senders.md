@@ -31,10 +31,12 @@ view without it.
 
 **2. Reading a program email** that the person asks you to read (`balances`, `expirations`), or the booking email of an
 award trip already in a program's history (`collect`; search the program's senders around the booking date), the receipt of a points
-purchase in it, or a bank's approval mail for a card whose opening day no page shows: only these
+purchase in it, a bank's approval mail for a card whose opening day no page shows, the booking email of a hotel or flight that a card
+charge shows (search the seller's name around the charge's date), a guest's stay on a free night the person gave away, or a lounge visit: only these
 fields — program, member nickname (never the member number), balance with its date, expiry date and
 rule, certificate type and expiry, status tier and progress, redemption points, fees, dates, cabin and route or
-property, points bought and their price, the day a card was approved. Never read other mail. Never fetch a one-time code from email.
+property, points bought and their price, the day a card was approved; for a paid trip also its price and number of travellers
+(no names); for a lounge its date, the lounge and the number of guests. Never read other mail. Never fetch a one-time code from email.
 
 | Program family | Sender domains |
 |---|---|
@@ -67,3 +69,9 @@ property, points bought and their price, the day a card was approved. Never read
 | National Emerald Club | nationalcar.com |
 | Wells Fargo | wellsfargo.com |
 | AwardWallet | awardwallet.com |
+| Priority Pass | prioritypass.com |
+| Booking.com | booking.com |
+| Airbnb | airbnb.com |
+| Expedia, Hotels.com | expedia.com, expediamail.com, hotels.com |
+
+The last four rows and any airline or hotel a card charge names are for reading bookings and visits (2) only, not for finding programs (1).

@@ -79,14 +79,15 @@ Where each input comes from. Nothing is filled in silently: what is unknown is l
 | Card spending, annual fees, cashback | Read from statements, exports or the finance app |
 | Bought points | Matched automatically: history entry + card charge (`points_flow.py propose`); a price is asked when no charge is found |
 | Trips: points, booking date | Found in the program histories (`points_flow.py propose`) |
-| Trips: hotel, dates, nights, fees | Read from the program's bookings page or a confirmation email; otherwise asked |
-| `fallback`, what the person would have paid without points | Asked. If they do not know: look up a comparable cheaper stay or an economy fare, `price_source` `estimate` |
-| `normalized`, a fair cash price for the same class | Looked up for the same dates (`looked_up`), else a comparable date (`estimate`), with a short `price_note` |
-| Credits used | The issuer's benefits page, else statement credits; what neither shows is asked and recorded as `used_amount` |
-| Lounge visits and guests | The lounge or issuer page when it lists them, otherwise asked; valued at `lounge_visit_value` (15), an estimate |
-| Phone cover | Asked: was the phone bill paid with the card; valued at `phone_cover_value` (108 a year), an estimate |
-| Business or personal card | The catalog; for another card asked, `segment` |
-| Since when a card is held, renewal date | The card page or the first annual fee; otherwise asked, `held_from` |
+| Trips: hotel, dates, nights, fees | Read from the program's bookings page or a confirmation email; asked only when neither shows it |
+| Trips paid with money, also those without points | Card charges matched with booking emails, bookings pages and the paid stays in hotel histories (`paid_trip`); they show what the person books, by purpose |
+| `fallback`, what the person would have paid without points | From the trips they paid with money (`lookups.py`): the same hotel or seat where it is at their level, else the local price at that level. Never asked; the person can change it on the page |
+| `normalized`, a fair cash price for the same class | Looked up for the same dates (`looked_up`), else 52 weeks later (`estimate`), with a short `price_note`; for a flight half of a return ticket |
+| Credits used | The issuer's benefits page, else statement credits; then the wallet they go to (Uber, Bilt, United); recorded as `used_amount` |
+| Lounge visits and guests | Priority Pass visit history, the bank's lounge page, emails; valued at `lounge_visit_value` (15), an estimate |
+| Phone cover | The phone bills in the card's transactions; valued at `phone_cover_value` (108 a year), an estimate |
+| Business or personal card | The catalog; for another card its name on the site or statement, `segment` |
+| Since when a card is held, renewal date | The card page, the first annual fee, the oldest transactions or statement, the approval email; `held_from` |
 | Cash-back rate | 2% until the person sets `foregone_cashback_rate`; it can be changed on the page |
 | Point values, status rules, card credits | Facts shipped with the plugin, each with its source and date |
 

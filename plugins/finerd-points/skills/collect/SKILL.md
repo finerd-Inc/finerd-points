@@ -15,7 +15,7 @@ Read before you start: `references/reading-rules.md` (what you may open and do �
 
 ## The goal is the finished report, and you lead
 **Look it up before you ask.** A question goes to the person only when no connected app, no page behind a sign-in they
-already made, and nothing in the ledger can answer it.
+already made, and nothing in the ledger can answer it. `next.look_up` names what to find, `references/finding-answers.md` how.
 
 From the first message until the report is shown, you run this as one task: collect everything into the folder, then
 build the report. The person signs in and answers; they never have to ask what is next, and they approve no list and no save.
@@ -148,8 +148,8 @@ Do not require screen or audio access, Downloads access, or a change to browser 
    can show one shared total on every site (Avios): record it once, where the points are, and 0 at the other.
 8. **The next step.** `apply` prints `progress.next` (in a chat, run `ledger.py progress --ledger
    ledger.json` after the commit). After a card's archive import, which is not a ledger write, run `ledger.py progress
-   --folder <folder>`. Go on with it at once, as «The goal» above says. When it is `answers`, ask its `questions` in one
-   message; when it is `report`, build and show it (`points-reports`) without asking. The person can stop at any time.
+   --folder <folder>`. Go on with it at once, as «The goal» above says. When it is `look_up`, find each entry as
+   `references/finding-answers.md` says; when it is `answers`, ask its `questions` in one message; when it is `report`, build and show it (`points-reports`) without asking. The person can stop at any time.
 
 <!-- github-build-only:start -->
 ## Short paths (GitHub build only)
@@ -163,7 +163,8 @@ the current host. If there is one, read it as advice and follow it within the re
   reconciliation. A PDF that cannot be parsed stays available locally with coverage unconfirmed.
 - **Google Sheet** the person keeps: read it through their Sheets connector (read only) as a source
   of `kind: sheet`; columns you cannot map are left out and named.
-- **Program email** the person asks you to read, or that belongs to an award booking already in the history: only senders in `references/email-senders.md` and only
+- **Program email** the person asks you to read, that belongs to an award booking already in the history, or to a
+  hotel or flight charge on a card (`references/finding-answers.md`): only senders in `references/email-senders.md` and only
   the fields listed there.
 - **Screenshot:** values from it are «unsure» until the person confirms them.
 

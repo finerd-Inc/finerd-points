@@ -108,7 +108,7 @@ class Steps(Folder):
         n = pg.progress(led, CATALOG)["next"]
         self.assertEqual(n["same_visit"], ["platinum", "mr"])
         self.assertEqual([(s["site"], s["items"]) for s in n["sign_ins"]],
-                         [("World of Hyatt", ["hyatt"]), ("American Express", ["gold", "platinum", "mr"])])
+                         [("Priority Pass", ["platinum"]), ("World of Hyatt", ["hyatt"]), ("American Express", ["gold", "platinum", "mr"])])
 
     def test_all_sign_ins_are_asked_for_at_once(self):
         led = ledger(card("gold", "amex-gold") + [
@@ -187,24 +187,39 @@ class Answers(Folder):
     def test_the_report_waits_for_what_only_the_person_knows(self):
         led = self.ready()
         n = self.next(led)["next"]
+        found, asked = set(), set()
+        for _ in range(9):  # first everything is searched, without a word to the person
+            if n["step"] != "look_up":
+                break
+            self.assertIsNone(n["waits_for"])
+            self.assertNotIn("say", n)
+            found |= {m["find"] for m in n["look_up"]}
+            apply(led, self.fees(led) if n["look_up"][0]["find"] == "propose" else
+                  [{**says(f"question:{m['id']}", "looked", ["email", "the site"]), "source": {"kind": "calculation"}} for m in n["look_up"]])
+            n = self.next(led)["next"]
+        self.assertTrue({"trip", "lounge", "segment", "propose"} <= found, found)
         self.assertEqual((n["step"], n["waits_for"]), ("answers", "person"))
-        kinds = {q["id"].split(":")[0] for q in n["questions"]}
-        self.assertTrue({"trip", "lounge", "held", "segment", "fee"} <= kinds, kinds)
         for _ in range(9):  # «I don't know» to everything: nothing is asked twice, and the way ends
             if n["step"] == "report":
                 break
+            asked |= {q["id"].split(":")[0] for q in n["questions"]}
             apply(led, [says(f"question:{q['id']}", "answer", "unknown") for q in n["questions"]])
             n = self.next(led)["next"]
         self.assertEqual(n["step"], "report")
+        self.assertEqual(asked, {"trip"})  # visits, dates, fees and prices are never a question
         missing = report.build(led, TODAY)["page"]["missing"]
         self.assertTrue([m for m in missing if m["kind"] == "trip"])  # and the report still names it
+
+    def fees(self, led):
+        view = json.loads(json.dumps(led))  # the archive is linked to the cards in this copy only
+        return pf.missing_fees(view, report.crd.load_txns(cs.local_inputs(view, self.root / "ledger.json", []))[1], TODAY)
 
     def test_a_real_answer_ends_the_question(self):
         led = self.ready()
         apply(led, [says(f"benefit:summit/alaska-lounge-passes/{2026}", "actual_visits", 0),
                     {"op": "amend", "target": "cards", "id": "local", "field": "segment", "value": "business", "reason": "said so"},
                     {"op": "amend", "target": "cards", "id": "summit", "field": "held_from", "value": "2026-01-01", "reason": "said so"}])
-        ids = [q["id"] for q in self.next(led)["next"]["questions"]]
+        ids = [m["id"] for m in report.build(led, TODAY)["page"]["missing"]]
         self.assertFalse([i for i in ids if i.startswith(("lounge", "segment", "held"))], ids)
 
     def test_a_fee_on_the_card_is_proposed_once(self):

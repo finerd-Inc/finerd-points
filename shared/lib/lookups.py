@@ -1,0 +1,432 @@
+#!/usr/bin/env python3
+"""What the report needs and no page says outright, worked out from the records before anybody is asked.
+
+- `charges`: hotels and flights the person paid for with money, found among the saved card transactions. Each one is
+  looked up (booking email, bookings page) and recorded as `paid_trip:<id>` `booking` (`references/finding-answers.md`).
+- `stays`: the paid nights a hotel program itself lists, matched with those charges: dates, nights and price are known
+  without any email, and only the purpose is left to judge.
+- `profile`: from those trips, the level of hotel and the cabin the person really pays for, by the purpose of the stay
+  and the kind of flight. A night on the way somewhere says nothing about a holiday, so the two are never mixed.
+- `prices`: for every trip paid with points, what the profile says about its price without points: the same hotel or
+  seat, or what to look up instead.
+- `hidden_cards`: points a program keeps receiving from a card that no sign-in has shown.
+- `phone_bills`, `held_since`: which card paid the phone bill, and since when a card is held.
+
+Usage: lookups.py --ledger <folder>/ledger.json [--today YYYY-MM-DD]
+Python 3.9+, standard library only.
+"""
+import argparse
+import datetime as dt
+import json
+import re
+import statistics
+import sys
+
+import fpledger as fl
+
+I = re.I
+PURPOSES, CABINS = fl.CHOICES["purpose"], fl.CHOICES["cabin"]
+STATES = ("taken", "ahead", "cancelled", "not_a_trip")
+NEAREST = {"rest": ("base",), "base": ("rest", "sleep"), "sleep": ("base",), "long_stay": ()}
+NEAR_FLIGHT = {"overnight": ("long_day",), "long_day": ("overnight",), "short": ()}
+SMALL = 40  # a coffee in the lobby or wifi on board is no booking
+
+HOTEL = re.compile(
+    r"\bhotel|hoteles\b|hotell\b|\bh[oô]tel|\binns?\b|\bresorts?\b|\blodge\b|\bsuites\b|hostel|\bschloss\b|airbnb|vrbo|booking\.com|\bbkg\*|agoda|hotels\.com|"
+    r"\bhyatt|\bhilton|marriott|\bihg\b|intercontinental|holiday inn|\baccor|radisson|wyndham|sheraton|westin|four seasons|mr &(amp;)? mrs smith|"
+    r"fine hotels|hotel collect", I)
+FLIGHT = re.compile(
+    r"\bairlines?\b|\bairways\b|\baerol|\bair (canada|france|serbia|europa|asia|india|china|new zealand|baltic)|alaska air|vueling|ryanair|easyjet|"
+    r"wizz ?air|\biberia\b(?! s\.)|\bklm\b|lufthansa|\bswiss\b.*air|austrian|eurowings|transavia|norwegian|finnair|\bsas\b.*air|jetblue|delta air|"
+    r"\bunited\b.*\d{6}|southwest|emirates|etihad|qatar ?air|turkish|singapore air|cathay|qantas|latam|avianca|\btap\b.*(air|portugal)|\blot\b.*air|porter air", I)
+EITHER = re.compile(r"amex ?travel|chase travel|bilt travel|capital one travel|citi travel|expedia|trip\.com|kiwi\.com|opodo|edreams|priceline|hopper", I)
+NEITHER = re.compile(r"points|\bmiles\b|gate retail|on ?board|wifi|\bbar\b|restaur|parking|\blounge\b|souvenir|gift|\bspa\b|cork(age)?|\bcar\b|rent[- ]a|\btfl\b", I)
+PHONE = re.compile(
+    r"google ?\*? ?fi\b|t-?mobile|verizon|\bat&(amp;)?t\b|mint mobile|visible service|us cellular|cricket wireless|xfinity mobile|spectrum mobile|"
+    r"vodafone|movistar|\borange\b(?!.*(juice|county))|telef[oó]nica|\bo2\b|three uk|\bgiffgaff|telekom|swisscom|sunrise\b.*mobile|proximus|\bkpn\b|"
+    r"rogers wireless|bell mobility|telus|telstra|optus", I)
+PREPAID = re.compile(r"recarga|top-?up|prepaid|prepago", I)
+# Rows a program writes when a co-branded card sends its points.
+CARD_ROW = re.compile(r"\b(credit )?card\b|everyday spend|reward bonus|visa|mastercard|amex|chase|barclays|bank", I)
+
+
+def _day(x):
+    try:
+        return dt.date.fromisoformat(str(x)[:10])
+    except ValueError:
+        return None
+
+
+def _name(t):
+    """The merchant of a charge without the numbers a bank adds to it."""
+    s = re.sub(r"&amp;", "&", " ".join(filter(None, (t.get("merchant"), t.get("description")))))
+    return re.sub(r"\s+", " ", re.sub(r"[*#]?\b\w*\d{3,}\w*\b|\[removed\]", "", s)).strip()
+
+
+def kind_of(t):
+    s = _name(t)
+    if NEITHER.search(s):
+        return None
+    return "either" if EITHER.search(s) else "hotel" if HOTEL.search(s) else "flight" if FLIGHT.search(s) else None
+
+
+def bookings(led):
+    """[{id, **booking}] as last recorded."""
+    out = {}
+    for o in fl.active_observations(led):
+        if o["subject"].startswith("paid_trip:") and o["field"] == "booking":
+            out[o["subject"]] = {"id": o["subject"][10:], **fl.current(led, o["subject"], "booking")["value"]}
+    return list(out.values())
+
+
+def check_booking(v):
+    """The first thing wrong with a recorded booking, or None. Its shape is in `references/finding-answers.md`."""
+    known = {"kind", "status", "name", "place", "route", "starts_on", "ends_on", "nights", "rooms", "price", "currency", "fx_rate", "stars",
+             "guest_score", "local_rank", "purpose", "cabin", "hours", "overnight", "travellers", "for_guest", "charges", "note"}
+    if not isinstance(v, dict) or set(v) - known:
+        return "booking has the fields " + ", ".join(sorted(known))
+    if v.get("status") not in STATES:
+        return "booking status is one of " + ", ".join(STATES)
+    if not isinstance(v.get("charges", []), list) or not all(re.fullmatch(r"\d{4}-\d\d-\d\d -?\d+(\.\d+)?", str(c)) for c in v.get("charges", [])):
+        return "charges is a list like [\"2026-03-28 412.50\"]"
+    if v["status"] == "not_a_trip":
+        return None if v.get("charges") else "not_a_trip names the charges it settles"
+    if v.get("kind") not in ("hotel", "flight"):
+        return "booking kind is hotel or flight"
+    if v.get("purpose") not in (None, *PURPOSES) or v.get("cabin") not in (None, *CABINS):
+        return f"purpose is one of {', '.join(PURPOSES)}; cabin one of {', '.join(CABINS)}"
+    for k in ("price", "nights", "rooms", "stars", "guest_score", "local_rank", "hours", "travellers", "fx_rate"):
+        if v.get(k) is not None and (isinstance(v[k], bool) or not isinstance(v[k], (int, float)) or v[k] < 0):
+            return f"{k} is a number"
+    return None
+
+
+def charges(led, txns, today):
+    """Hotels and flights paid with money and not looked up yet. Left out: what came back, the fees and extras of trips
+    paid with points, and small amounts."""
+    start = str(led["_meta"]["setup"].get("history_from") or "")
+    rows = [(t, kind_of(t)) for t in txns if t["kind"] in ("purchase", "refund") and not t.get("pending") and start <= t["date"] <= today.isoformat()]
+    rows = [(t, k) for t, k in rows if k]
+    back = [t for t, _ in rows if t["direction"] == "credit"]
+    done = {c for b in bookings(led) for c in b.get("charges", [])}
+    out = []
+    for t, k in sorted((x for x in rows if x[0]["direction"] == "debit"), key=lambda x: x[0]["date"]):
+        name = _name(t)
+        hit = next((b for b in back if b["account_id"] == t["account_id"] and abs(b["amount"] - t["amount"]) < .01
+                    and _name(b)[:10] == name[:10] and -3 <= (_day(b["date"]) - _day(t["date"])).days <= 200), None)
+        if hit:
+            back.remove(hit)
+            continue
+        if t["amount"] < SMALL or f"{t['date']} {t['amount']:g}" in done or f"{t['date']} {t['amount']:.2f}" in done:
+            continue
+        out.append({"date": t["date"], "amount": t["amount"], "currency": t["currency"], "card": t["account_id"].split(":")[-1], "merchant": name[:60], "kind": k})
+    return [c for c in out if not _of_points_trip(led, c, out)]
+
+
+def _of_points_trip(led, c, rows):
+    day = _day(c["date"])
+    same = sum(r["amount"] for r in rows if r["merchant"][:8] == c["merchant"][:8] and r["card"] == c["card"] and abs((_day(r["date"]) - day).days) <= 1)
+    words = set(re.findall(r"[a-z]{5,}", c["merchant"].lower())) - GENERIC
+    for r in led["redemptions"]:
+        fees, booked = (r.get("fees") or 0) * (r.get("fx_rate") or 1), _day(r["booked_on"])
+        if fees and booked and abs((day - booked).days) <= 5 and any(abs(x - fees) <= max(1, fees * .03) for x in (c["amount"], same)):
+            return True
+        s, e = _day(r.get("starts_on")), _day(r.get("ends_on"))
+        if e and (s or e) - dt.timedelta(days=1) <= day <= e + dt.timedelta(days=3) and words & set(re.findall(r"[a-z]{5,}", (r.get("description") or "").lower())):
+            return True  # breakfast, parking or a resort fee during that stay
+    return False
+
+
+GENERIC = {"hotel", "hotels", "hyatt", "hilton", "regency", "resort", "resorts", "airlines", "airways", "travel", "house", "place", "centric", "suites", "collection", "beach", "lodge", "hotel's", "grand", "palace"}
+STAY = re.compile(r"\bstay\b(?!.*(reversal|reward night))", I)
+SPAN = re.compile(r"(\d{4}-\d\d-\d\d|[A-Z][a-z]{2} \d{1,2})(?:, \d{4})?\s*(?:to|-|–)\s*(\d{4}-\d\d-\d\d|[A-Z][a-z]{2} \d{1,2})")
+
+
+def _span(text, posted):
+    """(start, end) of a stay named in its row; a date without a year is the last such day before the row was posted."""
+    m = SPAN.search(text)
+    if not m:
+        return None, None
+
+    def day(x):
+        if _day(x):
+            return _day(x)
+        for y in (posted.year, posted.year - 1):
+            try:
+                d = dt.datetime.strptime(f"{x} {y}", "%b %d %Y").date()
+            except ValueError:
+                return None
+            if d <= posted + dt.timedelta(days=1):
+                return d
+    return day(m[1]), day(m[2])
+
+
+def stays(led, txns, today):
+    """[booking] for the stays that earned points in a hotel program: money was paid for them. The price is the largest
+    charge of that hotel; smaller ones at the same time are meals and extras. A stay without a charge names no price:
+    it was paid with a card that is not here, or by somebody else."""
+    import points_flow as pf
+    done = [(b.get("name"), b.get("starts_on")) for b in bookings(led)]
+    award = [(r["program"], r.get("starts_on")) for r in led["redemptions"] if r["status"] == "booked"]
+    program = {a["id"]: a["program"] for a in led["accounts"]}
+    out = []
+    for aid, rs in pf.histories(led).items():
+        for r in pf.account_rows(rs):
+            posted = _day(r["date"])
+            if not posted or r["points"] <= 0 or not STAY.search(r["text"]):
+                continue
+            start, end = _span(r["text"], posted)
+            if not start or not end or end <= start:
+                continue
+            name = next((p.strip() for p in re.split(r"[·|]", r["text"]) if not STAY.fullmatch(p.strip()) and not SPAN.search(p)), r["text"])[:80]
+            if (name, start.isoformat()) in done or (program[aid], start.isoformat()) in award:
+                continue
+            words = set(re.findall(r"[a-z]{5,}", name.lower()))
+            words = words - GENERIC or words
+            near = [t for t in txns if t["kind"] == "purchase" and t["direction"] == "debit" and t["amount"] >= SMALL
+                    and start - dt.timedelta(days=60) <= _day(t["date"]) <= end + dt.timedelta(days=4)
+                    and any(w[:7] in _name(t).lower() for w in words) and (kind_of(t) == "hotel" or _day(t["date"]) >= start)]
+            top = max(near, key=lambda t: t["amount"], default=None)
+            price = top and round(sum(t["amount"] for t in near if t["date"] == top["date"] and t["amount"] >= top["amount"] / 2), 2)  # one bill on two cards
+            if price and price / (end - start).days < SMALL * 1.5:
+                price = None  # breakfast; the room was paid some other way
+            same = next((b for b in out if b["name"] == name and b["starts_on"] == start.isoformat()), None)
+            if same:
+                same["rooms"] += 1
+                continue
+            out.append({"kind": "hotel", "status": "taken", "name": name, "starts_on": start.isoformat(), "ends_on": end.isoformat(), "nights": (end - start).days,
+                        "rooms": 1, "price": price, "currency": top["currency"] if price else None, "charges": [f"{t['date']} {t['amount']:.2f}" for t in near]})
+    return sorted(out, key=lambda b: b["starts_on"])
+
+
+# ---------------------------------------------------------------- the profile
+
+def purpose(b):
+    """What a stay was for. One night and a very long stay speak for themselves; the rest is judged when it is recorded."""
+    n = b.get("nights") or 0
+    return b.get("purpose") or ("sleep" if n == 1 else "long_stay" if n >= 14 else None)
+
+
+def flight_kind(b):
+    if b.get("hours") is None:
+        return None
+    return "short" if b["hours"] < 6 else "overnight" if b.get("overnight") else "long_day"
+
+
+def _money(b, report):
+    if b.get("price") is None:
+        return None
+    if b.get("currency") in (None, report):
+        return b["price"]
+    return b["price"] * b["fx_rate"] if b.get("fx_rate") else None
+
+
+def profile(led):
+    """{"hotels": {purpose: …}, "flights": {kind: …}}: what the person pays for with their own money. Bookings for
+    somebody else, cancelled ones and those without a price or a cabin do not count."""
+    report = led["_meta"]["setup"]["report_currency"]
+    hotels, flights = {}, {}
+    for b in bookings(led):
+        if b["status"] not in ("taken", "ahead") or b.get("for_guest"):
+            continue
+        if b["kind"] == "hotel" and purpose(b) and b.get("nights") and _money(b, report) is not None:
+            hotels.setdefault(purpose(b), []).append({**b, "night": _money(b, report) / b["nights"] / (b.get("rooms") or 1)})
+        elif b["kind"] == "flight" and flight_kind(b) and b.get("cabin"):
+            flights.setdefault(flight_kind(b), []).append(b)
+
+    own = {}
+    for t in led["redemptions"]:  # what points bought says which cabin the person wants, where no paid flight does
+        if t["status"] == "booked" and t.get("kind") == "flight" and flight_kind(t) and t.get("cabin"):
+            own.setdefault(flight_kind(t), []).append({**t, "route": t.get("description"), "points": True})
+    flights = {**own, **flights}
+
+    def mid(bs, k):
+        have = [b[k] for b in bs if b.get(k) is not None]
+        return statistics.median(have) if have else None
+    return {"hotels": {p: {"stays": len(bs), "night_typical": round(mid(bs, "night")), "night_most": round(max(b["night"] for b in bs)),
+                           "stars": mid(bs, "stars"), "guest_score": mid(bs, "guest_score"), "local_rank": mid(bs, "local_rank"),
+                           "examples": [b.get("name") for b in sorted(bs, key=lambda b: -b["night"])[:3]]}
+                       for p, bs in hotels.items()},
+            "flights": {k: {"flights": len(bs), "paid": not bs[0].get("points"), "cabin": CABINS[int(statistics.median_low([CABINS.index(b["cabin"]) for b in bs]))],
+                            "examples": [b.get("route") for b in bs[:3]]} for k, bs in flights.items()}}
+
+
+def _nearest(table, key, order):
+    for k in (key, *order.get(key, ())):
+        if k in table:
+            return k, table[k]
+    return None, None
+
+
+def prices(led, today):
+    """For every booked trip on points without a price without points: what the profile says, and the ledger operations
+    where the trip itself is at the level the person pays for."""
+    prof, out, ops = profile(led), [], []
+    for r in led["redemptions"]:
+        if r["status"] != "booked" or r.get("price_source") == "person" or r.get("fallback") is not None or r.get("kind") not in ("hotel", "flight"):
+            continue
+        t = {"trip": r["id"], "description": r.get("description")}
+        fair = r.get("normalized")
+        fair_night = fair * (r.get("fx_rate") or 1) / r["nights"] if fair is not None and r.get("nights") else None
+        if r["kind"] == "hotel":
+            want = purpose(r)
+            if not want:
+                out.append({**t, "do": "purpose"})
+                continue
+            found, level = _nearest(prof["hotels"], want, NEAREST)
+            t.update(purpose=want, level_from=found, level=level)
+            fits = bool(level) and fair_night is not None and fair_night <= level["night_most"]
+            why = level and (f"The price of the same hotel: you have paid up to {level['night_most']:,} a night for {WORDS[found]} "
+                             f"({level['stays']} paid stay{'s' * (level['stays'] != 1)})")
+        else:
+            want = flight_kind(r)
+            if not want or not r.get("cabin"):
+                out.append({**t, "do": "cabin"})
+                continue
+            found, level = _nearest(prof["flights"], want, NEAR_FLIGHT)
+            own = CABINS.index(r["cabin"])
+            cabin = level["cabin"] if level else CABINS[max(0, own - 1)]
+            fits = own <= CABINS.index(cabin)
+            t.update(flight=want, level_from=found, level=level, cabin=r["cabin"] if fits else cabin)
+            why = f"The price of the same seat: {level['cabin'].replace('_', ' ')} is what you book on {WORDS[found]}" if level else "The price of the same seat"
+            if level and not level["paid"]:
+                why += ", so far only with points, so this is an estimate"
+        if fair is None:
+            out.append({**t, "do": "normalized"})
+        elif fits:
+            ops += [{"op": "amend", "target": "redemptions", "id": r["id"], "field": f, "value": v, "reason": "From the trips the person paid for with money"}
+                    for f, v in (("fallback", fair), ("price_note", f"{why}." + (f" {r['price_note']}" if r.get("price_note") else "")))]
+            out.append({**t, "do": "same"})
+        else:
+            out.append({**t, "do": "look_up"})
+    return {"trips": out, "operations": ops}
+
+
+WORDS = {"rest": "stays where the hotel is part of the trip", "base": "city and road trips", "sleep": "a night on the way", "long_stay": "long stays",
+         "overnight": "long flights overnight", "long_day": "long flights by day", "short": "short flights"}
+
+
+# ---------------------------------------------------------------- nights given away
+
+GIFT = re.compile(r"\bgift(ed)?\b", I)
+NIGHT = re.compile(r"free night|\bcat(egory)?\b|\bnight award", I)
+
+
+def gifts(led):
+    """Free nights given to somebody else: they leave the account without a stay, and the stay is in the other person's
+    booking email. [{account, person, program, date, text, nights}], one entry per day."""
+    import points_flow as pf
+    accounts, out = {a["id"]: a for a in led["accounts"]}, {}
+    for aid, rs in pf.histories(led).items():
+        for r in pf.account_rows(rs):
+            if r["points"] <= 0 and GIFT.search(r["text"]) and NIGHT.search(r["text"]) and "credit" not in r["text"].lower():
+                g = out.setdefault((aid, r["date"]), {"account": aid, "person": accounts[aid]["person"], "program": accounts[aid]["program"],
+                                                      "date": r["date"], "text": r["text"], "nights": 0})
+                g["nights"] += 1
+    return sorted(out.values(), key=lambda g: g["date"])
+
+
+# ---------------------------------------------------------------- cards
+
+def hidden_cards(led, today):
+    """A co-branded card pays its points into the program once a month, a few days after its statement closes. A day of
+    the month that comes back month after month, while fewer cards of that program were held than such days, means a card
+    that no sign-in has shown. [{program, person, day, from, to, points}]"""
+    import points_flow as pf
+    cards, out, histories = {}, [], pf.histories(led)
+    for c in led["cards"]:
+        cards.setdefault((_program_of(c), c.get("person")), []).append(c)
+    for a in led["accounts"]:
+        held = cards.get((a["program"], a["person"]))
+        if not held or pf.is_bank(a["program"]):
+            continue  # no card of this program at all: its points may come from anywhere
+        days = {}
+        for r in pf.account_rows(histories.get(a["id"], [])):
+            day = _day(r["date"])
+            if day and r["points"] > 0 and CARD_ROW.search(r["text"]):
+                days.setdefault(day.day, {}).setdefault((day.year, day.month), 0)
+                days[day.day][(day.year, day.month)] += r["points"]
+        groups = []
+        for d in sorted(days, key=lambda d: -len(days[d])):  # weekends move a posting by a day
+            near = next((g for g in groups if abs(g["day"] - d) <= 1), None)
+            if near:
+                for m, n in days[d].items():
+                    near["months"][m] = near["months"].get(m, 0) + n
+            else:
+                groups.append({"day": d, "months": dict(days[d])})
+        runs = []
+        for g in groups:  # a single promotion on the same day half a year earlier is not that card
+            run = []
+            for m in sorted(g["months"]) + [None]:
+                if run and (m is None or (m[0] - run[-1][0]) * 12 + m[1] - run[-1][1] > 2):
+                    if len(run) >= 3:
+                        runs.append({"day": g["day"], "months": {x: g["months"][x] for x in run},
+                                     "from": dt.date(*run[0], 1), "to": dt.date(*run[-1], min(g["day"], 28))})
+                    run = []
+                run.append(m)
+        free = list(held)
+        for g in sorted(runs, key=lambda g: -len(g["months"])):
+            own = next((c for c in free if (_day(c.get("opened_on") or c.get("held_from")) or dt.date.min) <= g["from"] + dt.timedelta(days=31)
+                        and (_day(c.get("closed_on")) or dt.date.max) >= g["to"] - dt.timedelta(days=62)), None)
+            if own:
+                free.remove(own)
+            else:
+                out.append({"program": a["program"], "account": a["id"], "person": a["person"], "day": g["day"], "from": f"{g['from']:%Y-%m}", "to": f"{g['to']:%Y-%m}",
+                            "months": len(g["months"]), "points": sum(g["months"].values())})
+    return out
+
+
+def _program_of(card):
+    try:
+        import fpfacts as ff
+        return ff.load_catalog()["cards"].get(card.get("catalog_ref") or "", {}).get("rewards_program")
+    except Exception:
+        return None
+
+
+def phone_bills(led, txns, year):
+    """{card id: months with a phone bill} for the year. Topping up a prepaid card is no bill."""
+    out = {}
+    for t in txns:
+        if t["date"][:4] == str(year) and t["kind"] == "purchase" and t["direction"] == "debit" and PHONE.search(_name(t)) and not PREPAID.search(_name(t)):
+            out.setdefault(t["account_id"].split(":")[-1], set()).add(t["date"][:7])
+    return {c: len(m) for c, m in out.items()}
+
+
+def held_since(led, card, txns):
+    """(day, why) when the card's own saved transactions tell it. A card used in the first weeks of the history was held
+    before it; one whose saved history starts there but stays empty until later was opened about its first charge."""
+    start = _day(led["_meta"]["setup"].get("history_from"))
+    link = card.get("finance_link") or {}
+    first = min((_day(t["date"]) for t in txns if t["account_id"] == link.get("account_id")), default=None)
+    if not start or not first:
+        return None
+    if first <= start + dt.timedelta(days=31):
+        return start, "It was in use when the history starts, so it was held before"
+    if any(a <= start.isoformat() for a, _ in link.get("intervals", [])):
+        return first, "Its first transaction; the statements before it are empty"
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--ledger", required=True)
+    ap.add_argument("--today")
+    a = ap.parse_args()
+    import cardstore  # only the skills that build the report carry these two
+    import credits as crd
+    today = dt.date.fromisoformat(a.today) if a.today else dt.date.today()
+    try:
+        led = fl.load(a.ledger)
+        paths = cardstore.local_inputs(led, a.ledger, [])
+        txns = crd.load_txns(paths)[1] if paths else []
+    except fl.LedgerError as e:
+        print(json.dumps({"refused": str(e)}))
+        sys.exit(2)
+    print(json.dumps({"charges": charges(led, txns, today), "stays": stays(led, txns, today), "profile": profile(led), "prices": prices(led, today), "hidden_cards": hidden_cards(led, today), "gifts": gifts(led),
+                      "phone_bills": {str(y): phone_bills(led, txns, y) for y in range(today.year - 1, today.year + 1)},
+                      "held_since": {c["id"]: [str(x) for x in h] for c in led["cards"] if (h := held_since(led, c, txns))}}, indent=1, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

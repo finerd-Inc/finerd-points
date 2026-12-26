@@ -7,7 +7,8 @@ assistant goes on by itself.
 The full report needs, for every program in the inventory, its balance, its history since `history_from`, its
 awards (free nights, upgrades, companion certificates) and, where the program has tiers, the person's status; for
 every card, all its transactions since then, saved in the folder, and for a card whose catalog entry has credits, what
-the issuer shows as used. Then the rows only the person can judge, and the answers no site shows. A part the person
+the issuer shows as used. Then the rows only the person can judge, what has to be looked up elsewhere, and last the
+answers only the person has. A part the person
 leaves out, and a question they cannot answer, is recorded, so nobody asks again and the report still names it. Only a read through `collect` counts: a program counts as read
 when a source account names it as its `inventory`, and a balance typed in by hand reads no history or
 awards. `ledger.py open`, `apply` and `progress` print this, so every conversation, in any app, knows the
@@ -254,6 +255,19 @@ HOW = {"cards": "every card behind the sign-in joins the inventory (`add_invento
        "transactions": "every transaction, saved with `references/card-archive.md`, together with the annual fee and the "
                        "day the card was opened when shown"}
 ASK_AT_ONCE = 6  # a longer list is asked in parts
+# What the report still lacks and where it is found, in this order; each way is described in `references/finding-answers.md`.
+FIND = {"propose": "bought points, fees and trips found in the transactions: run `points_flow.py propose` and record what it prepares; tell the person in one sentence, do not ask",
+        "hidden_card": "a card no sign-in has shown: the program names it in its history; it is behind another sign-in at its bank",
+        "lounge": "lounge visits: Priority Pass visit history, then the visit emails, then who travelled along",
+        "trip": "points spent without a trip: the booking email of that day, then the program's bookings page",
+        "gift": "free nights given away: the booking emails after that day; a stay found is a trip `for_guest`",
+        "purchase": "a points purchase: the seller's email of that day, then the program's history of every person in the ledger",
+        "credit": "credits not known to be used: the issuer's benefits page, then the wallet the credit goes to (Uber, Bilt, United TravelBank and the like)",
+        "phone": "phone bills: the transactions of these cards",
+        "held": "since when a card is held: the card's account page, the oldest statement, the approval email",
+        "segment": "personal or business: the card's name on its site or statement",
+        "paid": "trips paid with money: `lookups.py` lists the charges; booking emails, then the bookings pages; record each as `paid_trip:<id>` `booking`",
+        "price": "prices without points: `lookups.py` says for each trip what the person's own paid trips show and what to look up"}
 
 
 def _skipped(led, item_id, obs):
@@ -296,6 +310,14 @@ def _site(item, card, account, catalog):
     else:
         own = (programs.get((account or {}).get("program")) or {}).get("hosts")
     return own[0] if own else None
+
+
+def _lounge_cards(led, catalog, obs):
+    """Cards with lounge entry whose visits nobody has looked up yet."""
+    known = {o["subject"].split("/")[0][8:] for o in obs if o["field"].endswith("_visits")} | {
+        c for o in obs if o["field"] == "looked" and o["subject"].startswith("question:lounge:") for c in o["subject"].split(":")[-1].split("+")}
+    return [c["id"] for c in led.get("cards", []) if not c.get("closed_on") and c["id"] not in known and any(
+        (b.get("gives") or {}).get("what") == "lounge" for b in ((catalog or {}).get("cards", {}).get(c.get("catalog_ref") or "") or {}).get("benefits", []))]
 
 
 def _sign_ins(todo, whose, host):
@@ -411,6 +433,9 @@ def progress(led, catalog=None, today=None, archive_known=True):
         cut = [f"{PART_WORDS[k]} — {i['parts'][k]['why'].rstrip('.')}" for k in i["left"] if i["parts"][k].get("unfinished")]
         signs = _sign_ins(todo, whose, lambda x: _site(next(y for y in led["inventory"] if y["id"] == x["id"]), cards.get(x["id"]),
                                                       accounts.get(x["id"]), catalog))
+        lounge = _lounge_cards(led, catalog, obs)
+        if lounge:
+            signs.insert(0, {"site": "Priority Pass", "host": "www.prioritypass.com", "items": lounge, "bank": False})
         names = [s["site"] for s in signs]
         nxt = _step("read", f"Read {i['label']} ({', '.join(PART_WORDS[k] for k in i['left'])}) with the `collect` skill: open "
                     + (f"https://{host}" if host else "the site (its address from the person)") + " in the person's own browser "
@@ -422,6 +447,7 @@ def progress(led, catalog=None, today=None, archive_known=True):
                        if visit[1:] else "")
                     + (f" Stopped early last time: {'; '.join(cut)}. Read it again from the newest row to the end "
                        f"(history back to {hf}); rows already in the ledger are matched, not added twice." if cut else "")
+                    + (" Priority Pass: only the visit history (`references/finding-answers.md`)." if lounge else "")
                     + " What the site does not have, or the person does not want read, is recorded as skipped (`record-shapes.md`), "
                       "so nobody asks again; «not now» is not a skip: go on with the next one in `left`.",
                     f"{len(items) - len(todo)} of {len(items)} are done. "
@@ -448,8 +474,9 @@ def _program(pid, catalog):
 
 
 def finish(prog, led, page):
-    """What stands between «everything is read» and the report: rows only the person can judge, then answers no
-    site shows (`page["missing"]` with `ask`). Changes `prog["next"]` when there is any."""
+    """What stands between «everything is read» and the report: rows only the person can judge, then what has to be
+    found elsewhere (`page["missing"]` with `find`), and only then the answers nothing shows (`ask`). An entry is asked
+    only after its search is recorded. Changes `prog["next"]` when there is any."""
     if prog["next"]["step"] != "report":
         return prog
     rows = sum(1 for e in led.get("events", []) if e.get("kind") == "link" and e.get("state") == "unresolved") \
@@ -463,15 +490,33 @@ def finish(prog, led, page):
                              "Everything is read. A few rows look like the same thing twice, and only you can tell. I will show them now.")
         return prog
     obs = fl.active_observations(led)
+    todo = [m for m in page["missing"] if m.get("find") and not fl.current(led, f"question:{m['id']}", "looked", obs)
+            and not fl.current(led, f"question:{m['id']}", "answer", obs)]
+    if any(m["find"] == "propose" for m in todo):
+        todo = [m for m in todo if m["find"] == "propose"]  # what it records answers some of the rest
+    elif any(m["find"] != "price" for m in todo):
+        todo = [m for m in todo if m["find"] != "price"]  # a price follows from the trips paid with money, so those come first
+    if todo:
+        kinds = [k for k in FIND if any(m["find"] == k for m in todo)]
+        banks = sorted({c["issuer"] for m in todo if m["find"] == "hidden_card" for c in (_catalog() or {}).get("cards", {}).values()
+                        if c.get("rewards_program") == m.get("program") and c.get("issuer")})
+        sites = [f"{b}, with your other sign-in" for b in banks] + (["Priority Pass"] if "lounge" in kinds else [])
+        prog["next"] = _step("look_up", "Find these yourself, without asking the person; `references/finding-answers.md` says how for each: "
+                             + "; ".join(FIND[k] for k in kinds) + ". Email and saved data first."
+                             + (f" Sites that need a sign-in ({_names(sites)}, and any bookings page the emails leave open) are asked for once, all together."
+                                if sites else "")
+                             + " Record what is found with its source. Where every place was searched and nothing found, observe `question:<id>` `looked` "
+                               "with the list of places: the report then names it, and it is not searched again.",
+                             look_up=[{k: m[k] for k in ("id", "text", "find", "price") if m.get(k)} for m in todo], sign_ins=sites)
+        return prog
     ask = [m for m in page["missing"] if m.get("ask") and not fl.current(led, f"question:{m['id']}", "answer", obs)]
     if ask:
         now = ask[:ASK_AT_ONCE]
         later = f" {len(ask) - len(now)} more come after these." if len(ask) > len(now) else ""
-        prog["next"] = _step("answers", "First run `points_flow.py propose` (`points-reports`): it prepares found purchases, fees and trips, so "
-                             "ask only for what it leaves open. Then ask the questions in one message, and record the answers in one "
+        prog["next"] = _step("answers", "Ask the questions in one message, and record the answers in one "
                              "batch. What the person does not know or does not want to say is recorded as `question:<id>` `answer` "
                              "\"unknown\" (`record-shapes.md`): it stays named in the report and is not asked again.",
-                             f"Every account is read. The report still needs {len(ask)} answer{'s' * (len(ask) != 1)} that no site shows. "
+                             f"Every account is read. The report still needs {len(ask)} answer{'s' * (len(ask) != 1)} that I looked for and could not find. "
                              f"«I don't know» is fine.{later}",
                              questions=[{"id": m["id"], "text": m["text"], "ask": m["ask"]} for m in now], questions_left=len(ask))
     return prog

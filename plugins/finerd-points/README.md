@@ -73,7 +73,7 @@ A finance app can be connected but is not needed.
   credits, certificates, statements; never profile, payment, security or message pages. Your AI
   necessarily sees the whole page, including numbers the skills do not keep. Files, sheets and program
   emails you give it. If your email is connected, the senders and dates of program emails, to find your
-  programs (no message is opened; say no and it asks you instead), and the booking emails of trips you paid with points. A finance app only if you connect one.
+  programs (no message is opened; say no and it asks you instead), and the booking emails of your trips, paid with points or with money, and of lounge visits. A finance app only if you connect one.
 - **Never does on a site:** pay, redeem, transfer, book, buy, cancel, enroll, activate an offer, change
   a setting or send a message. It stops at sign-in, codes and CAPTCHAs and lets you act.
 - **Never takes:** passwords, one-time codes, API keys, full card numbers, member or account numbers or

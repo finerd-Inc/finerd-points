@@ -670,7 +670,7 @@ ALLOWED = {
                        "status", "description", "note", "source", "purchased_points_cost", "cancellation_fee",
                        "cancelled_on", "currency", "fx_rate", "fx_source", "kind", "starts_on", "ends_on",
                        "nights", "certificates", "for_guest", "paid_with", "wallet_credit", "price_source",
-                       "price_note", "booked_approx"},
+                       "price_note", "booked_approx", "purpose", "cabin", "hours", "overnight"},
     "add_cost": {"id", "date", "kind", "amount", "currency", "card", "program", "person", "description",
                  "source", "redemption", "fx_rate", "fx_source", "note"},
     "add_certificate": {"id", "account", "type", "issued_on", "expires_on", "value_cap", "source", "note"},
@@ -690,7 +690,7 @@ AMENDABLE = {
     "redemptions": ("status", "fees", "fallback", "normalized", "points", "booked_on", "cancellation_fee",
                     "cancelled_on", "purchased_points_cost", "description", "currency", "fx_rate", "fx_source",
                     "kind", "starts_on", "ends_on", "nights", "certificates", "for_guest", "paid_with",
-                    "wallet_credit", "price_source", "price_note", "booked_approx"),
+                    "wallet_credit", "price_source", "price_note", "booked_approx", "purpose", "cabin", "hours", "overnight"),
     "costs": ("amount", "date", "kind", "currency", "fx_rate", "fx_source", "description", "card", "program", "person"),
     "certificates": ("expires_on", "type", "value_cap", "issued_on"),
     "signup_offers": ("deadline", "spend", "bonus", "start_date"),
@@ -698,14 +698,16 @@ AMENDABLE = {
 DATE_FIELDS = ("booked_on", "date", "issued_on", "expires_on", "opened_on", "deadline", "cancelled_on",
                "start_date", "starts_on", "ends_on", "held_from", "closed_on")
 MONEY_FIELDS = ("fees", "fallback", "normalized", "amount", "purchased_points_cost", "cancellation_fee", "spend",
-                "wallet_credit")
+                "wallet_credit", "hours")
 COST_KINDS = ("annual_fee", "points_purchase", "tool", "cancellation_fee", "other")
 REDEMPTION_STATUS = ("booked", "cancelled", "cancelled_with_fee")
 CHOICES = {"segment": ("personal", "business"), "rewards": ("points", "cashback"),
-           "price_source": ("person", "looked_up", "estimate")}  # where a trip's cash price came from
+           "price_source": ("person", "looked_up", "estimate"),  # where a trip's cash price came from
+           "purpose": ("rest", "base", "sleep", "long_stay"),  # what a hotel stay was for
+           "cabin": ("economy", "extra_legroom", "premium_economy", "business", "first")}
 TRIP_KINDS = ("hotel", "flight", "car", "other")
 COUNT_FIELDS = ("nights", "certificates")
-FLAG_FIELDS = ("for_guest", "booked_approx")
+FLAG_FIELDS = ("for_guest", "booked_approx", "overnight")
 SETTINGS_KEYS = ("foregone_cashback_rate", "foregone_cashback_exclusions", "calendar_min_value",
                  "reminder_days_before", "stale_after_days", "credit_values", "lounge_visit_value",
                  "phone_cover_value")
@@ -848,6 +850,14 @@ def _check_op(led, op, i, staged_ids):
         if op["subject"].startswith("inventory:") and op["field"] == "skip" and not (
                 isinstance(op["value"], list) and set(op["value"]) <= SKIPPABLE):
             raise LedgerError(f"Step {i + 1}: skip is a list of parts from {', '.join(sorted(SKIPPABLE))}.")
+        if op["subject"].startswith("paid_trip:"):
+            import lookups
+            wrong = "a paid trip has one field, booking" if op["field"] != "booking" else lookups.check_booking(op["value"])
+            if wrong:
+                raise LedgerError(f"Step {i + 1}: {wrong}.")
+        if op["subject"].startswith("question:") and op["field"] == "looked" and not (
+                isinstance(op["value"], list) and op["value"] and all(isinstance(x, str) and x.strip() for x in op["value"])):
+            raise LedgerError(f"Step {i + 1}: looked is the list of places that were searched, at least one.")
         if op["subject"].startswith("inventory:") and op["field"] == "not_used" and not isinstance(op["value"], bool):
             raise LedgerError(f"Step {i + 1}: not_used is true (the person has no such account or card, or never used it) or false.")
         if op["subject"].startswith("inventory:") and op["field"] == "cards" and not isinstance(op["value"], list):
