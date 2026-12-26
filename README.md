@@ -27,6 +27,12 @@ Two commands add this repository as a plugin source and install the plugin for y
 The conversation that installed the plugin can go on without a restart: `claude plugin list --json` (or the output of `codex plugin add`)
 shows the plugin's folder, and the skills are plain text files in it. `${CLAUDE_SKILL_DIR}` in them means the folder of that `SKILL.md`.
 
+**Without installing:** the skills also run from a plain copy, for example when the ChatGPT app's sandbox does not let a chat install
+plugins. `git clone --depth 1 https://github.com/finerd-Inc/finerd-points.git` in the open folder is enough, and the plugin's folder is
+then `finerd-points/plugins/finerd-points`. The ledger goes into its own folder beside the copy.
+
+In the plugin's folder:
+
 - Set up, collect, report: `skills/points/SKILL.md`
 - A points file for a partner, and adding a partner's file: `skills/points-reports/references/partner-file.md`
 
