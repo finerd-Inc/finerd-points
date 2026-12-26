@@ -84,7 +84,8 @@ and other observations in the ledger as usual. Never put the originals in a ledg
   3. the page: a card member or card filter over the transactions, or the list of cards on the account;
   4. the bank's emails («added an authorized user») and a fee for an additional card.
   Reading the table on the page instead of a file loses the column: prefer the file (Amex «Card Member»). Everyday purchases in another country on days when
-  the person's other cards pay at home are a sign too. Only for a card where all four show nothing certain and there is a sign, ask who uses it, naming that sign.
+  the person's other cards pay at home are a sign too. Record the result as
+  `other_users` (`finding-answers.md`, `who_pays`). Only cards where all four show nothing certain are asked about, in one question.
 - Use ISO dates for the inclusive range. Match date format, currency and sign to a known purchase.
   CSV uses UTF-8. Optional column keys are posted_date, merchant, site_id, currency and status
   (posted/pending). Map debit and credit instead of amount for split-column exports. Map only a

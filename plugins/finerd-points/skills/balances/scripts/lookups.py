@@ -133,10 +133,12 @@ def check_booking(v):
 
 def by_others(led, txns, today):
     """Operations that turn recorded bookings into somebody else's when an authorized user's card paid for them."""
-    paid = {}
+    paid, shared, sure = {}, shared_cards(led), {o["subject"][10:]: o["confidence"] == "confirmed" for o in fl.active_observations(led)
+                                              if o["subject"].startswith("paid_trip:") and o["field"] == "booking"}
     for t in txns:
         if t["direction"] == "debit":
-            paid.setdefault(f"{t['date']} {t['amount']:.2f}", set()).add(t.get("paid_by"))
+            who = t.get("paid_by") or ("shared" if t["account_id"].split(":")[-1] in shared else None)
+            paid.setdefault(f"{t['date']} {t['amount']:.2f}", set()).add(who)
     out = []
     for b in bookings(led):
         v = {k: x for k, x in b.items() if k != "id"}
@@ -146,6 +148,11 @@ def by_others(led, txns, today):
                         "value": {**v, "status": "taken" if v["status"] in ("other_account", "not_found") else v["status"], "for_guest": True,
                                   "note": "Paid with an authorized user's card"},
                         "source": {"kind": "statement", "name": "Card transactions"}, "as_of": today.isoformat(), "confidence": "confirmed"})
+        elif cs and not sure[b["id"]] and v["status"] == "taken" and not v.get("for_guest") and LOW_COST.search(v.get("name") or "") \
+                and all(paid.get(c) == {"shared"} for c in cs):  # taken from the charge alone, before the card was known to be shared
+            out.append({"op": "observe", "subject": "paid_trip:" + b["id"], "field": "booking",
+                        "value": {**v, "status": "not_found", "note": "Somebody else pays with this card too, and the file does not say who paid"},
+                        "source": {"kind": "statement", "name": "Card transactions"}, "as_of": today.isoformat(), "confidence": "likely"})
     return out
 
 
@@ -157,6 +164,23 @@ def business_cards(led):
     return {c["id"] for c in led["cards"] if spend.card_segment(c, catalog) == "business"}
 
 
+def shared_cards(led):
+    """Cards somebody else pays with too, whose transactions do not name who paid."""
+    return {c["id"] for c in led["cards"] if (fl.current(led, f"card:{c['id']}", "other_users") or {}).get("value") is True}
+
+
+def payer_unknown(led, txns):
+    """Cards that paid for travel, where neither the file nor a record says whether somebody else pays with them."""
+    travel, named = set(), set()
+    for t in txns:
+        cid = t["account_id"].split(":")[-1]
+        if t.get("paid_by"):
+            named.add(cid)
+        elif t["kind"] == "purchase" and kind_of(t):
+            travel.add(cid)
+    return [c["id"] for c in led["cards"] if c["id"] in travel - named and not fl.current(led, f"card:{c['id']}", "other_users")]
+
+
 def charges(led, txns, today):
     """Hotels and flights paid with money and not looked up yet. Left out: what came back, the fees and extras of trips
     paid with points, and small amounts."""
@@ -165,7 +189,7 @@ def charges(led, txns, today):
     rows = [(t, k) for t, k in rows if k]
     back = [t for t, _ in rows if t["direction"] == "credit"]
     done = {c for b in bookings(led) for c in b.get("charges", [])}
-    business = business_cards(led)
+    business, shared = business_cards(led), shared_cards(led)
     out = []
     for t, k in sorted((x for x in rows if x[0]["direction"] == "debit"), key=lambda x: x[0]["date"]):
         name = _name(t)
@@ -177,7 +201,8 @@ def charges(led, txns, today):
         if t["amount"] < SMALL or f"{t['date']} {t['amount']:g}" in done or f"{t['date']} {t['amount']:.2f}" in done:
             continue
         out.append({"date": t["date"], "amount": t["amount"], "currency": t["currency"], "card": t["account_id"].split(":")[-1], "merchant": name[:60], "kind": k,
-                    "business": t["account_id"].split(":")[-1] in business})
+                    "business": t["account_id"].split(":")[-1] in business,
+                    "shared": t["account_id"].split(":")[-1] in shared and not t.get("paid_by")})
     return [c for c in out if not _of_points_trip(led, c, out)]
 
 
@@ -308,8 +333,8 @@ def low_cost(led, txns, today):
     """Operations that record the charges of low-cost airlines as flights in economy: no email has to be read for them."""
     out = []
     for c in charges(led, txns, today):
-        # a business card may have paid for an employee: those charges are looked up like any other
-        if c["kind"] == "flight" and LOW_COST.search(c["merchant"]) and not c["business"]:
+        # a business card may have paid for an employee, a shared one for its other user: those are looked up like any other
+        if c["kind"] == "flight" and LOW_COST.search(c["merchant"]) and not c["business"] and not c["shared"]:
             day = f"{c['date']} {c['amount']:.2f}"
             out.append({"op": "observe", "subject": f"paid_trip:flight-{day.replace(' ', '-').replace('.', '-')}", "field": "booking",
                         "value": {"kind": "flight", "status": "taken", "name": c["merchant"], "cabin": "economy", "price": c["amount"], "currency": c["currency"],

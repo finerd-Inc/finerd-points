@@ -19,7 +19,7 @@ They show what this person buys when it is their own money, so all of them count
 before you price anything: the step stays open until `charges` is empty, even when every trip has a price already.
 1. `stays` are ready to record: judge only the purpose. `points_flow.py propose` records low-cost airlines (Ryanair, Wizz Air, Vueling,
    easyJet and others): they sell economy, so the charge itself is the answer.
-   Those on a business card (`business` true in `charges`) stay in the list: they may be an employee's.
+   Those on a business card (`business` true in `charges`) or a shared one (`shared` true) stay in the list: they may be somebody else's.
 2. The rest of `charges`, the largest airline and travel portal charges first. For each, in this order:
    - the email around its date, at every address: the airline, the hotel, Booking.com, Airbnb, the bank's travel portal. Search for the
      purchase, the e-ticket, the receipt and the reminder before the trip. Take only the fields below; never open messages that are not a booking;
@@ -105,6 +105,12 @@ When it is one of the household, add them once: `{"op":"add_person","id":"p2","n
   Say in `text` only what the source shows. No member, card or booking numbers.
 The report shows them as Player 2, says at the top that it is incomplete, and `next` asks to connect them. Nothing found: `looked` for `others:search` with the places.
 Friends and colleagues are not added: `for_guest`, without a name.
+
+## `who_pays`: whose hand the card is in
+Look on every sign-in of that bank, in the order of `card-archive.md` («Find out for every card»), then record per card
+`{"op":"observe","subject":"card:<id>","field":"other_users","value":true|false,…}` with the page, file or email as source, or the person's words. True without a name in the
+file: low-cost flights of that card are no longer taken as the person's own, and its charges come with `shared` true and are looked up one by one.
+Nothing certain: `looked`, and the one question for all these cards is asked. The answer is recorded per card too. Spending and points stay with the card.
 
 ## `lounge`: lounge visits
 1. Priority Pass, signed in: the visit history lists date, lounge and guests. A person can have one membership per card; the

@@ -1,5 +1,6 @@
 """What the person would have paid is found in what they paid before, and nobody is asked about it. Made-up data.
 python3 -m unittest discover -s tests"""
+import copy
 import datetime as dt
 import sys
 import unittest
@@ -127,6 +128,28 @@ class PaidFlights(unittest.TestCase):
         self.assertEqual(lk.profile(led)["flights"], {})
         self.assertEqual({b["status"] for b in lk.bookings(led)}, {"taken"})
         self.assertEqual(lk.by_others(led, txns, TODAY), [])
+
+    def test_who_pays_with_a_card_is_found_out_before_its_flights_are_the_persons(self):
+        led = ledger([{"op": "add_inventory", "id": "a", "kind": "card", "label": "A", "person": "me"}, {"op": "add_card", "id": "a", "person": "me", "nickname": "A", "segment": "personal"}])
+        txns = [{**charge("2026-02-01", 80.5, "RYANAIR LTD"), "account_id": "card:a"}]
+        self.assertEqual(lk.payer_unknown(led, txns), ["a"])
+        self.assertEqual(lk.payer_unknown(led, [{**txns[0], "paid_by": "owner"}]), [])
+        self.assertEqual(len(lk.low_cost(led, txns, TODAY)), 1)
+
+        def says(value):
+            apply(led, [{"op": "observe", "subject": "card:a", "field": "other_users", "value": value, "source": {"kind": "person"}, "as_of": TODAY.isoformat(), "confidence": "confirmed"}])
+        apply(led, lk.low_cost(led, txns, TODAY))
+        self.assertEqual(lk.by_others(led, txns, TODAY), [])
+        says(True)
+        late = lk.by_others(led, txns, TODAY)  # known only after the flight was recorded
+        self.assertEqual([o["value"]["status"] for o in late], ["not_found"])
+        done = copy.deepcopy(led)
+        apply(done, late)
+        self.assertEqual((lk.profile(done)["flights"], lk.by_others(done, txns, TODAY)), ({}, []))
+        led["observations"] = [o for o in led["observations"] if not o["subject"].startswith("paid_trip:")]
+        self.assertEqual((lk.payer_unknown(led, txns), lk.low_cost(led, txns, TODAY)), ([], []))
+        self.assertEqual([c["shared"] for c in lk.charges(led, txns, TODAY)], [True])
+        self.assertEqual(len(lk.low_cost(led, [{**txns[0], "paid_by": "owner"}], TODAY)), 1)
 
     def test_an_authorized_users_spending_still_counts_for_the_card(self):
         """The points are the account owner's, whoever pays: only the trips are left out."""

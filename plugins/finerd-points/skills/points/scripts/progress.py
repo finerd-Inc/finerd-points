@@ -256,7 +256,8 @@ HOW = {"cards": "every card behind the sign-in joins the inventory (`add_invento
                        "day the card was opened when shown; where the bank has a travel portal, also its trips page (hotel or route, dates, cabin, price), "
                        "recorded as `paid_trip:<id>` (`references/finding-answers.md`)"}
 # What the report still lacks and where it is found, in this order; each way is described in `references/finding-answers.md`.
-FIND = {"propose": "bought points, fees and trips found in the transactions: run `points_flow.py propose` and record what it prepares; tell the person in one sentence, do not ask",
+FIND = {"who_pays": "whether somebody else pays with a card too: the cardholder column of the bank's file, its statement, the card list on the site, its emails",
+        "propose": "bought points, fees and trips found in the transactions: run `points_flow.py propose` and record what it prepares; tell the person in one sentence, do not ask",
         "hidden_card": "a card no sign-in has shown: the program names it in its history; it is behind another sign-in at its bank",
         "lounge": "lounge visits: Priority Pass visit history, then the visit emails, then who travelled along",
         "trip": "points spent without a trip: the booking email of that day, then the program's bookings page",
@@ -498,7 +499,9 @@ def finish(prog, led, page):
     obs = fl.active_observations(led)
     todo = [m for m in page["missing"] if m.get("find") and (m["find"] == "paid" or not fl.current(led, f"question:{m['id']}", "looked", obs))
             and not fl.current(led, f"question:{m['id']}", "answer", obs)]
-    if any(m["find"] == "propose" for m in todo):
+    if any(m["find"] == "who_pays" for m in todo):
+        todo = [m for m in todo if m["find"] == "who_pays"]  # whose flights they are, before any is recorded as the person's own
+    elif any(m["find"] == "propose" for m in todo):
         todo = [m for m in todo if m["find"] == "propose"]  # what it records answers some of the rest
     elif any(m["find"] != "price" for m in todo):
         todo = [m for m in todo if m["find"] != "price"]  # a price follows from the trips paid with money, so those come first
