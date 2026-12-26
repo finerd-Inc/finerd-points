@@ -75,10 +75,8 @@ Only for this comparison; the report itself needs none of these steps.
 2. Check `scripts/cardstore.py --folder <folder> coverage` first. The report, credits and
    spend scripts discover per-card JSON beside the ledger. Omit --transactions when local
    coverage suffices. Use collect for gaps before requesting any external refresh.
-   Card spend needs every transaction of the year per card, not the credits search: a CSV export, or
-   all of the card's finerd transactions for the year (`search_transactions` with the card's
-   account_ids and the year's dates, page_size 100, every page) normalized with
-   `normalize.py finerd … --all-transactions > card.all.json`. Then
+   Card spend needs every transaction of the year per card, not the credits search: a CSV export
+   normalized with `normalize.py csv … > card.all.json`. Then
    `python3 scripts/spend.py --ledger <folder>/ledger.json --transactions *.all.json --year <YYYY> > spend.json`.
    spend.py refuses to count filtered files and notes cards without data; for those, ask the person
    for totals and put them into spend.json by hand (personal/business `spend` and `excluded`),
@@ -87,9 +85,8 @@ Only for this comparison; the report itself needs none of these steps.
    (the scripts and facts are in this folder): issuer-reported usage read by `collect` is already in the
    ledger; for each card with a `finance_link`, fetch its
    statement credits, annual fees and oldest transaction date per `references/apps/<app>/APP.md` (a CSV: `references/connectors/csv.md`);
-   `python3 scripts/normalize.py finerd --account-name "<finance_link.account_name>" --account-id <id>
-   --from <YYYY-01-01> --to <today> --covered-from <oldest date> raw*.json > card.txns.json` (or
-   `normalize.py csv …`, `references/connectors/csv.md`); then
+   `python3 scripts/normalize.py csv --account-name <finance_link.account_id>
+   --from <YYYY-01-01> --to <today> … > card.txns.json` (`references/connectors/csv.md`); then
    `python3 scripts/credits.py --ledger <folder>/ledger.json --transactions *.txns.json --year <YYYY> --format json > credits.json`.
    Apply the annual fees it proposes (`credits.py … --proposals fees.json`, preview, apply) before
    the report: the report counts only fees recorded in the ledger and says which cards have none.

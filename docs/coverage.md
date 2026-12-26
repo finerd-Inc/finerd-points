@@ -5,7 +5,6 @@ Updated with every release. «Tested» means used on real data or a probe on tha
 
 | Source | What it gives | State |
 |---|---|---|
-| finerd (official MCP) | Card transactions (statement credits, annual fees, coverage by oldest transaction), verified program balances with dates, free-night counts where finerd tracks them | Tested 2026-11-02 on 7 cards and 12 programs |
 | CSV export from any bank or finance app | Card transactions | Tested 2026-11-02 (synthetic export, headless Claude Code run) |
 | Monarch (official MCP) | Card transactions | Guide only |
 | Copilot Money (official MCP, read-only) | Card transactions | Guide only |

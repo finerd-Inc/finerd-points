@@ -97,7 +97,7 @@ Do not require screen or audio access, Downloads access, or a change to browser 
    person are skipped unless the person says that person agreed. Each source account names its
    inventory item (`inventory`: the program's or card's id): a read without it does not count toward
    the full report. A bank's page lists every card behind that sign-in: add the ones that are not in the inventory yet
-   (`add_inventory` and `add_card`) in this source's batch. If the person has another sign-in at the same bank, open it next.
+   (`add_inventory` and `add_card`) in this source's batch, and close the bank's own item with its `cards` (`record-shapes.md`). If the person has another sign-in at the same bank, open it next.
 3. **For bank cards**, follow the archive workflow before leaving the login. Save each file or
    activity read and its coverage, then proceed to the next card. Keep spending in the per-card
    JSON. Steps 5–6 apply to ledger observations and program reads, including the card benefits

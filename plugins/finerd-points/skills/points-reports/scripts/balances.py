@@ -6,7 +6,7 @@ Usage:
   balances.py --ledger L --input observed.json --proposals batch.json   # propose new observations
 
 Input file `finerd-points/balances@1`:
-{"contract": "finerd-points/balances@1", "source": {"app": "finerd"},
+{"contract": "finerd-points/balances@1", "source": {"app": "statement"},
  "balances": [{"account_id": "<finance app account id>" | null, "program": "Hyatt",
                "amount": 123456, "unit": "points", "as_of": "YYYY-MM-DD",
                "kind": "verified" | "computed" | "statement" | "email" | "person",

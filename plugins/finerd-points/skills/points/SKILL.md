@@ -1,6 +1,6 @@
 ---
 name: points
-description: Sets up finerd points and maintains the person's ledger — first-time setup with the ledger folder and the list of their programs and cards, found in their connected email and finance app, adding or correcting cards, programs, redemptions, costs and household members, importing a points spreadsheet, exporting, or removing a household member's data. Use when someone says «set up finerd points», «make my points report» with no ledger yet, «continue my points report», «start tracking my points/cards», «add my new card», «correct my ledger», «import my points spreadsheet», «export my ledger», right after installing the plugin, or when a partner asks to be removed.
+description: Sets up finerd points and maintains the person's ledger — first-time setup with the ledger folder and the list of their programs and cards, found in their connected email, adding or correcting cards, programs, redemptions, costs and household members, importing a points spreadsheet, exporting, or removing a household member's data. Use when someone says «set up finerd points», «make my points report» with no ledger yet, «continue my points report», «start tracking my points/cards», «add my new card», «correct my ledger», «import my points spreadsheet», «export my ledger», right after installing the plugin, or when a partner asks to be removed.
 ---
 
 # finerd points — setup and ledger
@@ -85,19 +85,20 @@ build the report. The person signs in, answers and says yes; they never have to 
    `history_from`. Say so in one sentence; do not ask. Another date only if the person asks, with
    `{"op":"set_setup","key":"history_from","value":"YYYY-MM-DD"}`.
 5. **Find their programs and cards yourself.** Do not ask for a list while something connected can answer, and
-   do not ask whether you may look: the person connected it and asked for the report. Look in **all** of these now, before your
-   first message ends; a finance app does not replace the email, each shows what the other misses:
+   do not ask whether you may look: the person connected it and asked for the report. Look now, before your
+   first message ends:
    - email: `references/email-senders.md`, method 1 (senders and dates only, one small search per program);
-   - a finance app: its account list, by its skill under `references/apps/` (cards and points accounts by name; leave
-     out accounts that belong to somebody else);
    - a spreadsheet or an app such as AwardWallet the person already named.
-   Only when nothing is connected or nothing was found, ask in one question for every loyalty program and every credit
+   Do not look in a finance app for this list, even when one is connected: a bank's own site shows the cards
+   the email missed, and `collect` adds them. Only when nothing is connected or nothing was found, ask in one question for every loyalty program and every credit
    card (also those without a fee, and business cards).
-6. **Show one list** and ask for one yes (prepare the batch of step 7 first, so that this yes covers it): what you found, where from, and apart from it what is uncertain. Each confirmed
-   one becomes an `add_inventory` item with its owner (`found_by`: `email`, `source` for a finance app, `person`); a
+6. **Show one list** and ask for one yes (prepare the batch of step 7 first, so that this yes covers it): what you found, where from, and apart from it what is uncertain. In the same question invite any bank or program that never
+   wrote to them: only they know it. Each confirmed
+   one becomes an `add_inventory` item with its owner (`found_by`: `email`, `person`, or `source` for a spreadsheet or AwardWallet); a
    program also gets `add_account` with the same id (its balances are observed on `account:<id>`), and a card gets
    `add_card` with the same id (so what its own site shows reaches the credit calculator) (match the catalog,
-   `facts/cards/*.json`; a card outside the catalog is still added). In the same batch add the program each card earns in
+   `facts/cards/*.json`; a card outside the catalog is still added). A bank that wrote, also when one of its cards is known, gets
+   an `add_inventory` item of kind `bank`: its page shows which cards there are. In the same batch add the program each card earns in
    (`rewards_program` in its catalog file), and say so. Do not ask for opening dates, anniversaries or missing cards:
    the bank's own page shows them. Never card numbers.
 7. One batch file, `ledger.py preview --folder <folder> --batch setup.json`, show it, then

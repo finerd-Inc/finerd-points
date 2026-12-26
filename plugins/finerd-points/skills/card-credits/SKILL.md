@@ -1,6 +1,6 @@
 ---
 name: card-credits
-description: Finds which credit-card credits and benefits the person has used, which are still open this period, how much is left and the deadline — Amex, Chase, Bank of America, Bilt, Hilton and other cards in the finerd points catalog — from their finance app transactions (finerd, any other connected finance app, or a CSV) and what they tell you. Use when someone asks «which credits haven't I used», «did my Resy/Uber/airline/dining credit post», «how much of my card benefits did I use this year», or wants credits recorded in their ledger.
+description: Finds which credit-card credits and benefits the person has used, which are still open this period, how much is left and the deadline — Amex, Chase, Bank of America, Bilt, Hilton and other cards in the finerd points catalog — from the issuer's benefits page, their card transactions (statements, a CSV or a connected finance app) and what they tell you. Use when someone asks «which credits haven't I used», «did my Resy/Uber/airline/dining credit post», «how much of my card benefits did I use this year», or wants credits recorded in their ledger.
 ---
 
 # Card credits
@@ -35,10 +35,9 @@ end with its `next.say` in one sentence and go on with it when the person agrees
    requiring an external `finance_link`, fetch from the
    connector per `references/apps/<app>/APP.md` (a CSV: `references/connectors/csv.md`): the year's statement credits, annual fees, and
    the oldest transaction date (coverage). Save every tool result to a file exactly as returned.
-2. Normalize: `python3 scripts/normalize.py finerd --account-name "<name>" --account-id <id>
-   --from <YYYY-01-01> --to <today> --covered-from <oldest date> raw1.json raw2.json > card.txns.json`,
-   or `normalize.py csv --account-name <the card's finance_link.account_id> --from … --to … …` for a
-   CSV export (`references/connectors/csv.md`; without --from/--to every period reads «unknown»).
+2. Normalize: `python3 scripts/normalize.py csv --account-name <the card's finance_link.account_id>
+   --from <YYYY-01-01> --to <today> … > card.txns.json` (`references/connectors/csv.md`; without --from/--to
+   every period reads «unknown»). Rows read through a connector are written as a CSV first.
 3. Compute: `python3 scripts/credits.py --ledger <folder>/ledger.json --transactions *.txns.json --format md
    --proposals credits-batch.json` (add `--year` for a past year), and keep the JSON output
    (`--format json > credits.json`) for `expirations` and `points-reports`.

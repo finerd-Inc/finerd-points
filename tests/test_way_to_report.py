@@ -77,7 +77,7 @@ class Steps(Folder):
         self.assertEqual(self.next(led)["items"][0]["left"], [])
 
     def test_a_finance_app_is_not_a_copy_in_the_folder(self):
-        led = ledger(card("gold", "amex-gold", finance_link={"app": "finerd", "account_id": "a1"}))
+        led = ledger(card("gold", "amex-gold", finance_link={"app": "example-app", "account_id": "a1"}))
         self.assertEqual(pg.progress(led, CATALOG)["items"][0]["left"], ["credits", "transactions"])
 
     def test_a_chat_without_the_folder_does_not_claim_the_archive_is_missing(self):

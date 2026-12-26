@@ -24,8 +24,8 @@ view without it.
   Uncertain: only a newsletter, a hotel or a person at the company, or bookings. A sender proves nothing
   (it can be forged, and marketing goes to people who are not members): the person confirms the list before
   anything is recorded, and the uncertain ones are named apart, not added.
-- What the email cannot show: most cards, and programs that never write. The bank's own page lists every card
-  behind that sign-in: add those then, instead of asking now.
+- What the email cannot show: most cards, and programs that never write. Add each bank that wrote as a `bank`
+  item (`record-shapes.md`): `next` then leads to its page, which lists every card behind that sign-in.
 
 **2. Reading a program email the person asks you to read** (`balances`, `expirations`): only these
 fields — program, member nickname (never the member number), balance with its date, expiry date and

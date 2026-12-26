@@ -105,8 +105,30 @@ class WayToTheReport(unittest.TestCase):
         self.assertEqual((n["step"], n["waits_for"]), ("inventory", None))
         self.assertNotIn("say", n)
         self.assertIn("email-senders.md", n["do"])
-        self.assertIn("finance app", n["do"])
+        self.assertIn("not in a finance app", n["do"])
         self.assertIn("Which loyalty programs", n["ask_instead"])
+
+    def test_a_bank_known_from_email_leads_to_its_page_until_its_cards_are_listed(self):
+        cat = ff.load_catalog()
+        led = ledger([{"op": "add_inventory", "id": "bofa", "kind": "bank", "label": "Bank of America", "person": "me",
+                       "found_by": "email"}])
+        n = pg.progress(led, cat)["next"]
+        self.assertEqual((n["step"], n["item"], n["parts"], n["site"]), ("read", "bofa", ["cards"], "www.bankofamerica.com"))
+        shown = {"op": "observe", "subject": "inventory:bofa", "field": "cards", "value": [],
+                 "source": {"kind": "issuer_page"}, "as_of": "2026-12-26", "confidence": "confirmed"}
+        with self.assertRaises(fl.LedgerError):
+            apply(led, [{**shown, "value": "none"}])
+        apply(led, [shown])
+        self.assertEqual(pg.progress(led, cat)["left"], [])
+        # Its sign-in is shared with the bank's own points program, and an unknown bank asks the person for its address.
+        led = ledger([{"op": "add_inventory", "id": "chase", "kind": "bank", "label": "Chase", "person": "me"},
+                      {"op": "add_inventory", "id": "ur", "kind": "program", "label": "Chase UR", "person": "me"},
+                      {"op": "add_account", "id": "ur", "person": "me", "program": "chase-ultimate-rewards", "nickname": "UR",
+                       "unit": "points"},
+                      {"op": "add_inventory", "id": "wells", "kind": "bank", "label": "Wells Fargo", "person": "me"}])
+        n = pg.progress(led, cat)["next"]
+        self.assertEqual((n["site"], n["same_visit"]), ("www.chase.com", ["ur"]))
+        self.assertIsNone(pg._site(led["inventory"][2], None, None, cat))
 
     def test_the_next_sign_in_names_the_site_to_open(self):
         import fpfacts as ff

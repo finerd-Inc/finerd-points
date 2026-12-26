@@ -245,9 +245,10 @@ def _credits(led, card, links, obs, today=None):
     return {"state": "not_read", "count": recorded} if recorded else {"state": "not_read"}
 
 
-PART_WORDS = {"balance": "balance", "history": "history", "awards": "awards", "status": "status",
+PART_WORDS = {"cards": "list of cards", "balance": "balance", "history": "history", "awards": "awards", "status": "status",
               "credits": "credits", "transactions": "transactions"}
-HOW = {"history": "for every award booking also the travel dates, nights and fees, from the program's bookings page",
+HOW = {"cards": "every card behind the sign-in joins the inventory (`add_inventory`, `add_card`), then observe `inventory:<bank id>` `cards` with their ids; the cards themselves are read in the same visit",
+       "history": "for every award booking also the travel dates, nights and fees, from the program's bookings page",
        "status": "observe `status_tier` as the site shows it (`Member` when there is none) and the nights, points or money "
                  "counted toward the next tier; also the points' expiry date when shown",
        "transactions": "every transaction, saved with `references/card-archive.md`, together with the annual fee and the "
@@ -265,7 +266,9 @@ def _skipped(led, item_id, obs):
 def _login(item, card, account, catalog):
     """The company whose site shows this item, so that everything behind one sign-in is read in one visit."""
     cards = (catalog or {}).get("cards", {})
-    if item["kind"] == "card":
+    if item["kind"] == "bank":
+        name = item["label"]
+    elif item["kind"] == "card":
         name = (cards.get((card or {}).get("catalog_ref") or "") or {}).get("issuer")
     else:
         program = (account or {}).get("program")
@@ -284,6 +287,10 @@ def _site(item, card, account, catalog):
         own = entry.get("hosts") or next((programs[c["rewards_program"]].get("hosts") for c in cards.values()
                                           if entry.get("issuer") and c.get("issuer") == entry["issuer"]
                                           and (programs.get(c.get("rewards_program")) or {}).get("kind") == "bank"), None)
+    elif item["kind"] == "bank":
+        own = next((_site({"kind": "card"}, {"catalog_ref": ref}, None, catalog)
+                    for ref, c in (catalog or {}).get("cards", {}).items() if c.get("issuer") == item["label"]), None)
+        return own
     else:
         own = (programs.get((account or {}).get("program")) or {}).get("hosts")
     return own[0] if own else None
@@ -331,6 +338,11 @@ def progress(led, catalog=None, today=None, archive_known=True):
     unlisted = _unlisted(led, catalog, obs)
     items = []
     for it in led.get("inventory", []):
+        if it["kind"] == "bank":  # known from its email only: open until its page has shown which cards there are
+            if fl.current(led, f"inventory:{it['id']}", "cards", obs) is None and "cards" not in _skipped(led, it["id"], obs):
+                items.append({"id": it["id"], "label": it["label"], "kind": "bank", "person": it.get("person"),
+                              "parts": {"cards": {"state": "not_read"}}, "left": ["cards"], "login": _login(it, None, None, catalog)})
+            continue
         if it["kind"] not in ("program", "card"):
             continue
         lk = links.get(it["id"], [])
@@ -365,8 +377,8 @@ def progress(led, catalog=None, today=None, archive_known=True):
                     f"if they ask. History reads are refused until it is set.", default=dflt)
     elif not items:
         nxt = _step("inventory", "Find the person's programs and cards yourself, do not ask for a list, nor whether you may look. Before you write "
-                    "to the person, look in every one of these that is connected, not only the first: their email (`references/email-senders.md`: senders and dates only) and their finance app (its account "
-                    "list, `references/apps/`). Then show one list of what you found, what is uncertain apart, as the preview of the "
+                    "to the person, look in their connected email (`references/email-senders.md`: senders and dates only), not in a finance app: "
+                    "a bank's own site shows the cards the email missed. Then show one list of what you found, what is uncertain apart, and invite any bank or program that never wrote to them, as the preview of the "
                     "batch that adds it, and in the same message open the first site. Say in one sentence where you looked. Only "
                     "when nothing is connected, or nothing was found, ask `ask_instead`.",
                     ask_instead="Which loyalty programs and which credit cards do you have? List them all, also the ones you rarely use.")

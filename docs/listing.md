@@ -1,8 +1,8 @@
 # Directory listings (English base listing)
 
 Limits checked by `tools/check_listing.py`. The Claude directory gets the `claude-directory` build
-(the same skills, browser reading included — option A, Rad 16 November 2026; app skills limited to
-finerd, the publisher's own connector; no short paths). The ChatGPT build and its scope are decided
+(the same skills, browser reading included — option A, Rad 16 November 2026; no finance-app
+skills and no short paths). The ChatGPT build and its scope are decided
 when that submission is prepared.
 
 ## Fields

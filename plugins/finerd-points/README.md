@@ -33,8 +33,8 @@ on a phone cannot reach a folder on your computer.
 
 Start with «Make my points report». You need no history and no account anywhere. The skill sets up one folder for
 your ledger (default `~/finerd points`) and finds your programs and cards itself: if your email is connected, from the
-senders and dates of program emails (no message is opened), and if a finance app is connected, from its account names.
-You confirm the list. With nothing connected, it asks you for it. History is collected from 1 January of last year unless you ask for another date. Then it leads you one site at a time: you
+senders and dates of program emails (no message is opened). You confirm the list, and each bank's own site adds the
+cards the email missed. With no email connected, it asks you for it. History is collected from 1 January of last year unless you ask for another date. Then it leads you one site at a time: you
 open the site and sign in yourself; your AI reads the balance, the history and the awards (free
 nights, upgrades, certificates) or the card's credits, shows you what it found, and after your yes keeps
 it in the ledger. The ledger itself remembers what is still to read, so a new chat, in any app, picks
@@ -48,13 +48,13 @@ Then ask in plain words:
 - «How many points do I have?»
 - «Did my points game pay off in 2025?»
 
-A finance app (finerd or another) can be connected but is not needed.
+A finance app can be connected but is not needed.
 
 ## Skills
 
 | Skill | Does | Reads | Writes (only after you approve one preview) |
 |---|---|---|---|
-| `points` | Sets up the ledger folder and your list of programs and cards; corrections; export | Senders and dates of program emails and account names in your finance app, if connected; what you say | Your ledger |
+| `points` | Sets up the ledger folder and your list of programs and cards; corrections; export | Senders and dates of program emails, if your email is connected; what you say | Your ledger |
 | `collect` | Reads whatever you open and turns it into ledger records with evidence; shows the report | Pages you open and sign in to; statements, CSV, sheets, program emails you give it | Your ledger |
 | `card-credits` | Credits used, open, left, by when | Your ledger (the issuer's benefits page as read by `collect`); a finance app or CSV if you have one | Your ledger |
 | `expirations` | Deadlines for credits, points, certificates, sign-up bonuses | Your ledger; the credits result | Your calendar (private events) and your ledger |
@@ -84,7 +84,7 @@ A finance app (finerd or another) can be connected but is not needed.
   without guests and without balances in their titles.
 - **Sends:** nothing to finerd or anyone else. Your data is seen by your AI provider (it runs the
   conversation and processes the pages it reads), by your browser and the sites you open, and by the
-  apps you connected (including the finerd app, if you connected it — its privacy policy applies).
+  apps you connected.
 - **Writes:** into your apps only when you ask, after one preview of the whole batch, only where
   duplicates can be checked; never delete, archive, hide or share anything. An external write counts
   as done only after it is read back.

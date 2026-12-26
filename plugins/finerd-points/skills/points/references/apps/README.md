@@ -43,5 +43,4 @@ directory: [claude]               # directory builds that may carry it (see belo
   such entries are recognized (`normalize.py` gives them kind `noncash`) and never counted as cash
   spending or as a second redemption.
 - **Directory builds** carry only the app skills a directory allows. Claude's directory: an app whose
-  connector is in Claude's directory or owned by the publisher (finerd) — checked per app before each
-  submission. Everything else ships in the GitHub build only.
+  connector is in Claude's directory — checked per app before each submission. Everything else ships in the GitHub build only.

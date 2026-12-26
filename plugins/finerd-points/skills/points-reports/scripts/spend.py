@@ -50,8 +50,8 @@ def summarize(led, catalog, accounts, txns, year, until=None):
             continue  # opened after this year: no spend to count
         if acc.get("scope") != "all":
             out["notes"].append(f"{card['nickname']}: the supplied transactions are a filtered search, not every "
-                                f"transaction of {year}; its spend is not counted. Fetch all transactions "
-                                f"(normalize.py finerd --all-transactions) or use a CSV export.")
+                                f"transaction of {year}; its spend is not counted. Use a CSV export of "
+                                f"the whole year.")
             continue
         seg = card_segment(card, catalog)
         spend = excluded = 0.0
