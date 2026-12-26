@@ -10,7 +10,9 @@ finerd points is a community project: anyone can add or correct a card, a loyalt
 credit or a way to read a site with a pull request, and the finerd team checks every change before
 it ships ([how to contribute](https://github.com/finerd-Inc/finerd-points/blob/main/CONTRIBUTING.md)).
 
-Install in Claude Code:
+The short way: ask Claude (the Code tab of the desktop app, or Claude Code) or the ChatGPT desktop app with a folder open:
+`Install https://github.com/finerd-Inc/finerd-points and make my points report`. It installs the plugin, or works from a copy where the
+app does not let a chat install. By hand, in Claude Code:
 
 ```
 /plugin marketplace add finerd-Inc/finerd-points
@@ -23,7 +25,7 @@ Install in ChatGPT (the desktop app; tested on macOS), no Terminal needed:
 2. Type `finerd-Inc/finerd-points` in **Source** and press **Add marketplace**.
 3. Open **finerd-points** in the plugin list and press **Install plugin**.
 
-A ChatGPT chat cannot install the plugin for you: its sandbox stops it, so use these buttons. If you
+When a ChatGPT chat may not install the plugin (its sandbox stops it), it can work from a copy of the repository, or you use these buttons. If you
 use the Codex command-line tool, which shares its plugins with the app, the same is
 `codex plugin marketplace add finerd-Inc/finerd-points`, then `codex plugin add finerd-points@finerd`.
 
