@@ -116,6 +116,20 @@ class PaidFlights(unittest.TestCase):
         self.assertEqual([c["amount"] for c in lk.charges(led, txns, TODAY)], [900.0])
         self.assertEqual(lk.profile(led)["flights"]["short"]["cabin"], "economy")
 
+    def test_travel_on_a_business_card_may_be_an_employees(self):
+        led = ledger([{"op": "add_inventory", "id": "work", "kind": "card", "label": "Work", "person": "me"},
+                      {"op": "add_card", "id": "work", "person": "me", "nickname": "Work", "segment": "business"}])
+        txns = [{**charge("2026-02-01", 80.5, "RYANAIR LTD"), "account_id": "card:work"}, charge("2026-02-02", 90.0, "RYANAIR LTD", "t2")]
+        self.assertEqual([o["value"]["price"] for o in lk.low_cost(led, txns, TODAY)], [90.0])
+        self.assertEqual([c["business"] for c in lk.charges(led, txns, TODAY)], [True, False])
+        self.assertTrue(lk.on_business(led, txns, ["2026-02-01 80.50"]))
+        self.assertFalse(lk.on_business(led, txns, ["2026-02-01 80.50", "2026-02-02 90.00"]))
+        import report_data as rd
+        apply(led, [paid("hotel", status="not_found", name="Hotel Example", charges=["2026-02-01 1200.00"], note="email, calendar")])
+        bill = {**charge("2026-02-01", 1200.0, "HOTEL EXAMPLE"), "account_id": "card:work"}
+        self.assertTrue(lk.on_business(led, [bill], ["2026-02-01 1200.00"]))
+        self.assertEqual(lk.profile(led)["hotels"], {})
+
     def test_a_cabin_without_a_paid_flight_is_an_assumption_until_one_is_found(self):
         led = ledger([trip("far", **self.FLIGHT, fallback=600, priced_cabin="economy")])
         self.assertEqual(lk.assumed(led), {"far": ("economy", "none")})

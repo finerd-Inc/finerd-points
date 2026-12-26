@@ -131,6 +131,14 @@ def check_booking(v):
     return None
 
 
+def business_cards(led):
+    """The cards whose travel may be somebody else's: what the person said about the card, else the issuer's own kind."""
+    import fpfacts
+    import spend
+    catalog = fpfacts.load_catalog()
+    return {c["id"] for c in led["cards"] if spend.card_segment(c, catalog) == "business"}
+
+
 def charges(led, txns, today):
     """Hotels and flights paid with money and not looked up yet. Left out: what came back, the fees and extras of trips
     paid with points, and small amounts."""
@@ -139,6 +147,7 @@ def charges(led, txns, today):
     rows = [(t, k) for t, k in rows if k]
     back = [t for t, _ in rows if t["direction"] == "credit"]
     done = {c for b in bookings(led) for c in b.get("charges", [])}
+    business = business_cards(led)
     out = []
     for t, k in sorted((x for x in rows if x[0]["direction"] == "debit"), key=lambda x: x[0]["date"]):
         name = _name(t)
@@ -149,7 +158,8 @@ def charges(led, txns, today):
             continue
         if t["amount"] < SMALL or f"{t['date']} {t['amount']:g}" in done or f"{t['date']} {t['amount']:.2f}" in done:
             continue
-        out.append({"date": t["date"], "amount": t["amount"], "currency": t["currency"], "card": t["account_id"].split(":")[-1], "merchant": name[:60], "kind": k})
+        out.append({"date": t["date"], "amount": t["amount"], "currency": t["currency"], "card": t["account_id"].split(":")[-1], "merchant": name[:60], "kind": k,
+                    "business": t["account_id"].split(":")[-1] in business})
     return [c for c in out if not _of_points_trip(led, c, out)]
 
 
@@ -280,13 +290,21 @@ def low_cost(led, txns, today):
     """Operations that record the charges of low-cost airlines as flights in economy: no email has to be read for them."""
     out = []
     for c in charges(led, txns, today):
-        if c["kind"] == "flight" and LOW_COST.search(c["merchant"]):
+        # a business card may have paid for an employee: those charges are looked up like any other
+        if c["kind"] == "flight" and LOW_COST.search(c["merchant"]) and not c["business"]:
             day = f"{c['date']} {c['amount']:.2f}"
             out.append({"op": "observe", "subject": f"paid_trip:flight-{day.replace(' ', '-').replace('.', '-')}", "field": "booking",
                         "value": {"kind": "flight", "status": "taken", "name": c["merchant"], "cabin": "economy", "price": c["amount"], "currency": c["currency"],
                                   "charges": [day]},
                         "source": {"kind": "statement", "name": "Card transactions"}, "as_of": today.isoformat(), "confidence": "likely"})
     return list({o["subject"]: o for o in out}.values())  # the same airline, day and amount twice is settled by one
+
+
+def on_business(led, txns, rows):
+    """Was every one of these charges («date amount») made with a business card?"""
+    cards = business_cards(led)
+    paid = {f"{t['date']} {t['amount']:.2f}" for t in txns if t["account_id"].split(":")[-1] in cards}
+    return bool(rows) and all(f"{c[:10]} {float(c.split()[1]):.2f}" in paid for c in rows)
 
 
 def large_lost(lost, least=1000):

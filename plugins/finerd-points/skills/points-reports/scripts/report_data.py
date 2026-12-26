@@ -779,9 +779,11 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
     for name, rows in lk.large_lost(lost).items():  # too large to leave as a line in a list: the person knows what it was
         text = [f"${float(c.split()[1]):,.2f} on {_date_words(c[:10])}" for c in rows]
         text = " and ".join(filter(None, [", ".join(text[:-1]), text[-1]]))
-        add("lost", f"{names.clean(name)}: {text}, and no trip was found behind it.", re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-"),
-            f"You paid {names.clean(name)} {text}. No email, calendar entry or bookings page of yours says what it was. What was it?",
-            options=["My own trip", "For my partner or family", "For friends or work", "Not a trip"], worth=sum(float(c.split()[1]) for c in rows) / 100,
+        work = lk.on_business(led, txns, rows)
+        others = ["For an employee or the business", "My own trip", "For my partner or family"] if work else ["My own trip", "For my partner or family", "For friends or work"]
+        add("lost", f"{names.clean(name)}: {text}{', with a business card' if work else ''}, and no trip was found behind it.", re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-"),
+            f"You paid {names.clean(name)} {text}{' with a business card' if work else ''}. No email, calendar entry or bookings page of yours says what it was. {'Was it for an employee?' if work else 'What was it?'}",
+            options=[*others, "Not a trip"], worth=sum(float(c.split()[1]) for c in rows) / 100,
             why="It is a large payment. If it was a trip, it shows what you book with your own money; if somebody else travelled, it must not.")
         lost = [b for b in lost if b.get("name") != name]
     if lost:

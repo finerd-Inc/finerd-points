@@ -19,6 +19,7 @@ They show what this person buys when it is their own money, so all of them count
 before you price anything: the step stays open until `charges` is empty, even when every trip has a price already.
 1. `stays` are ready to record: judge only the purpose. `points_flow.py propose` records low-cost airlines (Ryanair, Wizz Air, Vueling,
    easyJet and others): they sell economy, so the charge itself is the answer.
+   Those on a business card (`business` true in `charges`) stay in the list: they may be an employee's.
 2. The rest of `charges`, the largest airline and travel portal charges first. For each, in this order:
    - the email around its date, at every address: the airline, the hotel, Booking.com, Airbnb, the bank's travel portal. Search for the
      purchase, the e-ticket, the receipt and the reminder before the trip. Take only the fields below; never open messages that are not a booking;
@@ -35,6 +36,9 @@ before you price anything: the step stays open until `charges` is empty, even wh
    - a prepaid hotel charge from a bank's travel site and nights without a hotel (`stay` entries) are often the same trip. Compare the dates, look for a charge at a
      hotel in that city on the last day, for mail from that hotel on the day of the prepayment, and open the ride receipts of the arrival and departure days: their addresses are
      the hotel's. Both charges then belong to one stay.
+   - a business card paid, and no trip, stay or calendar entry of the person fits: it may be for an employee or a guest of the company. A hotel in the city where
+     the person spent money at home on those days is a strong sign. Without proof record `not_found`; it then does not count as the person's own taste, and a large
+     one is asked about with «For an employee or the business» first.
 4. Record each one. Searched everywhere and not found: `status` `not_found`, its `charges`, the seller as `name`, and in `note` the places you
    searched. The report names it, and it is not searched again.
 ```json
@@ -179,6 +183,6 @@ Record the answer with `source.kind` `person`, then:
   `add_inventory` for each of their programs and cards (the question names the ones found), and collect them like the first person's, all sign-ins at once. «Later» or «no» is
   recorded as said: the report stays marked as incomplete and the question is not repeated.
 - `connect:somebody`: a partner is added as in `others`, then connected or not. Friends or work: the answer settles it.
-- `lost`: a large payment without a trip. Record the booking again with what the answer says (`taken`, `for_guest`, `other_account`, `not_a_trip`).
+- `lost`: a large payment without a trip. Record the booking again with what the answer says (for an employee: `taken` with `for_guest` true; else `taken`, `for_guest`, `other_account`, `not_a_trip`).
 - `purchase`, `trip`, `stay`: record the cost or trip the answer describes, with the right `person`.
 Then build the report again and look at `next`.
