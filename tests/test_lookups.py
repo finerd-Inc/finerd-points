@@ -128,6 +128,18 @@ class PaidFlights(unittest.TestCase):
         self.assertEqual({b["status"] for b in lk.bookings(led)}, {"taken"})
         self.assertEqual(lk.by_others(led, txns, TODAY), [])
 
+    def test_an_authorized_users_spending_still_counts_for_the_card(self):
+        """The points are the account owner's, whoever pays: only the trips are left out."""
+        import spend
+        led = ledger([{"op": "add_inventory", "id": "shared", "kind": "card", "label": "Shared", "person": "me"},
+                      {"op": "add_card", "id": "shared", "person": "me", "nickname": "Shared", "segment": "personal",
+                       "finance_link": {"app": "cardstore", "account_id": "card:shared"}}])
+        accounts = {"card:shared": {"account_id": "card:shared", "name": "shared", "scope": "all", "complete": True, "coverage": {"from": "2026-01-01", "to": "2026-12-31"}}}
+        def total(who):
+            txns = [{**charge("2026-02-01", 300.0, "EXAMPLE AIRLINES"), "account_id": "card:shared", "pending": False, "category": None, "paid_by": who}]
+            return spend.summarize(led, {"cards": {}}, accounts, txns, 2026, TODAY)["personal"]["spend"], len(lk.charges(led, txns, TODAY))
+        self.assertEqual([total("other"), total("owner"), total(None)], [(300.0, 0), (300.0, 1), (300.0, 1)])
+
     def test_travel_on_a_business_card_may_be_an_employees(self):
         led = ledger([{"op": "add_inventory", "id": "work", "kind": "card", "label": "Work", "person": "me"},
                       {"op": "add_card", "id": "work", "person": "me", "nickname": "Work", "segment": "business"}])

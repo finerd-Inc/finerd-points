@@ -77,9 +77,14 @@ and other observations in the ledger as usual. Never put the originals in a ledg
   column that names them (Bilt «Name on Card», Amex «Card Member»; where there is only a card ending, that one) and sort its values into `own` (the person's)
   and `others`: "columns":{…,"cardholder":"Name on Card"},"own":["<the person>"],"others":["<another name>"]. The import stops while a file names several and this is missing. Only `paid_by`
   owner or other is saved, never the other name. For a file imported before, import the same file again with this mapping.
-  Reading the table on the page instead of a file loses this: prefer the file. Chase cards of a person and Bank of America do not name the payer. There, look
-  for an authorized user in the bank's emails («added an authorized user») and in the fees for an additional card; if there is one, use the site's filter by user. A card with everyday purchases in another
-  country on days when the person's other cards pay at home is also in somebody else's hands.
+  Their spending, points, cashback, credits and fees stay the account owner's; only the trips are left out.
+- Find out for every card whether somebody else pays with it, in this order, while the person is signed in for the card anyway; ask nobody first:
+  1. the file: a column with the cardholder or the card ending. One value only means one card is in use;
+  2. a PDF statement: a card ending on each line (Bank of America), or a section for each cardholder;
+  3. the page: a card member or card filter over the transactions, or the list of cards on the account;
+  4. the bank's emails («added an authorized user») and a fee for an additional card.
+  Reading the table on the page instead of a file loses the column: prefer the file (Amex «Card Member»). Everyday purchases in another country on days when
+  the person's other cards pay at home are a sign too. Only for a card where all four show nothing certain and there is a sign, ask who uses it, naming that sign.
 - Use ISO dates for the inclusive range. Match date format, currency and sign to a known purchase.
   CSV uses UTF-8. Optional column keys are posted_date, merchant, site_id, currency and status
   (posted/pending). Map debit and credit instead of amount for split-column exports. Map only a
