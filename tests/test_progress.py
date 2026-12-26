@@ -100,8 +100,24 @@ class WayToTheReport(unittest.TestCase):
         self.assertEqual(p["next"]["step"], "history_from")
         self.assertIn('"value":"2025-01-01"', p["next"]["do"])
 
-    def test_empty_inventory_asks_for_programs_and_cards(self):
-        self.assertEqual(pg.progress(ledger(), CATALOG)["next"]["step"], "inventory")
+    def test_empty_inventory_is_filled_by_looking_first_not_by_asking(self):
+        n = pg.progress(ledger(), CATALOG)["next"]
+        self.assertEqual((n["step"], n["waits_for"]), ("inventory", None))
+        self.assertNotIn("say", n)
+        self.assertIn("email-senders.md", n["do"])
+        self.assertIn("finance app", n["do"])
+        self.assertIn("Which loyalty programs", n["ask_instead"])
+
+    def test_the_next_sign_in_names_the_site_to_open(self):
+        import fpfacts as ff
+        cat = ff.load_catalog()
+        n = pg.progress(ledger([HYATT_INV, HYATT_ACC]), cat)["next"]
+        self.assertEqual(n["site"], "www.hyatt.com")
+        self.assertIn("https://www.hyatt.com", n["do"])
+        for ref, host in (("amex-gold", "www.americanexpress.com"), ("chase-ihg-premier", "www.chase.com"),
+                          ("bofa-atmos-summit", "www.bankofamerica.com"), ("bilt-palladium", "www.bilt.com")):
+            self.assertEqual(pg._site({"kind": "card"}, {"catalog_ref": ref}, None, cat), host)
+        self.assertIsNone(pg._site({"kind": "card"}, {}, None, cat))
 
     def test_a_balance_from_a_page_is_not_a_read_of_the_program(self):
         """The 9 Dec ChatGPT ledger: Hyatt's balance and status only; history and awards were never read."""

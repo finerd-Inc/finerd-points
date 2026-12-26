@@ -271,4 +271,4 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(state(None, "2026-02-02T00:00:00Z"), {"state": "read", "via": "card_activity"})
         self.assertEqual(state(None, "2026-03-02T00:00:00Z")["state"], "partly")
         self.assertEqual(state(dict(app="finerd", account_id="x"), "2026-03-02T00:00:00Z"),
-                         {"state": "read", "via": "finance_app"})
+                         state(None, "2026-03-02T00:00:00Z"))  # a finance app link saves nothing, so it adds nothing

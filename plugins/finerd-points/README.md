@@ -31,10 +31,10 @@ Then open a folder for your ledger in the app (File → Open Folder…) and star
 default ChatGPT writes only inside the folder you opened, so make that folder your ledger folder. ChatGPT on the web and
 on a phone cannot reach a folder on your computer.
 
-Start with «Set up finerd points». You need no history and no account anywhere. The skill asks for
-one folder for your ledger (default `~/finerd points`), whose accounts belong in it and what programs
-and cards you have — and, if your email is connected and you agree, suggests programs from the senders
-of program emails. History is collected from 1 January of last year unless you ask for another date. Then it leads you one site at a time: you
+Start with «Make my points report». You need no history and no account anywhere. The skill sets up one folder for
+your ledger (default `~/finerd points`) and finds your programs and cards itself: if your email is connected, from the
+senders and dates of program emails (no message is opened), and if a finance app is connected, from its account names.
+You confirm the list. With nothing connected, it asks you for it. History is collected from 1 January of last year unless you ask for another date. Then it leads you one site at a time: you
 open the site and sign in yourself; your AI reads the balance, the history and the awards (free
 nights, upgrades, certificates) or the card's credits, shows you what it found, and after your yes keeps
 it in the ledger. The ledger itself remembers what is still to read, so a new chat, in any app, picks
@@ -54,7 +54,7 @@ A finance app (finerd or another) can be connected but is not needed.
 
 | Skill | Does | Reads | Writes (only after you approve one preview) |
 |---|---|---|---|
-| `points` | Sets up the ledger folder and your list of programs and cards; corrections; export | What you say; your email's program senders, with your consent | Your ledger |
+| `points` | Sets up the ledger folder and your list of programs and cards; corrections; export | Senders and dates of program emails and account names in your finance app, if connected; what you say | Your ledger |
 | `collect` | Reads whatever you open and turns it into ledger records with evidence; shows the report | Pages you open and sign in to; statements, CSV, sheets, program emails you give it | Your ledger |
 | `card-credits` | Credits used, open, left, by when | Your ledger (the issuer's benefits page as read by `collect`); a finance app or CSV if you have one | Your ledger |
 | `expirations` | Deadlines for credits, points, certificates, sign-up bonuses | Your ledger; the credits result | Your calendar (private events) and your ledger |
@@ -72,8 +72,8 @@ A finance app (finerd or another) can be connected but is not needed.
 - **Reads:** pages you open and sign in to yourself — account summaries, activity, your own bookings, benefits and
   credits, certificates, statements; never profile, payment, security or message pages. Your AI
   necessarily sees the whole page, including numbers the skills do not keep. Files, sheets and program
-  emails you give it. With your consent, the sender addresses and dates of program emails (no message
-  is opened). A finance app only if you connect one.
+  emails you give it. If your email is connected, the senders and dates of program emails, to find your
+  programs (no message is opened; say no and it asks you instead). A finance app only if you connect one.
 - **Never does on a site:** pay, redeem, transfer, book, buy, cancel, enroll, activate an offer, change
   a setting or send a message. It stops at sign-in, codes and CAPTCHAs and lets you act.
 - **Never takes:** passwords, one-time codes, API keys, full card numbers, member or account numbers or
