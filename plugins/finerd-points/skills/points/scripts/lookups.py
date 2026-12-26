@@ -234,12 +234,6 @@ def profile(led):
         elif b["kind"] == "flight" and flight_kind(b) and b.get("cabin"):
             flights.setdefault(flight_kind(b), []).append(b)
 
-    own = {}
-    for t in led["redemptions"]:  # what points bought says which cabin the person wants, where no paid flight does
-        if t["status"] == "booked" and t.get("kind") == "flight" and flight_kind(t) and t.get("cabin"):
-            own.setdefault(flight_kind(t), []).append({**t, "route": t.get("description"), "points": True})
-    flights = {**own, **flights}
-
     def mid(bs, k):
         have = [b[k] for b in bs if b.get(k) is not None]
         return statistics.median(have) if have else None
@@ -247,7 +241,7 @@ def profile(led):
                            "stars": mid(bs, "stars"), "guest_score": mid(bs, "guest_score"), "local_rank": mid(bs, "local_rank"),
                            "examples": [b.get("name") for b in sorted(bs, key=lambda b: -b["night"])[:3]]}
                        for p, bs in hotels.items()},
-            "flights": {k: {"flights": len(bs), "paid": not bs[0].get("points"), "cabin": CABINS[int(statistics.median_low([CABINS.index(b["cabin"]) for b in bs]))],
+            "flights": {k: {"flights": len(bs), "cabin": CABINS[int(statistics.median_low([CABINS.index(b["cabin"]) for b in bs]))],
                             "examples": [b.get("route") for b in bs[:3]]} for k, bs in flights.items()}}
 
 
@@ -286,12 +280,12 @@ def prices(led, today):
                 continue
             found, level = _nearest(prof["flights"], want, NEAR_FLIGHT)
             own = CABINS.index(r["cabin"])
-            cabin = level["cabin"] if level else CABINS[max(0, own - 1)]
+            # a cabin bought only with points shows a wish, not what they pay: then the best cabin they did pay for, else economy
+            best = max((CABINS.index(f["cabin"]) for f in prof["flights"].values()), default=0)
+            cabin = level["cabin"] if level else CABINS[best]
             fits = own <= CABINS.index(cabin)
             t.update(flight=want, level_from=found, level=level, cabin=r["cabin"] if fits else cabin)
-            why = f"The price of the same seat: {level['cabin'].replace('_', ' ')} is what you book on {WORDS[found]}" if level else "The price of the same seat"
-            if level and not level["paid"]:
-                why += ", so far only with points, so this is an estimate"
+            why = f"The price of the same seat: {level['cabin'].replace('_', ' ')} is what you pay for on {WORDS[found]}" if level else "The price of the same seat"
         if fair is None:
             out.append({**t, "do": "normalized"})
         elif fits:

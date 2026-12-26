@@ -52,7 +52,10 @@ First the fair price (`normalized`), then `fallback`. Both for the same number o
   `price.level` says what to look for:
   - a hotel: the middle price of the hotels near the same place with those stars and that guest score, for the same nights. Use the person's level,
     never their old amount: 300 a night buys something else in another city or month;
-  - a flight: the cabin named in `price.cabin`, priced as above.
+  - a flight: the cabin named in `price.cabin`, priced as above. It is the cabin they pay for on such flights. A cabin they had only with
+    points is no proof that they would pay for it: then it is the best cabin they ever paid for, else economy. Look up the large airline charges
+    first. Ryanair, Wizz Air, Vueling, easyJet and other low-cost airlines sell economy, so the charge itself is the answer. When no
+    long flight paid with money was found, say so in `price_note`. The price of the seat they flew stays in `normalized`.
 - What a paid trip cost is no limit to what they would pay, and one cheap night does not make a taste. With few paid trips the report calls the price an estimate.
 - Google Hotels and Google Flights show both without a sign-in. Read the currency on the page; it can differ from the one you asked for.
 - Record `price_source` (`looked_up` for the real dates, else `estimate`) and a short `price_note`: where, which dates, which hotel or airline.

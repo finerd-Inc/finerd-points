@@ -68,11 +68,13 @@ class Prices(unittest.TestCase):
         led = ledger([paid("friend", purpose="sleep", price=900, for_guest=True), paid("off", purpose="sleep", price=900, status="cancelled")])
         self.assertEqual(lk.profile(led)["hotels"], {})
 
-    def test_a_cabin_known_only_from_points_is_called_an_estimate(self):
+    def test_a_cabin_bought_only_with_points_is_not_what_they_would_pay_for(self):
         flight = dict(kind="flight", cabin="business", hours=9, overnight=True, normalized=2000)
-        led = ledger([trip("one", **flight)])
-        note = next(o["value"] for o in lk.prices(led, TODAY)["operations"] if o["field"] == "price_note")
-        self.assertIn("estimate", note)
+        short = paid("hop", kind="flight", cabin="extra_legroom", hours=2, overnight=False, price=90)
+        seat = lambda *more: [(t["do"], t["cabin"]) for t in lk.prices(ledger([trip("one", **flight), trip("two", **flight)], list(more)), TODAY)["trips"]]  # noqa: E731
+        self.assertEqual(seat(paid("bed", purpose="sleep", price=90)), [("look_up", "economy")] * 2)
+        self.assertEqual(seat(short), [("look_up", "extra_legroom")] * 2)
+        self.assertEqual(seat(short, paid("far", kind="flight", cabin="business", hours=10, overnight=True, price=1900)), [("same", "business")] * 2)
 
 
 class PaidTrips(unittest.TestCase):
