@@ -1,0 +1,25 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "marriott-bonvoy",
+  "name": "Marriott Bonvoy",
+  "unit": "points",
+  "kind": "hotel",
+  "expiry": {
+    "rule": "activity",
+    "months": 24,
+    "note": "Earning, redeeming, buying points or a qualifying stay keeps them; gifts and transfers between members do not.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "Marriott Bonvoy: when points or miles expire",
+      "url": "https://help.marriott.com/s/article/marriott-points-expiration-rules",
+      "publisher": "Marriott",
+      "kind": "program",
+      "checked_on": "2026-12-25"
+    }
+  }
+}

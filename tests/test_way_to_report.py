@@ -1,0 +1,224 @@
+"""The session leads to the finished report by itself: every step says what to do and what to tell the person, and
+nothing the report needs is left out silently. python3 -m unittest discover -s tests"""
+import datetime as dt
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_progress import (BALANCE_FROM_PAGE, CATALOG, HYATT_ACC, HYATT_INV, HYATT_SRC, ROOT, STATUS, activity_read, apply,  # noqa: E402
+                           awards_read, ledger, plan)
+import cardstore as cs  # noqa: E402
+import fpledger as fl  # noqa: E402
+import points_flow as pf  # noqa: E402
+import progress as pg  # noqa: E402
+import report  # noqa: E402
+
+TODAY = dt.date(2026, 12, 9)
+NOW = dt.date.today().isoformat()  # an archive remembers the real day of its import
+HYATT = [HYATT_INV, HYATT_ACC, HYATT_SRC, BALANCE_FROM_PAGE, STATUS]
+
+
+def card(cid, ref=None, **more):
+    return [{"op": "add_inventory", "id": cid, "kind": "card", "label": cid.title(), "person": "me"},
+            {"op": "add_card", "id": cid, "person": "me", "nickname": cid.title(), **({"catalog_ref": ref} if ref else {}), **more}]
+
+
+def says(subject, field, value):
+    return {"op": "observe", "subject": subject, "field": field, "value": value, "source": {"kind": "person"},
+            "as_of": "2026-12-09", "confidence": "confirmed"}
+
+
+def read_benefits(led, *cards):
+    apply(led, [{"op": "add_source", "id": f"site-{c}", "kind": "bank_card", "name": c, "hosts": ["www.example.com"],
+                 "accounts": [{"id": c, "label": c, "person": "me", "unit": "USD", "inventory": c}]} for c in cards])
+    plan(led, *[{"source": f"site-{c}", "account": c, "section": "benefits", "read_id": f"b-{c}", "requested": ["2026-12-09"] * 2,
+                 "covered": ["2026-12-09"] * 2, "state": "complete", "terminal": "all listed", "continuity": "all recorded",
+                 "read_at": "2026-12-09T11:00:00Z", "rows": []} for c in cards])
+
+
+class Folder(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def archive(self, led, cid, start, end, rows=(("2026-03-02", "GROCERY", "-40.00"),)):
+        c, src = next(c for c in led["cards"] if c["id"] == cid), self.root / "export"
+        src.write_text("Date,Text,Amount\n" + "".join(",".join(r) + "\n" for r in rows))
+        spec = {"kind": "csv", "issuer": "bank", "complete": True, "row_count": len(rows), "from": start, "to": end,
+                "columns": {"date": "Date", "description": "Text", "amount": "Amount"}, "negative_is": "debit"}
+        cs.import_file(self.root, c, src, spec, cs.import_file(self.root, c, src, spec)["preview"])
+
+    def next(self, led):
+        view = json.loads(json.dumps(led))
+        return report.build(view, TODAY, cs.local_inputs(view, self.root / "ledger.json", []))["progress"]
+
+
+class Steps(Folder):
+
+    def test_a_card_is_not_read_until_its_transactions_are_saved(self):
+        """The merged 0.4.0 called a card read after its benefits page, and one outside the catalog read from the start."""
+        led = ledger(card("local", rewards="cashback", segment="personal", opened_on="2025-01-01"))
+        self.assertEqual(self.next(led)["next"]["parts"], ["transactions"])
+        self.archive(led, "local", "2025-01-01", "2025-06-30", [("2025-03-02", "GROCERY", "-40.00")])
+        p = self.next(led)
+        self.assertIn("saved only from 2025-01-01 to 2025-06-30", p["next"]["do"])
+        self.archive(led, "local", "2025-07-01", NOW)
+        p = self.next(led)
+        self.assertEqual((p["items"][0]["parts"]["transactions"]["state"], p["next"]["step"]), ("read", "report"))
+
+    def test_a_card_counts_from_the_day_it_was_opened(self):
+        led = ledger(card("local", rewards="cashback", opened_on="2026-03-01"))
+        self.archive(led, "local", "2026-03-01", NOW)
+        self.assertEqual(self.next(led)["items"][0]["left"], [])
+
+    def test_a_finance_app_is_not_a_copy_in_the_folder(self):
+        led = ledger(card("gold", "amex-gold", finance_link={"app": "finerd", "account_id": "a1"}))
+        self.assertEqual(pg.progress(led, CATALOG)["items"][0]["left"], ["transactions"])
+
+    def test_a_chat_without_the_folder_does_not_claim_the_archive_is_missing(self):
+        led = ledger(card("local"))
+        self.assertEqual(pg.progress(led, CATALOG, archive_known=False)["items"][0]["left"], [])
+
+    def test_status_is_read_where_the_program_has_tiers(self):
+        led = ledger([HYATT_INV, HYATT_ACC])
+        self.assertIn("status", pg.progress(led, CATALOG)["items"][0]["left"])
+        apply(led, [says("account:hyatt", "qualifying_nights_2026", 12)])
+        self.assertNotIn("status", pg.progress(led, CATALOG)["items"][0]["left"])
+        other = {**HYATT_ACC, "id": "x", "program": "some-shop"}
+        led = ledger([{**HYATT_INV, "id": "x"}, other])
+        self.assertNotIn("status", pg.progress(led, CATALOG)["items"][0]["parts"])
+
+    def test_a_program_the_cards_earn_in_is_named(self):
+        led = ledger(card("gold", "amex-gold"))
+        n = pg.progress(led, CATALOG)["next"]
+        self.assertEqual((n["step"], n["programs"], n["waits_for"]), ("inventory", ["amex-membership-rewards"], "person"))
+        apply(led, [says("inventory:gold", "skip", ["rewards_program"])])
+        self.assertEqual(pg.progress(led, CATALOG)["next"]["step"], "read")
+
+    def test_one_sign_in_reads_everything_behind_it(self):
+        led = ledger(card("gold", "amex-gold") + card("platinum", "amex-business-platinum") + [
+            {"op": "add_inventory", "id": "mr", "kind": "program", "label": "Membership Rewards", "person": "me"},
+            {**HYATT_ACC, "id": "mr", "program": "amex-membership-rewards"}], [HYATT_INV, HYATT_ACC])
+        n = pg.progress(led, CATALOG)["next"]
+        self.assertEqual(n["same_visit"], ["platinum", "mr"])
+        self.assertIn("Next is American Express", n["say"])
+        self.assertNotIn("Hyatt", n["say"])
+
+    def test_every_step_says_who_acts(self):
+        led = ledger()
+        for batch in ([], HYATT):
+            if batch:
+                apply(led, batch)
+            n = pg.progress(led, CATALOG)["next"]
+            self.assertEqual(n["waits_for"], "person")
+            self.assertTrue(n["say"])
+        plan(led, activity_read(), awards_read())
+        n = pg.progress(led, CATALOG)["next"]
+        self.assertEqual((n["step"], n["waits_for"]), ("report", None))
+        self.assertIn("without asking", n["do"])
+
+
+class LeftOut(Folder):
+
+    def test_what_the_person_leaves_out_is_not_asked_again_and_is_named(self):
+        led = ledger(HYATT)
+        apply(led, [{**says("inventory:hyatt", "skip", ["history", "awards"]), "note": "not wanted"}])
+        p = self.next(led)
+        self.assertEqual(p["next"]["step"], "report")
+        r = report.build(led, TODAY)
+        self.assertIn("Left out, as the person decided:** World of Hyatt: history, awards.", report.to_markdown(r))
+        self.assertIn("Left out, as you decided: World of Hyatt: history, awards.", " ".join(report.not_read(r)))
+        apply(led, [{**says("inventory:hyatt", "skip", []), "as_of": "2026-12-10"}])
+        self.assertEqual(self.next(led)["next"]["step"], "read")
+
+    def test_a_part_read_later_counts_as_read(self):
+        led = ledger(HYATT, [says("inventory:hyatt", "skip", ["history", "awards"])])
+        plan(led, activity_read(), awards_read())
+        self.assertEqual(self.next(led)["items"][0]["parts"]["history"]["state"], "read")
+
+    def test_only_known_parts_can_be_skipped(self):
+        for value in ("history", ["everything"]):
+            with self.assertRaises(fl.LedgerError):
+                apply(ledger(HYATT), [says("inventory:hyatt", "skip", value)])
+
+    def test_a_member_who_leaves_takes_the_skips_and_answers_along(self):
+        led = ledger([{"op": "add_person", "id": "p2", "name": "Ann", "consent": {"given": True, "on": "2026-12-01"}}],
+                     [{**c, "person": "p2"} for c in card("theirs")], card("mine"),
+                     [says("inventory:theirs", "skip", ["transactions"]), says("question:lounge:2026:mine+theirs", "answer", "unknown"),
+                      says("question:held:mine", "answer", "unknown")])
+        gone = fl.redaction_plan(led, "p2")[1]["observations"]
+        kept = [o["subject"] for o in led["observations"] if o["id"] not in gone]
+        self.assertEqual(kept, ["question:held:mine"])
+
+
+class Answers(Folder):
+
+    def ready(self):
+        led = ledger(HYATT, card("summit", "bofa-atmos-summit") + card("local"), [says("inventory:summit", "skip", ["rewards_program"])])
+        spent = activity_read(rows=[{"date": "2026-10-05", "amount": -15000, "description": "Award booking", "status": "posted",
+                                     "evidence": {"text": "Oct 5 -15,000", "where": "Activity", "method": "text"}}])
+        plan(led, spent, awards_read())
+        read_benefits(led, "summit")
+        self.archive(led, "summit", "2025-01-01", NOW, [("2026-03-02", "GROCERY", "-40.00"), ("2026-02-01", "ANNUAL MEMBERSHIP FEE", "-395.00")])
+        self.archive(led, "local", "2025-01-01", NOW)
+        return led
+
+    def test_the_report_waits_for_what_only_the_person_knows(self):
+        led = self.ready()
+        n = self.next(led)["next"]
+        self.assertEqual((n["step"], n["waits_for"]), ("answers", "person"))
+        kinds = {q["id"].split(":")[0] for q in n["questions"]}
+        self.assertTrue({"trip", "lounge", "held", "segment", "fee"} <= kinds, kinds)
+        for _ in range(9):  # «I don't know» to everything: nothing is asked twice, and the way ends
+            if n["step"] == "report":
+                break
+            apply(led, [says(f"question:{q['id']}", "answer", "unknown") for q in n["questions"]])
+            n = self.next(led)["next"]
+        self.assertEqual(n["step"], "report")
+        missing = report.build(led, TODAY)["page"]["missing"]
+        self.assertTrue([m for m in missing if m["kind"] == "trip"])  # and the report still names it
+
+    def test_a_real_answer_ends_the_question(self):
+        led = self.ready()
+        apply(led, [says(f"benefit:summit/alaska-lounge-passes/{2026}", "actual_visits", 0),
+                    {"op": "amend", "target": "cards", "id": "local", "field": "segment", "value": "business", "reason": "said so"},
+                    {"op": "amend", "target": "cards", "id": "summit", "field": "held_from", "value": "2026-01-01", "reason": "said so"}])
+        ids = [q["id"] for q in self.next(led)["next"]["questions"]]
+        self.assertFalse([i for i in ids if i.startswith(("lounge", "segment", "held"))], ids)
+
+    def test_a_fee_on_the_card_is_proposed_once(self):
+        led = self.ready()
+        view = json.loads(json.dumps(led))
+        txns = report.crd.load_txns(cs.local_inputs(view, self.root / "ledger.json", []))[1]
+        ops = pf.missing_fees(view, txns, TODAY)
+        self.assertEqual([(o["card"], o["amount"]) for o in ops], [("summit", 395.0)])
+        apply(led, ops)
+        self.assertEqual(pf.missing_fees({**view, "costs": led["costs"]}, txns, TODAY), [])
+
+    def test_ids_are_unique_and_stay_the_same(self):
+        led = self.ready()
+        one, two = ([m["id"] for m in report.build(led, TODAY)["page"]["missing"]] for _ in range(2))
+        self.assertEqual(one, two)
+        self.assertEqual(len(one), len(set(one)))
+
+
+class CommandLine(unittest.TestCase):
+
+    def test_a_folder_without_a_ledger_leads_to_setup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = subprocess.run([sys.executable, str(ROOT / "shared/lib/ledger.py"), "open", "--folder", tmp], capture_output=True, text=True)
+            self.assertEqual(json.loads(r.stdout)["progress"]["next"]["step"], "setup", r.stdout + r.stderr)
+
+    def test_the_skills_say_who_leads(self):
+        for skill in ("points", "collect"):
+            text = (ROOT / "plugins/finerd-points/skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("## The goal is the finished report, and you lead", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

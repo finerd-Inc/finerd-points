@@ -1,0 +1,25 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "aadvantage",
+  "name": "AAdvantage",
+  "unit": "miles",
+  "kind": "airline",
+  "expiry": {
+    "rule": "activity",
+    "months": 24,
+    "note": "Members under 21 and primary holders of an AAdvantage card are exempt.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "AAdvantage: when points or miles expire",
+      "url": "https://www.aa.com/web/i18n/aadvantage-program/aadvantage-terms-and-conditions.html",
+      "publisher": "American Airlines",
+      "kind": "program",
+      "checked_on": "2026-12-25"
+    }
+  }
+}

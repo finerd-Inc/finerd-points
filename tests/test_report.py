@@ -78,7 +78,7 @@ class CardArchive(unittest.TestCase):
         import cardstore as cs
         led = copy.deepcopy(self.led)
         r = report.build(led, TODAY, cs.local_inputs(led, self.root / "ledger.json", []))
-        self.assertEqual(r["progress"]["items"][0]["left"], [])
+        self.assertNotIn("credits", r["progress"]["items"][0]["left"])
         return r["credits"]
 
     def test_one_month_archive_keeps_the_other_months(self):
@@ -117,7 +117,7 @@ class Report(unittest.TestCase):
         self.assertEqual(order, sorted(order))
         self.assertIn("Load more stopped adding rows", md)
         self.assertIn("re-reads the last 60 days", md)
-        self.assertIn("World of Hyatt: points expiry date not known", md)
+        self.assertIn("World of Hyatt: points expiry date not known (they expire after 24 months without activity. Any earning, redeeming, buying or gifting of points keeps them; so does holding a Hyatt co-branded card)", md)
 
     def test_html_escapes_page_text(self):
         led = sample()

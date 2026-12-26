@@ -169,6 +169,8 @@ def check_program(path, d, errs):
         check_sources_ref(f"{w}: expiry", exp.get("sources"), sources, errs)
         if exp.get("rule") not in EXPIRY_RULES:
             errs.append(f"{w}: expiry.rule must be one of {sorted(EXPIRY_RULES)}")
+        if exp.get("rule") in {"activity", "fixed"} and not isinstance(exp.get("months"), int):
+            errs.append(f"{w}: this expiry rule needs months")
         if not any((sources.get(r) or {}).get("kind") in {"issuer", "program"} for r in exp.get("sources") or []):
             errs.append(f"{w}: an expiry rule needs the program's own page among its sources")
 

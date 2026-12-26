@@ -4,7 +4,21 @@
   "name": "Atmos Rewards",
   "unit": "points",
   "kind": "airline",
-  "expiry": null,
-  "checked_on": "2026-11-02",
-  "sources": {}
+  "expiry": {
+    "rule": "never",
+    "note": "The program was announced with points that do not expire; its terms page was not read.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "Atmos Rewards: when points or miles expire",
+      "url": "https://news.alaskaair.com/loyalty/introducing-atmos-rewards/",
+      "publisher": "Alaska Airlines",
+      "kind": "program",
+      "checked_on": "2026-12-25"
+    }
+  }
 }

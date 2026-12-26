@@ -4,7 +4,21 @@
   "name": "American Express Membership Rewards",
   "unit": "points",
   "kind": "bank",
-  "expiry": null,
-  "checked_on": "2026-11-02",
-  "sources": {}
+  "expiry": {
+    "rule": "never",
+    "note": "They are lost when the last card that earns them is cancelled.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "American Express Membership Rewards: when points or miles expire",
+      "url": "https://www.americanexpress.com/us/customer-service/faq.membership-rewards-account-points-expiration-dates.html",
+      "publisher": "American Express",
+      "kind": "issuer",
+      "checked_on": "2026-12-25"
+    }
+  }
 }

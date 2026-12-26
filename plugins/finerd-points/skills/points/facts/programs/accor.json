@@ -1,0 +1,25 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "accor",
+  "name": "ALL Accor",
+  "unit": "points",
+  "kind": "hotel",
+  "expiry": {
+    "rule": "activity",
+    "months": 12,
+    "note": "Only earning reward points extends them; status points do not.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "ALL Accor: when points or miles expire",
+      "url": "https://all.accor.com/a/en/loyalty-program/legal/terms-and-conditions.html",
+      "publisher": "Accor",
+      "kind": "program",
+      "checked_on": "2026-12-25"
+    }
+  }
+}

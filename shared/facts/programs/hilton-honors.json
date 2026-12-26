@@ -4,7 +4,22 @@
   "name": "Hilton Honors",
   "unit": "points",
   "kind": "hotel",
-  "expiry": null,
-  "checked_on": "2026-11-02",
-  "sources": {}
+  "expiry": {
+    "rule": "activity",
+    "months": 24,
+    "note": "A stay, earning, redeeming, buying or donating points keeps them.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "Hilton Honors: when points or miles expire",
+      "url": "https://www.hilton.com/en/hilton-honors/terms/",
+      "publisher": "Hilton",
+      "kind": "program",
+      "checked_on": "2026-12-25"
+    }
+  }
 }

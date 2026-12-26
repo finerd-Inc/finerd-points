@@ -692,6 +692,7 @@ FLAG_FIELDS = ("for_guest", "booked_approx")
 SETTINGS_KEYS = ("foregone_cashback_rate", "foregone_cashback_exclusions", "calendar_min_value",
                  "reminder_days_before", "stale_after_days", "credit_values", "lounge_visit_value",
                  "phone_cover_value")
+SKIPPABLE = {"balance", "history", "awards", "status", "credits", "transactions", "rewards_program"}
 SETUP_KEYS = ("storage", "location", "calendar_id", "timezone", "household_mode", "report_currency",
               "finance_app", "first_run_notice_shown", "history_from")
 # Keys a destination must echo back before a write counts as confirmed.
@@ -827,6 +828,9 @@ def _check_op(led, op, i, staged_ids):
             raise LedgerError(f"Step {i + 1}: as_of must be a real date, YYYY-MM-DD.")
         if op["field"] in ("expires_on", "deadline") and not is_date(op["value"]):
             raise LedgerError(f"Step {i + 1}: {op['field']} values are dates, YYYY-MM-DD.")
+        if op["subject"].startswith("inventory:") and op["field"] == "skip" and not (
+                isinstance(op["value"], list) and set(op["value"]) <= SKIPPABLE):
+            raise LedgerError(f"Step {i + 1}: skip is a list of parts from {', '.join(sorted(SKIPPABLE))}.")
         if op["field"] in ("balance", "credited", "used_amount") and not _num(op["value"]):
             raise LedgerError(f"Step {i + 1}: {op['field']} must be a number of 0 or more.")
         if op.get("caveat") not in (None, "may_lag"):
@@ -1212,6 +1216,11 @@ def _owned_subjects(led, person_id):
             return True
         if any(s.startswith(f"benefit:{c}/") for c in cards):
             return True
+        if s.startswith("inventory:"):  # what the person left out of the reads
+            return s.split(":", 1)[1] in cards | accounts | {x["id"] for x in led.get("inventory", []) if x.get("person") == person_id}
+        if s.startswith("question:"):  # an answer «I don't know»: the cards, accounts and trips are named in its id
+            trips = {r["id"] for r in led["redemptions"] if r.get("person") == person_id}
+            return bool(set(re.split(r"[:+]", s)[2:]) & (cards | accounts | trips))
         if s.startswith("certificate:") and s.split(":", 1)[1] in cert_ids:
             return True
         return s.startswith("signup:") and s.split(":", 1)[1] in offer_ids

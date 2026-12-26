@@ -4,7 +4,21 @@
   "name": "Chase Ultimate Rewards",
   "unit": "points",
   "kind": "bank",
-  "expiry": null,
-  "checked_on": "2026-11-02",
-  "sources": {}
+  "expiry": {
+    "rule": "never",
+    "note": "As long as the card account is open.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "Chase Ultimate Rewards: when points or miles expire",
+      "url": "https://www.chase.com/personal/credit-cards/education/rewards-benefits/do-credit-card-points-expire",
+      "publisher": "Chase",
+      "kind": "issuer",
+      "checked_on": "2026-12-25"
+    }
+  }
 }

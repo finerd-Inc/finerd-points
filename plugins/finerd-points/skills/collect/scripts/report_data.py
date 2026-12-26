@@ -624,52 +624,103 @@ def deadlines(led, names, today):
 
 # ---------------------------------------------------------------- the whole
 
-def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, accounts, notes):
-    """What the person can still answer or show, most useful first. Each entry says what it changes."""
+def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, accounts, notes, more=()):
+    """What the person can still answer or show, most useful first. Each entry says what it changes. `ask` is the
+    question for the person when no site shows the answer; `id` stays the same, so an answer «I don't know» is kept."""
     out = []
 
-    def add(kind, text, **k):
-        out.append({"kind": kind, "text": text, **k})
+    def add(kind, text, ident, ask=None, **k):
+        out.append({"kind": kind, "text": text, "id": f"{kind}:{ident}", "ask": ask, **k})
     for p in bought["problems"]:
         e, t = p["entry"], p["charge"]
         if e:
             a = next(a for a in led["accounts"] if a["id"] == e["account"])
-            name = names.of(names.program(a["program"]), a["person"])
+            name, ident = names.of(names.program(a["program"]), a["person"]), f"{a['id']}:{e['date']}:{e['points']}"
         if p["why"] == "not a cost yet":
-            add("purchase", f"{e['points']:,} {name} points bought on {t['date']} for ${t['amount']:,.2f} are not recorded as a cost yet.")
+            add("purchase", f"{e['points']:,} {name} points bought on {t['date']} for ${t['amount']:,.2f} are not recorded as a cost yet.",
+                ident, f"May I record the {e['points']:,} {name} points bought on {t['date']} for ${t['amount']:,.2f} as a cost?")
         elif p["why"] == "price unknown":
-            add("purchase", f"What did the {e['points']:,} {name} points bought on {e['date']} cost?")
+            ask = f"What did the {e['points']:,} {name} points bought on {e['date']} cost?"
+            add("purchase", ask, ident, ask)
         else:
-            add("purchase", f"A points seller charged ${t['amount']:,.2f} on {t['date']}. Which program were the points for?")
+            ask = f"A points seller charged ${t['amount']:,.2f} on {t['date']}. Which program were the points for?"
+            add("purchase", ask, f"charge:{t['id']}", ask)
     for t in not_recorded:
-        add("trip", f"{names.of(names.program(t['program']), t['person'])}: {t['points']:,} points spent on {t['date']} "
-                    f"({names.clean(t['text'])[:60]}) are not recorded as a trip.")
+        line = f"{names.of(names.program(t['program']), t['person'])}: {t['points']:,} points spent on {t['date']} ({names.clean(t['text'])[:60]})"
+        add("trip", f"{line} are not recorded as a trip.", f"{t['account']}:{t['date']}:{t['points']}",
+            f"{line}: what was it, for which dates, what did you pay in fees, and what would you have paid in cash without points?")
     for t in trip_rows:
         if not t["off"] and t["cash"] is None:
-            add("price", f"{t['name']} ({t['month']}): the cash price is unknown.")
+            add("price", f"{t['name']} ({t['month']}): the cash price is unknown.", t["id"],
+                f"{t['name']} ({t['month']}): what would you have paid in cash if you had no points?")
     for c in led["costs"]:
         if _fx(c, led["_meta"]["setup"]["report_currency"]) is None:
-            add("rate", f"A cost of {c['amount']:,.2f} {c['currency']} on {c['date']} needs an exchange rate and is not counted yet.")
+            add("rate", f"A cost of {c['amount']:,.2f} {c['currency']} on {c['date']} needs an exchange rate and is not counted yet.", c["id"])
+    out += more
     if flow["unsorted"]:
         n = len(flow["unsorted"])
-        add("source", f"{n} row{'s' * (n != 1)} of points without a clear source.")
+        add("source", f"{n} row{'s' * (n != 1)} of points without a clear source.", "unsorted")
     for w in flow["without"]:
         a = next(a for a in led["accounts"] if a["id"] == w["account"])
         if names.key(a["program"]) not in names.cash:
-            add("source", f"{names.of(names.program(a['program']), a['person'])} {w['year']}: only totals are on record, not where the points came from.")
+            add("source", f"{names.of(names.program(a['program']), a['person'])} {w['year']}: only totals are on record, not where the points came from.",
+                f"{a['id']}:{w['year']}")
     for y in years:
-        cards = sorted({names.card(c) for c in led["cards"] for r in records if r["card"] == c["id"] and r["year"] == y and r["unsure"]})
-        if cards:
-            add("credit", f"{y}: not all credits could be checked on {', '.join(cards)}.")
+        for c in led["cards"]:
+            unsure = sorted({r["name"] for r in records if r["card"] == c["id"] and r["year"] == y and r["unsure"]})
+            if unsure:
+                few = ", ".join(unsure[:5]) + (f" and {len(unsure) - 5} more" if len(unsure) > 5 else "")
+                add("credit", f"{y}, {names.card(c)}: it is not known how much of these credits was used: {few}.", f"{c['id']}:{y}",
+                    f"{y}, {names.card(c)}: which of these credits did you use, and how much of each: {few}?")
     for c in led["cards"]:
         if not c.get("catalog_ref") and c.get("rewards") != "cashback":
-            add("card", f"{names.card(c)}: this card's credits are not in the catalog.")
+            add("card", f"{names.card(c)}: this card's credits are not in the catalog.", c["id"])
         if (c.get("finance_link") or {}).get("account_id") not in accounts and c.get("rewards") != "cashback":
-            add("spend", f"{names.card(c)}: no transactions, so its spending is not counted.")
+            add("spend", f"{names.card(c)}: no transactions, so its spending is not counted.", c["id"])
     for n in notes:
-        add("spend", n)
+        add("spend", n, "note")
     return out
 
+
+def only_the_person_knows(led, catalog, names, txns, today, years):
+    """What no site shows and the report needs: lounge visits, phone cover, how long a card is held, whose spending it is."""
+    out, cards = [], {c["id"]: c for c in led["cards"]}
+    seen = {}
+    for o in fl.active_observations(led):
+        parts = o["subject"].split("/")
+        if o["subject"].startswith("benefit:") and len(parts) == 3 and parts[0][8:] in cards:
+            if o["field"].endswith("_visits"):
+                seen.setdefault((parts[2], "lounge"), set()).add(parts[0][8:])
+            elif parts[1].startswith("phone") and o["field"] == "used":
+                same = {parts[0][8:]} if o["value"] is not True else {c["id"] for c in led["cards"] if c["person"] == cards[parts[0][8:]]["person"]}
+                seen.setdefault((parts[2], "phone"), set()).update(same)  # one phone needs one cover
+
+    def add(kind, ids, text, ask, year=""):
+        out.append({"kind": kind, "id": f"{kind}:{year}{':' if year else ''}{'+'.join(sorted(ids))}", "text": text, "ask": ask})
+
+    def called(ids):
+        return ", ".join(names.card(cards[i]) for i in ids)
+    for y in years:
+        for what, text, ask in (
+                ("lounge", "{y}: lounge visits with {c} are not on record.", "{y}: how many times did you enter airport lounges with each of these cards, and how many guests did you bring: {c}? Zero is fine."),
+                ("phone", "{y}: it is not known whether a phone bill was paid with {c}.", "{y}: did you pay your phone bill with one of these cards, and which: {c}?")):
+            ids = [c["id"] for c in led["cards"] if _held(c, y, today) and c["id"] not in seen.get((str(y), what), ()) and any(
+                (b.get("gives") or {}).get("what") == what and ff._active(b, min(_held(c, y, today)[1], today))
+                for b in (catalog["cards"].get(c.get("catalog_ref") or "") or {}).get("benefits", []))]
+            if ids:
+                add(what, ids, text.format(y=y, c=called(ids)), ask.format(y=y, c=called(ids)), y)
+    ids = [c["id"] for c in led["cards"] if c.get("catalog_ref") and not c.get("opened_on") and not c.get("held_from")]
+    if ids:
+        add("held", ids, f"Since when these cards are held is not on record, so a full year of credits is assumed: {called(ids)}.",
+            f"Since when do you have each of these cards (month and year): {called(ids)}?")
+    ids = [c["id"] for c in led["cards"] if not c.get("catalog_ref") and not c.get("segment")]
+    if ids:
+        add("segment", ids, f"Personal or business is not on record, so personal is assumed: {called(ids)}.",
+            f"Is each of these a personal or a business card, and does it earn points or cash back: {called(ids)}?")
+    for op in pf.missing_fees(led, txns, today):
+        add("fee", [op["card"], op["date"]], f"{names.card(cards[op['card']])}: a fee of {op['amount']:,.2f} {op['currency']} on {op['date']} is not recorded yet.",
+            f"May I record the annual fee of {op['amount']:,.2f} {op['currency']} charged to {names.card(cards[op['card']])} on {op['date']}?")
+    return out
 
 def build(led, catalog, today, accounts=None, txns=None):
     accounts, txns = accounts or {}, [t for t in txns or [] if t["date"] <= today.isoformat()]
@@ -739,7 +790,8 @@ def build(led, catalog, today, accounts=None, txns=None):
         "renewals": renewals(led, today), "records": records, "trips": trip_rows, "balances": held,
         "sources": {k: {"name": n, "color": c} for k, (n, c) in pf.SOURCES.items()},
         "flow": [[y, s, p, n] for (y, s, p), n in sorted(rows.items())], "status": status, "deadlines": dates, "schedule": schedule,
-        "missing": missing(led, names, trip_rows, flow, bought, not_recorded, records, result_years, accounts, notes)}
+        "missing": missing(led, names, trip_rows, flow, bought, not_recorded, records, result_years, accounts, notes,
+                           only_the_person_knows(led, catalog, names, txns, today, result_years))}
 
 
 def results(d, year, rate=None, business=True):

@@ -81,8 +81,10 @@ def unknown_deadlines(led, catalog, table):
     for r in table["accounts"]:
         pf = progs.get(r["program"]) or {}
         rule = pf.get("expiry")
-        if r["expires_on"] is None and not (isinstance(rule, dict) and rule.get("kind") == "never"):
-            out.append(f"{r['nickname']}: points expiry date not known")
+        rule = rule if isinstance(rule, dict) else {}
+        if r["expires_on"] is None and rule.get("rule") != "never":  # the rule is said, a date is never derived from it
+            says = {"activity": "after {m} months without activity", "fixed": "{m} months after they were earned"}.get(rule.get("rule"), "")
+            out.append(f"{r['nickname']}: points expiry date not known" + (f" (they expire {says.format(m=rule['months'])}. {rule.get('note') or ''}".rstrip(" .") + ")" if says else ""))
     return out
 
 
@@ -246,7 +248,7 @@ def build(led, today, txn_paths=None, days=45, year=None, facts_dir=None):
         "balances": table, "credits": cr, "deadlines": {"items": items, "days": days,
                                                         "unknown": unknown_deadlines(led, catalog, table)},
         "year_in_review": y, "collection": collection_state(led), "refresh_note": REFRESH_NOTE,
-        "progress": pg.progress(led, catalog, today), "page": page,
+        "progress": pg.finish(pg.progress(led, catalog, today), view, page), "page": page,
     }
 
 
@@ -258,6 +260,8 @@ def not_read(r):
     gaps = pg.not_read_line(prog)
     if gaps:
         out.append(f"Not read yet: {gaps}. The numbers may be incomplete.")
+    if pg.left_out_line(prog):
+        out.append(f"Left out, as you decided: {pg.left_out_line(prog)}.")
     out += [f"Check: {c}." for c in prog.get("conflicts", [])]
     out += [f"Could not be read completely: {p['what']}, {p['state']}, {p['why']}" for p in r["collection"]["problems"]]
     return [n for n in out if n]
@@ -302,6 +306,8 @@ def to_markdown(r):
             out += ["**Not set yet:** how far back to collect history.", ""]
         if missing:
             out += [f"**Not read yet:** {missing}. The numbers below may be incomplete.", ""]
+        if pg.left_out_line(prog):
+            out += [f"**Left out, as the person decided:** {pg.left_out_line(prog)}.", ""]
         for c in prog.get("conflicts", []):
             out += [f"**Check:** {c}.", ""]
     out.append("## Balances")
@@ -328,9 +334,9 @@ def to_markdown(r):
     out.append("## What was read")
     if prog and prog["items"]:
         since = f" since {prog['history_from']}" if prog["history_from"] else ""
-        out += ["", f"| Program or card | Balance | History{since} | Awards | Credits |", "|---|---|---|---|---|"]
+        out += ["", f"| Program or card | Balance | History{since} | Awards | Status | Credits | Transactions |", "|---|---|---|---|---|---|---|"]
         for row in pg.rows(prog):
-            out.append(f"| {row['label']} | {row['balance']} | {row['history']} | {row['awards']} | {row['credits']} |")
+            out.append(f"| {row['label']} | {row['balance']} | {row['history']} | {row['awards']} | {row['status']} | {row['credits']} | {row['transactions']} |")
         out.append("")
     for a in c["accounts"]:
         span = f"{a['first']} to {a['last']}" if a["first"] else "no rows"
@@ -346,6 +352,10 @@ def to_markdown(r):
                    f"{c['rows_not_shown']} row(s) no longer shown on a site. The earlier rows stay counted until "
                    f"you decide.")
     out += ["", r["refresh_note"]]
+    if prog and prog["next"]["step"] != "report":
+        n = prog["next"]
+        out += ["", "## Next step toward the full report", n["do"]] + ([f"Tell the person: {n['say']}"] if n.get("say") else [])
+        out += [f"- `{q['id']}` {q['ask']}" for q in n.get("questions", [])]
     return "\n".join(out)
 
 

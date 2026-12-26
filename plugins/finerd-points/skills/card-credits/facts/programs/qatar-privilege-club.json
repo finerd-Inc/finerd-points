@@ -1,0 +1,25 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "qatar-privilege-club",
+  "name": "Qatar Airways Privilege Club",
+  "unit": "points",
+  "kind": "airline",
+  "expiry": {
+    "rule": "activity",
+    "months": 36,
+    "note": "Platinum members are exempt.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "Qatar Airways Privilege Club: when points or miles expire",
+      "url": "https://www.qatarairways.com/en-us/Privilege-Club/terms-and-conditions.html",
+      "publisher": "Qatar Airways",
+      "kind": "program",
+      "checked_on": "2026-12-25"
+    }
+  }
+}

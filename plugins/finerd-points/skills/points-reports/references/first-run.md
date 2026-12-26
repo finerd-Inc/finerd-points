@@ -6,7 +6,7 @@ Say this in your own words, in a few sentences, before the first read, then reco
 - **What I read:** the pages you open and sign in to yourself — a program, a bank or card site, an
   app like AwardWallet, a spreadsheet — and, when you give them to me, statements, CSV files,
   program emails and what you tell me. I read only account summaries, activity, benefits and
-  credits, certificates and statements; never profile, payment, security or message pages.
+  credits, certificates, statements and your own bookings (for trips paid with points); never profile, payment, security or message pages.
 - **What I see and what I keep:** I necessarily see what is on the page, including numbers I will
   not keep. I keep only what the report needs: balances, activity rows, credits, deadlines, and the
   short on-page text each value came from. Never full card numbers, passwords, one-time codes,

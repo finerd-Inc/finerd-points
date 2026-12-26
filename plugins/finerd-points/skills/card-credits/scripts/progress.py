@@ -1,8 +1,14 @@
 """finerd points — how far the person is from the full report: what is read, what is left, the next step.
 
-The full report needs, for every program in the inventory, its balance, its history since `history_from`
-and its awards (free nights, upgrades, companion certificates); for every card whose catalog entry has
-credits, what the issuer shows as used. Only a read through `collect` counts: a program counts as read
+The finished report is the goal, and `next` is the one step that brings it closer: `do` is for the assistant,
+`say` is what the person hears, `waits_for` is "person" when only they can act (sign in, answer) and None when the
+assistant goes on by itself.
+
+The full report needs, for every program in the inventory, its balance, its history since `history_from`, its
+awards (free nights, upgrades, companion certificates) and, where the program has tiers, the person's status; for
+every card, all its transactions since then, saved in the folder, and for a card whose catalog entry has credits, what
+the issuer shows as used. Then the rows only the person can judge, and the answers no site shows. A part the person
+leaves out, and a question they cannot answer, is recorded, so nobody asks again and the report still names it. Only a read through `collect` counts: a program counts as read
 when a source account names it as its `inventory`, and a balance typed in by hand reads no history or
 awards. `ledger.py open`, `apply` and `progress` print this, so every conversation, in any app, knows the
 next step from the ledger itself rather than from memory.
@@ -10,6 +16,7 @@ next step from the ledger itself rather than from memory.
 Python 3.9+, standard library only.
 """
 import datetime as _dt
+import re
 
 import fpledger as fl
 
@@ -139,6 +146,53 @@ def _awards(led, item_id, links):
     return {"state": "not_read", "count": len(certs)}  # awards recorded without a read of the awards page
 
 
+def _status(led, item_id, catalog, obs):
+    """None when the catalog has no tiers for the program. Read = the tier, or the numbers toward one, is on record;
+    a member without a tier is recorded as «Member»."""
+    program = next((a["program"] for a in led.get("accounts", []) if a["id"] == item_id), None)
+    rule = ((catalog or {}).get("status") or {}).get("programs", {}).get(program)
+    if not rule:
+        return None
+    fields = [re.compile(r"^(status_tier|status|elite_status|tier)$")]
+    fields += [re.compile("^" + re.escape(f).replace(r"\{year\}", r"\d{4}").replace(r"\{cycle\}", r"[\d_-]+") + "$")
+               for m in rule["metrics"].values() for f in m["fields"]]
+    seen = [o for o in obs if o["subject"] == f"account:{item_id}" and any(rx.match(o["field"]) for rx in fields)]
+    if not seen:
+        return {"state": "not_read"}
+    return {"state": "read", "as_of": max(o["as_of"] for o in seen)}
+
+
+def _transactions(led, card, links, today, archive_known):
+    """Read = the card's archive in the folder, together with complete reads of its own site, holds every day from
+    `history_from` (or the day the card was opened) to within a week of the latest read. A finance app is another way to
+    get the rows, not a copy in the folder."""
+    start = led["_meta"]["setup"].get("history_from")
+    since = card.get("opened_on") or card.get("held_from")
+    if start and fl.is_date(since):
+        start = max(start, since)
+    if start and fl.is_date(card.get("closed_on")) and card["closed_on"] < start:
+        return {"state": "read", "note": "closed before this period"}
+    link = card.get("finance_link") or {}
+    archived = link.get("app") == "cardstore"
+    covs = [c for c in _coverages(links, "activity") if c["state"] in DONE_STATES and c.get("covered")]
+    spans = _merge([tuple(c["covered"]) for c in covs] + ([tuple(x) for x in link.get("intervals", [])] if archived else []))
+    if not spans:
+        if archived:
+            return _partly({"why": "files are saved, but no period is confirmed as complete"}, True)
+        if not archive_known:
+            return {"state": "not_checked"}
+        return {"state": "not_read"}
+    reads = [c["read_at"][:10] for c in covs] + ([link["read_at"]] if archived and link.get("read_at") else [])
+    latest = max(reads) if reads else (today or _dt.date.today()).isoformat()
+    reach = (_dt.date.fromisoformat(latest) - _dt.timedelta(days=REACH_DAYS)).isoformat()
+    if fl.is_date(card.get("closed_on")):
+        reach = min(reach, card["closed_on"])
+    for f, t in spans:
+        if (not start or f <= start) and t >= reach:
+            return {"state": "read", "from": f, "to": t, "read_at": latest}
+    return _partly({"why": "saved only " + ", ".join(f"from {f} to {t}" for f, t in spans), "read_at": latest}, True)
+
+
 def _balance(led, item_id, obs):
     cur = fl.current(led, f"account:{item_id}", "balance", obs)
     if not cur:
@@ -192,11 +246,63 @@ def _credits(led, card, links, obs, today=None):
     return {"state": "not_read", "count": recorded} if recorded else {"state": "not_read"}
 
 
-PART_WORDS = {"balance": "balance", "history": "history", "awards": "awards", "credits": "credits"}
+PART_WORDS = {"balance": "balance", "history": "history", "awards": "awards", "status": "status",
+              "credits": "credits", "transactions": "transactions"}
+HOW = {"history": "for every award booking also the travel dates, nights and fees, from the program's bookings page",
+       "status": "observe `status_tier` as the site shows it (`Member` when there is none) and the nights, points or money "
+                 "counted toward the next tier; also the points' expiry date when shown",
+       "transactions": "every transaction, saved with `references/card-archive.md`, together with the annual fee and the "
+                       "day the card was opened when shown"}
+ASK_AT_ONCE = 6  # a longer list is asked in parts
 
 
-def progress(led, catalog=None, today=None):
-    """{history_from, items: [{id, label, kind, parts, left}], left, next}."""
+def _skipped(led, item_id, obs):
+    """What the person decided to leave out: {part: why}."""
+    o = fl.current(led, f"inventory:{item_id}", "skip", obs)
+    value = o["value"] if o else []
+    return {p: (o.get("note") or "the person left it out") for p in (value if isinstance(value, list) else [value])}
+
+
+def _login(item, card, account, catalog):
+    """The company whose site shows this item, so that everything behind one sign-in is read in one visit."""
+    cards = (catalog or {}).get("cards", {})
+    if item["kind"] == "card":
+        name = (cards.get((card or {}).get("catalog_ref") or "") or {}).get("issuer")
+    else:
+        program = (account or {}).get("program")
+        bank = ((catalog or {}).get("programs", {}).get(program) or {}).get("kind") == "bank" or program == "bilt-rewards"
+        name = next((c["issuer"] for c in cards.values() if bank and c.get("rewards_program") == program), None)
+    return name and (name, item.get("person"))
+
+
+def _unlisted(led, catalog, obs):
+    """Programs the person's own cards earn in and nobody listed: [(card, program id)]."""
+    have = {(a["program"], a["person"]) for a in led.get("accounts", [])}
+    out, seen = [], set()
+    for c in led.get("cards", []):
+        program = ((catalog or {}).get("cards", {}).get(c.get("catalog_ref") or "") or {}).get("rewards_program")
+        key = (program, c["person"])
+        if program and key not in have | seen and not c.get("closed_on") and "rewards_program" not in _skipped(led, c["id"], obs):
+            seen.add(key)
+            out.append((c, program))
+    return out
+
+
+def _step(step, do, say=None, **more):
+    return {"step": step, "waits_for": "person" if say else None, "do": do, **({"say": say} if say else {}), **more}
+
+
+SETUP = _step("setup", "There is no ledger in this folder. If the person keeps one elsewhere, open that folder. Otherwise set it "
+              "up with the `points` skill now, then go on to the first program.")
+
+
+def _names(xs):
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+def progress(led, catalog=None, today=None, archive_known=True):
+    """{history_from, items: [{id, label, kind, parts, left}], left, next}. archive_known: False when the card
+    archives beside the ledger cannot be seen (a chat that holds only ledger.json)."""
     if catalog is None:
         catalog = _catalog()
     hf = led["_meta"]["setup"].get("history_from")
@@ -205,6 +311,10 @@ def progress(led, catalog=None, today=None):
     links, conflicts = _links(led)
     obs = [o for o in fl.active_observations(led) if o["source"].get("kind") not in AGGREGATOR_OBS_KINDS]
     cards = {c["id"]: c for c in led.get("cards", [])}
+    accounts = {a["id"]: a for a in led.get("accounts", [])}
+    owner = next((p["id"] for p in led.get("people", []) if p.get("role") == "owner"), None)
+    people = {p["id"]: p.get("name") or p["id"] for p in led.get("people", [])}
+    unlisted = _unlisted(led, catalog, obs)
     items = []
     for it in led.get("inventory", []):
         if it["kind"] not in ("program", "card"):
@@ -213,49 +323,107 @@ def progress(led, catalog=None, today=None):
         if it["kind"] == "program":
             parts = {"balance": _balance(led, it["id"], obs), "history": _history(lk, hf),
                      "awards": _awards(led, it["id"], lk)}
+            status = _status(led, it["id"], catalog, obs)
+            if status:
+                parts["status"] = status
         else:
             card = cards.get(it["id"])
             if card is None or not _card_needs_credits(card, catalog):
                 parts = {"credits": {"state": "none_known"}}
             else:
                 parts = {"credits": _credits(led, card, lk, obs, today)}
+            if card is not None:
+                parts["transactions"] = _transactions(led, card, lk, today, archive_known)
+        for k, why in _skipped(led, it["id"], obs).items():
+            if k in parts and (parts[k]["state"] == "not_read" or parts[k].get("unfinished")):
+                parts[k] = {"state": "skipped", "why": why}
         left = [k for k, v in parts.items() if v["state"] == "not_read" or v.get("unfinished")]
         items.append({"id": it["id"], "label": it["label"], "kind": it["kind"], "person": it.get("person"),
-                      "parts": parts, "left": left})
+                      "parts": parts, "left": left, "login": _login(it, cards.get(it["id"]), accounts.get(it["id"]), catalog)})
     todo = [i for i in items if i["left"]]
     partly = [f"{i['label']} ({k})" for i in items for k, v in i["parts"].items() if v["state"] == "partly"]
+    whose = lambda i: i["label"] + (f" ({people.get(i['person'], i['person'])})" if i.get("person") not in (None, owner) else "")  # noqa: E731
     if not hf:
         dflt = default_history_from(today, led["_meta"]["setup"].get("timezone"))
-        nxt = {"step": "history_from", "default": dflt,
-               "do": f"This ledger has no history date. Record the default, "
-                     f"{{\"op\":\"set_setup\",\"key\":\"history_from\",\"value\":\"{dflt}\"}}, in the next batch "
-                     f"and tell the person in one sentence that history is collected from {dflt}; another date only "
-                     f"if they ask. History reads are refused until it is set."}
+        nxt = _step("history_from", f"This ledger has no history date. Record the default, "
+                    f"{{\"op\":\"set_setup\",\"key\":\"history_from\",\"value\":\"{dflt}\"}}, in the next batch "
+                    f"and tell the person in one sentence that history is collected from {dflt}; another date only "
+                    f"if they ask. History reads are refused until it is set.", default=dflt)
     elif not items:
-        nxt = {"step": "inventory",
-               "do": "Ask which loyalty programs and credit cards the person has (or look in their connected email, "
-                     "`points` skill) and add each to the inventory."}
+        nxt = _step("inventory", "Ask which loyalty programs and credit cards the person has (or look in their connected email, "
+                    "`points` skill) and add each to the inventory.",
+                    "Which loyalty programs and which credit cards do you have? List them all, also the ones you rarely use.")
+    elif unlisted:
+        names = [f"{c['nickname']} earns {_program(p, catalog)}" for c, p in unlisted]
+        nxt = _step("inventory", f"Not on the person's list, but their cards earn there: {'; '.join(p for _, p in unlisted)}. Add each to "
+                    f"the inventory with `add_account` in the next batch and tell the person. Where they say no such account exists, "
+                    f"record `inventory:<card id>` `skip` [\"rewards_program\"] (`record-shapes.md`).",
+                    f"{_names(names)}. I will add {'it' if len(names) == 1 else 'them'} to your list, so the report has those points too. "
+                    f"Is there any other program or card I should know about?", programs=[p for _, p in unlisted])
     elif todo:
         i = todo[0]
-        what = ", ".join(PART_WORDS[k] for k in i["left"])
+        visit = [i] + [x for x in todo[1:] if i["login"] and x["login"] == i["login"]]
+        site = i["login"][0] if i["login"] else whose(i)
         cut = [f"{PART_WORDS[k]} — {i['parts'][k]['why'].rstrip('.')}" for k in i["left"] if i["parts"][k].get("unfinished")]
-        nxt = {"step": "read", "item": i["id"], "label": i["label"], "parts": i["left"],
-               "do": f"Read {i['label']} ({what}) with the `collect` skill: ask the person to open the site and sign "
-                     f"in. Name the source account's `inventory` as {i['id']!r} so this read counts."
-                     + (f" Stopped early last time: {'; '.join(cut)}. Read it again from the newest row to the end "
-                        f"(history back to {hf}); rows already in the ledger are matched, not added twice."
-                        if cut else "")}
+        parts = lambda x: _names([PART_WORDS[k] for k in x["left"]])  # noqa: E731
+        what = f"its {parts(i)}" if site == whose(i) else "; ".join(f"{whose(x)}: {parts(x)}" for x in visit)
+        nxt = _step("read", f"Read {i['label']} ({', '.join(PART_WORDS[k] for k in i['left'])}) with the `collect` skill: the person opens the "
+                    f"site and signs in. Name the source account's `inventory` as {i['id']!r} so this read counts."
+                    + "".join(f" {PART_WORDS[k].capitalize()}: {HOW[k]}." for k in HOW if any(k in x["left"] for x in visit))
+                    + (f" Behind the same sign-in, read in the same visit: {'; '.join(x['id'] + ' (' + ', '.join(x['left']) + ')' for x in visit[1:])}."
+                       if visit[1:] else "")
+                    + (f" Stopped early last time: {'; '.join(cut)}. Read it again from the newest row to the end "
+                       f"(history back to {hf}); rows already in the ledger are matched, not added twice." if cut else "")
+                    + " What the site does not have, or the person does not want read, is recorded as skipped (`record-shapes.md`), "
+                      "so nobody asks again; «not now» is not a skip: go on with the next one in `left`.",
+                    f"{len(items) - len(todo)} of {len(items)} are done. Next is {site}: please open it in your browser, sign in, and tell me "
+                    f"when you are in. I will read {what}.",
+                    item=i["id"], label=i["label"], parts=i["left"], same_visit=[x["id"] for x in visit[1:]])
     else:
         have = "; ".join(f"{w}: {', '.join(i['label'] for i in items if i['kind'] == k) or 'none'}"
                          for k, w in (("program", "programs"), ("card", "cards")))
-        nxt = {"step": "report",
-               "do": f"Everything in the inventory is read ({have}). Build the full report (`points-reports`) and "
-                     f"show it; then ask which other loyalty programs and credit cards the person has: each one joins "
-                     f"the inventory and is read next."
-                     + (f" Read only partly: {'; '.join(partly)}; the report says why." if partly else "")}
+        nxt = _step("report", f"Everything in the inventory is read or left out by the person ({have}). Build the full report "
+                    f"(`points-reports`) and show it now, without asking; then ask which other loyalty programs and credit cards the "
+                    f"person has: each one joins the inventory and is read next."
+                    + (f" Read only partly: {'; '.join(partly)}; the report says why." if partly else ""))
     return {"history_from": hf, "items": items, "read": len(items) - len(todo), "total": len(items),
             "conflicts": conflicts,
             "left": [{"item": i["id"], "label": i["label"], "parts": i["left"]} for i in todo], "next": nxt}
+
+
+def _program(pid, catalog):
+    known = (catalog or {}).get("programs", {}).get(pid) or ((catalog or {}).get("status") or {}).get("programs", {}).get(pid) or {}
+    return known.get("name") or pid.replace("-", " ").title()
+
+
+def finish(prog, led, page):
+    """What stands between «everything is read» and the report: rows only the person can judge, then answers no
+    site shows (`page["missing"]` with `ask`). Changes `prog["next"]` when there is any."""
+    if prog["next"]["step"] != "report":
+        return prog
+    rows = sum(1 for e in led.get("events", []) if e.get("kind") == "link" and e.get("state") == "unresolved") \
+        + sum(1 for r in led.get("records", []) if r.get("not_shown") and not r["not_shown"].get("decision"))
+    cards = [c["nickname"] for c in led.get("cards", []) if (c.get("finance_link") or {}).get("app") == "cardstore" and c["finance_link"].get("review")]
+    if rows or cards:
+        prog["next"] = _step("decide", "Show the person each open pair, with dates, amounts and texts, and record what they say: "
+                             + "; ".join(filter(None, [
+                                 f"{rows} in the ledger (`resolve_link`, `resolve_not_shown`, `points` skill)" if rows else "",
+                                 f"card rows of {', '.join(cards)} (`cardstore.py review`, then `resolve`)" if cards else ""])) + ".",
+                             "Everything is read. A few rows look like the same thing twice, and only you can tell. I will show them now.")
+        return prog
+    obs = fl.active_observations(led)
+    ask = [m for m in page["missing"] if m.get("ask") and not fl.current(led, f"question:{m['id']}", "answer", obs)]
+    if ask:
+        now = ask[:ASK_AT_ONCE]
+        later = f" {len(ask) - len(now)} more come after these." if len(ask) > len(now) else ""
+        prog["next"] = _step("answers", "First run `points_flow.py propose` (`points-reports`): it prepares found purchases, fees and trips, so "
+                             "ask only for what it leaves open. Then ask the questions in one message, and record the answers in one "
+                             "batch. What the person does not know or does not want to say is recorded as `question:<id>` `answer` "
+                             "\"unknown\" (`record-shapes.md`): it stays named in the report and is not asked again.",
+                             f"Every account is read. The report still needs {len(ask)} answer{'s' * (len(ask) != 1)} that no site shows. "
+                             f"«I don't know» is fine.{later}",
+                             questions=[{"id": m["id"], "text": m["text"], "ask": m["ask"]} for m in now], questions_left=len(ask))
+    return prog
 
 
 def state_text(part):
@@ -267,6 +435,10 @@ def state_text(part):
         return "none in the catalog"
     if s == "partly":
         return f"partly: {part.get('why')}"
+    if s == "skipped":
+        return f"left out: {part['why']}"
+    if s == "not_checked":
+        return "not checked here"
     if "from" in part:
         return f"from {part['from']}"
     if "count" in part:
@@ -287,9 +459,15 @@ def not_read_line(prog):
         for x in prog["left"])
 
 
+def left_out_line(prog):
+    """What the person decided not to read, or None."""
+    out = [f"{i['label']}: {', '.join(PART_WORDS[k] for k, v in i['parts'].items() if v['state'] == 'skipped')}"
+           for i in prog["items"] if any(v["state"] == "skipped" for v in i["parts"].values())]
+    return "; ".join(out) or None
+
+
 def rows(prog):
     """One row per program and card for the report: what is read of its balance, history, awards and credits."""
     return [{"label": i["label"], "kind": i["kind"],
-             **{k: state_text(i["parts"][k]) if k in i["parts"] else "" for k in ("balance", "history", "awards",
-                                                                                   "credits")}}
+             **{k: state_text(i["parts"][k]) if k in i["parts"] else "" for k in PART_WORDS}}
             for i in prog["items"]]

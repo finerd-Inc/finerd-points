@@ -1,6 +1,6 @@
 ---
 name: points-reports
-description: Builds the person's yearly points and miles report by the finerd points-accounting method — the Points & Miles Year in Review (cash avoided at fallback prices and value redeemed at normalized prices, minus purchased points, tools, annual fees and foregone cash back), with card credits as a separate line, a comparison with a spreadsheet the person already keeps, and an HTML page on request. Use when someone asks «did my points game pay off», «year in review», «points report for 2025», or wants their yearly result compared with their own sheet.
+description: Builds the person's yearly points and miles report by the finerd points-accounting method — the Points & Miles Year in Review (cash avoided at fallback prices and value redeemed at normalized prices, minus purchased points, tools, annual fees and foregone cash back), with card credits as a separate line, a comparison with a spreadsheet the person already keeps, and an HTML page on request. Use when someone asks «did my points game pay off», «year in review», «points report for 2025», «make my points report», or wants their yearly result compared with their own sheet.
 ---
 
 # Points reports
@@ -9,6 +9,12 @@ Method: framework «Accounting for Loyalty Currencies in Personal Finances» v1.
 rules in `references/year-in-review-formula.md`. Scripts: this skill's `scripts/`.
 The ledger is `<folder>/ledger.json` (default folder `~/finerd points`); every change goes through
 `ledger.py preview --folder <folder> --batch <file>` and `ledger.py apply --folder <folder> --batch <file> --confirm <hash>`.
+
+**First run `ledger.py open --folder <folder>` and look at `progress.next`.** No ledger, or `setup`: go to the `points` skill
+and set it up now; the report is the end of that way, so do not stop at «there is no ledger». `read` or `decide`: something
+is still to be collected; say in one sentence what, and go on with it (`collect`), or build the report as it is if the person
+wants it now. `answers`: ask its questions as below. `report`: build and show it, without asking. Whatever the person asked,
+end with the next step (`say`), never with «let me know what you want next».
 
 ## The report (shown after every collection and refresh)
 `python3 scripts/report.py --ledger <folder>/ledger.json` (add `--transactions *.txns.json` only for card
@@ -27,15 +33,17 @@ the page gives a text to paste here; its lines end like `[1a2b3c4d5e fallback=50
 `python3 scripts/report_data.py --ledger <folder>/ledger.json --prices <file> > batch.json`, then preview, apply and
 build the report again. The old price stays in the trip's history, and the new one counts as given by the person.
 
-Before you show it, close the gaps the script lists under «Still missing»:
+Before you show it, close the gaps the script lists under «Still missing» (`next` is `answers` while the person has not been
+asked):
 1. `python3 scripts/points_flow.py --ledger <folder>/ledger.json propose` compares the program histories of
    **every** household member with the recorded costs and trips. `proposals` are ready ledger operations: bought
-   points whose card charge was found, and bookings without a trip. `questions` are for the person. Fill in the
+   points whose card charge was found, annual fees found on the cards, and bookings without a trip. `questions` are for the person. Fill in the
    trips as in `references/year-in-review-formula.md` («The report page»), then preview and apply one batch.
 2. `python3 scripts/report_data.py --ledger <folder>/ledger.json --missed` lists charges on other cards that may have
    fitted a credit still unused. Check each against the credit's terms; record what holds as `missed_purchase`.
-3. Ask what only the person knows, in one short list: cash prices they would have paid, lounge visits, which cards
-   are for business, credits the bank did not show. Each input is in the table of that reference, with where it
+3. Ask what only the person knows: `next.questions`, up to six at a time, in one message and in plain words (cash prices
+   they would have paid, lounge visits, phone cover, credits the bank did not show). Record the answers in one batch; what they
+   do not know is recorded as `question:<id>` `unknown`. Then ask the next ones, until `next` is `report`. Each input is in the table of that reference, with where it
    comes from. What stays unknown is left empty and shown as missing.
 4. Build the report again.
 
@@ -54,7 +62,7 @@ counted. Totals marked preliminary wait for the person's decision on rows that m
   is given, each difference explained.
 - **Side effects:** none, unless the person asks to record missing redemptions or costs (shapes in
   `references/record-shapes.md`, one previewed batch).
-- **Stops when:** no ledger. When the script says the report is **incomplete** (missing prices,
+- **Stops when:** the ledger folder cannot be reached. No ledger yet is not a stop: set it up (`points`). When the script says the report is **incomplete** (missing prices,
   amounts without a currency rate, no cash-back rate or spend), show that warning first, ask for the
   missing data, and never present the numbers as final; never invent a price or a rate.
 

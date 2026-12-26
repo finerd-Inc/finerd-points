@@ -1,0 +1,25 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "aeroplan",
+  "name": "Aeroplan",
+  "unit": "points",
+  "kind": "airline",
+  "expiry": {
+    "rule": "activity",
+    "months": 18,
+    "note": "Elite members and primary holders of an Aeroplan card are exempt. Pages for some markets name a pause or a longer time, so the date in the account decides.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "checked_on": "2026-12-25",
+  "sources": {
+    "P1": {
+      "title": "Aeroplan: when points or miles expire",
+      "url": "https://www.aircanada.com/us/en/aco/home/aeroplan/your-aeroplan/inactivity-policy.html",
+      "publisher": "Air Canada",
+      "kind": "program",
+      "checked_on": "2026-12-25"
+    }
+  }
+}
