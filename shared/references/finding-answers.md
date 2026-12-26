@@ -110,6 +110,7 @@ Friends and colleagues are not added: `for_guest`, without a name.
 Look on every sign-in of that bank, in the order of `card-archive.md` («Find out for every card»), then record per card
 `{"op":"observe","subject":"card:<id>","field":"other_users","value":true|false,…}` with the page, file or email as source, or the person's words. True without a name in the
 file: low-cost flights of that card are no longer taken as the person's own, and its charges come with `shared` true and are looked up one by one.
+A card given to a relative is `true` as well: the person may still use it themselves, on their phone for example, so its trips are looked up and not dropped.
 Nothing certain: `looked`, and the one question for all these cards is asked. The answer is recorded per card too. Spending and points stay with the card.
 
 ## `lounge`: lounge visits

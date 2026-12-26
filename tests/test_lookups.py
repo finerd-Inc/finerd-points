@@ -138,8 +138,13 @@ class PaidFlights(unittest.TestCase):
 
         def says(value):
             apply(led, [{"op": "observe", "subject": "card:a", "field": "other_users", "value": value, "source": {"kind": "person"}, "as_of": TODAY.isoformat(), "confidence": "confirmed"}])
+        import report_data as rd
+        q = [m for m in rd.not_on_the_cards_page(led, {"cards": {}}, rd.Names(led, {"cards": {}, "programs": {}}), txns, TODAY, []) if m["kind"] == "who_pays"]
+        self.assertIn("you gave the card to", q[0]["ask"])  # a relative can have the card without being an authorized user
         apply(led, lk.low_cost(led, txns, TODAY))
         self.assertEqual(lk.by_others(led, txns, TODAY), [])
+        says(False)
+        self.assertEqual(lk.by_others(led, txns, TODAY), [])  # corrected later the same day: the last answer counts
         says(True)
         late = lk.by_others(led, txns, TODAY)  # known only after the flight was recorded
         self.assertEqual([o["value"]["status"] for o in late], ["not_found"])

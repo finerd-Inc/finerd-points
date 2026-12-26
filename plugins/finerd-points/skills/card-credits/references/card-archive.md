@@ -83,8 +83,9 @@ and other observations in the ledger as usual. Never put the originals in a ledg
   2. a PDF statement: a card ending on each line (Bank of America), or a section for each cardholder;
   3. the page: a card member or card filter over the transactions, or the list of cards on the account;
   4. the bank's emails («added an authorized user») and a fee for an additional card.
-  Reading the table on the page instead of a file loses the column: prefer the file (Amex «Card Member»). Everyday purchases in another country on days when
-  the person's other cards pay at home are a sign too. Record the result as
+  Reading the table on the page instead of a file loses the column: prefer the file (Amex «Card Member»). The bank does not know
+  everything: a card can be given to a relative without an authorized user. So also compare the purchases: groceries, pharmacies or taxis in one country on days
+  when the person's other cards pay in another mean that somebody else has this card. That is a sign, not proof: put the card in the question and name the sign. Record the result as
   `other_users` (`finding-answers.md`, `who_pays`). Only cards where all four show nothing certain are asked about, in one question.
 - Use ISO dates for the inclusive range. Match date format, currency and sign to a known purchase.
   CSV uses UTF-8. Optional column keys are posted_date, merchant, site_id, currency and status

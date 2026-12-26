@@ -876,7 +876,7 @@ def not_on_the_cards_page(led, catalog, names, txns, today, years):
         add("held", ids, f"Since when these cards are held is not on record, so a full year of credits is assumed: {called(ids)}.")
     ids = lk.payer_unknown(led, txns)
     if ids:
-        ask = f"Does anybody else pay with one of these cards, as an authorized user or an employee: {called(ids)}?"
+        ask = f"Does anybody else pay with one of these cards: an authorized user, an employee, or somebody in the family you gave the card to? {called(ids)}"
         add("who_pays", ids, f"It is not known whether somebody else pays with these cards too: {called(ids)}. Their trips are counted as the person's own.",
             ask=ask, worth=20, options=["No, only me", "Yes"], why="Trips somebody else paid for would change what the report takes for your usual hotels and cabins.")
     ids = [c["id"] for c in led["cards"] if not c.get("catalog_ref") and not c.get("segment")]

@@ -596,7 +596,7 @@ def _rank(field, kind):
 def current(led, subject, field, obs=None):
     """Best current value for subject/field.
 
-    Latest `as_of` wins; on the same date the stronger source wins. Returns
+    Latest `as_of` wins; on the same date the stronger source wins, and of two answers of the person the later one. Returns
     {"value", "as_of", "source", "confidence", "observation", "conflicts": [...]}
     or None when nothing is known (unknown is not zero).
     """
@@ -604,12 +604,14 @@ def current(led, subject, field, obs=None):
              if o["subject"] == subject and o["field"] == field]
     if not cands:
         return None
-    cands.sort(key=lambda o: (o.get("as_of") or "", -_rank(field, o["source"]["kind"])), reverse=True)
+    said = lambda o: o["source"]["kind"] == "person"  # noqa: E731
+    order = {o["id"]: i for i, o in enumerate(cands) if said(o)}
+    cands.sort(key=lambda o: (o.get("as_of") or "", -_rank(field, o["source"]["kind"]), order.get(o["id"], 0)), reverse=True)
     best = cands[0]
     conflicts = [
         {"value": o["value"], "as_of": o.get("as_of"), "source": o["source"], "observation": o["id"]}
         for o in cands[1:]
-        if o.get("as_of") == best.get("as_of") and o["value"] != best["value"]
+        if o.get("as_of") == best.get("as_of") and o["value"] != best["value"] and not (said(o) and said(best))
     ]
     return {"value": best["value"], "as_of": best.get("as_of"), "source": best["source"],
             "confidence": best.get("confidence"), "observation": best["id"], "conflicts": conflicts}
