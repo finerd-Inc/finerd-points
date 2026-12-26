@@ -31,9 +31,8 @@ end with its `next.say` in one sentence and go on with it when the person agrees
 1. Credit deadlines need today's credits result
    (the scripts and facts are in this folder): for each card with a `finance_link`, fetch its
    statement credits, annual fees and oldest transaction date per `references/apps/<app>/APP.md` (a CSV: `references/connectors/csv.md`);
-   `python3 scripts/normalize.py finerd --account-name "<finance_link.account_name>" --account-id <id>
-   --from <YYYY-01-01> --to <today> --covered-from <oldest date> raw*.json > card.txns.json` (or
-   `normalize.py csv …`, `references/connectors/csv.md`); then
+   `python3 scripts/normalize.py csv --account-name <finance_link.account_id>
+   --from <YYYY-01-01> --to <today> … > card.txns.json` (`references/connectors/csv.md`); then
    `python3 scripts/credits.py --ledger <folder>/ledger.json --transactions *.txns.json --format json > credits.json`
    (without a finance app: `--transactions` may be left out; issuer-reported usage from the ledger is used).
    expirations.py refuses a credits result from another day.

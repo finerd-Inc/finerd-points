@@ -2,9 +2,9 @@
 ```json
 {"op":"add_card","id":"amex-gold","person":"me","nickname":"Amex Gold","catalog_ref":"amex-gold",
  "anniversary":"03-13","opened_on":"2023-03-13","last4":"1234",
- "finance_link":{"app":"finerd","account_id":"…","account_name":"AmEx Gold"}}
+ "finance_link":{"app":"example-app","account_id":"…","account_name":"AmEx Gold"}}
 {"op":"add_account","id":"hyatt","person":"me","program":"world-of-hyatt","nickname":"World of Hyatt",
- "unit":"points","finance_link":{"app":"finerd","account_id":"…"}}
+ "unit":"points","finance_link":{"app":"example-app","account_id":"…"}}
 {"op":"observe","subject":"account:hyatt","field":"balance","value":123456,"unit":"points",
  "source":{"kind":"person"},"as_of":"2026-11-02","confidence":"confirmed"}
 {"op":"observe","subject":"account:hyatt","field":"expires_on","value":"2027-05-01",
@@ -26,7 +26,10 @@
 ```
 - `add_inventory` `kind`: program | card | bank | app | aggregator | sheet | other; `found_by`: person |
   email | source. A program's inventory item and its `add_account` share one id; a card's and its
-  `add_card` share one id.
+  `add_card` share one id. A bank that is known only by its email is an item of kind `bank`, labelled with the bank's name as
+  `email-senders.md` writes it. It stays open until its page has shown the cards:
+  `{"op":"observe","subject":"inventory:<bank id>","field":"cards","value":["amex-gold"],"source":{"kind":"issuer_page"},…}`
+  (`[]` when it shows none).
 - Sources, coverage and rows (`add_source`, `add_coverage`, `add_record` and the rest) are produced by
   `ledger.py plan-read` from a read (`read-format.md`). A source's accounts are fixed when it is added: an
   account found later in the same site gets a new source id (for example `amex-2`).
@@ -52,7 +55,7 @@
   only a yearly total is known; sources are listed in `points_flow.py`).
 - What the person leaves out, and what they do not know, is recorded so that it is not asked again:
   `{"op":"observe","subject":"inventory:<item id>","field":"skip","value":["history"],"source":{"kind":"person"},"as_of":"2026-11-02",
-  "confidence":"confirmed","note":"the bank shows 12 months only"}` (parts: balance, history, awards, status, credits, transactions,
+  "confidence":"confirmed","note":"the bank shows 12 months only"}` (parts: cards of a bank, balance, history, awards, status, credits, transactions,
   and `rewards_program` on a card whose program the person does not have; `value` is the whole list, `[]` takes it back; a part
   that is read later counts as read), and `{"op":"observe","subject":"question:<id from next.questions>","field":"answer",
   "value":"unknown",…}`. Never record either without the person's word or a page that shows no more.

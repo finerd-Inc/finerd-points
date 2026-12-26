@@ -208,8 +208,9 @@ def _card_needs_credits(card, catalog):
 
 
 def _credits(led, card, links, obs, today=None):
-    """Read = the issuer's benefits page was read (a `benefits` read), the card's own activity was read
-    completely, or a finance app is linked. Credits recorded one by one, without the page read, are not."""
+    """Read = the issuer's benefits page was read (a `benefits` read) or the card's own activity was read
+    completely. A linked finance app saves nothing in the folder, so the link alone is not a read; neither are
+    credits recorded one by one, without the page read."""
     link = card.get("finance_link") or {}
     if link.get("app") == "cardstore":
         if not _coverages(links, "benefits"):
@@ -226,8 +227,6 @@ def _credits(led, card, links, obs, today=None):
         if rest["state"] == "read" or _coverages(links, "benefits"):
             return rest
         return _partly({"via": "card_activity", "why": "Local card history has gaps or unresolved rows."}, True)
-    if link.get("account_id"):
-        return {"state": "read", "via": "finance_app"}
     page = _coverages(links, "benefits")
     if page:
         last = max(page, key=lambda c: c["read_at"])
@@ -246,9 +245,10 @@ def _credits(led, card, links, obs, today=None):
     return {"state": "not_read", "count": recorded} if recorded else {"state": "not_read"}
 
 
-PART_WORDS = {"balance": "balance", "history": "history", "awards": "awards", "status": "status",
+PART_WORDS = {"cards": "list of cards", "balance": "balance", "history": "history", "awards": "awards", "status": "status",
               "credits": "credits", "transactions": "transactions"}
-HOW = {"history": "for every award booking also the travel dates, nights and fees, from the program's bookings page",
+HOW = {"cards": "every card behind the sign-in joins the inventory (`add_inventory`, `add_card`), then observe `inventory:<bank id>` `cards` with their ids; the cards themselves are read in the same visit",
+       "history": "for every award booking also the travel dates, nights and fees, from the program's bookings page",
        "status": "observe `status_tier` as the site shows it (`Member` when there is none) and the nights, points or money "
                  "counted toward the next tier; also the points' expiry date when shown",
        "transactions": "every transaction, saved with `references/card-archive.md`, together with the annual fee and the "
@@ -266,13 +266,34 @@ def _skipped(led, item_id, obs):
 def _login(item, card, account, catalog):
     """The company whose site shows this item, so that everything behind one sign-in is read in one visit."""
     cards = (catalog or {}).get("cards", {})
-    if item["kind"] == "card":
+    if item["kind"] == "bank":
+        name = item["label"]
+    elif item["kind"] == "card":
         name = (cards.get((card or {}).get("catalog_ref") or "") or {}).get("issuer")
     else:
         program = (account or {}).get("program")
         bank = ((catalog or {}).get("programs", {}).get(program) or {}).get("kind") == "bank" or program == "bilt-rewards"
         name = next((c["issuer"] for c in cards.values() if bank and c.get("rewards_program") == program), None)
     return name and (name, item.get("person"))
+
+
+def _site(item, card, account, catalog):
+    """The host to open for this item: the catalog's `hosts` of the program, or of the program that belongs to the
+    card's bank. None when the catalog does not know it: then the host comes from the person."""
+    programs = (catalog or {}).get("programs", {})
+    if item["kind"] == "card":
+        cards = (catalog or {}).get("cards", {})
+        entry = cards.get((card or {}).get("catalog_ref") or "") or {}
+        own = entry.get("hosts") or next((programs[c["rewards_program"]].get("hosts") for c in cards.values()
+                                          if entry.get("issuer") and c.get("issuer") == entry["issuer"]
+                                          and (programs.get(c.get("rewards_program")) or {}).get("kind") == "bank"), None)
+    elif item["kind"] == "bank":
+        own = next((_site({"kind": "card"}, {"catalog_ref": ref}, None, catalog)
+                    for ref, c in (catalog or {}).get("cards", {}).items() if c.get("issuer") == item["label"]), None)
+        return own
+    else:
+        own = (programs.get((account or {}).get("program")) or {}).get("hosts")
+    return own[0] if own else None
 
 
 def _unlisted(led, catalog, obs):
@@ -317,6 +338,11 @@ def progress(led, catalog=None, today=None, archive_known=True):
     unlisted = _unlisted(led, catalog, obs)
     items = []
     for it in led.get("inventory", []):
+        if it["kind"] == "bank":  # known from its email only: open until its page has shown which cards there are
+            if fl.current(led, f"inventory:{it['id']}", "cards", obs) is None and "cards" not in _skipped(led, it["id"], obs):
+                items.append({"id": it["id"], "label": it["label"], "kind": "bank", "person": it.get("person"),
+                              "parts": {"cards": {"state": "not_read"}}, "left": ["cards"], "login": _login(it, None, None, catalog)})
+            continue
         if it["kind"] not in ("program", "card"):
             continue
         lk = links.get(it["id"], [])
@@ -350,9 +376,12 @@ def progress(led, catalog=None, today=None, archive_known=True):
                     f"and tell the person in one sentence that history is collected from {dflt}; another date only "
                     f"if they ask. History reads are refused until it is set.", default=dflt)
     elif not items:
-        nxt = _step("inventory", "Ask which loyalty programs and credit cards the person has (or look in their connected email, "
-                    "`points` skill) and add each to the inventory.",
-                    "Which loyalty programs and which credit cards do you have? List them all, also the ones you rarely use.")
+        nxt = _step("inventory", "Find the person's programs and cards yourself, do not ask for a list, nor whether you may look. Before you write "
+                    "to the person, look in their connected email (`references/email-senders.md`: senders and dates only), not in a finance app: "
+                    "a bank's own site shows the cards the email missed. Then show one list of what you found, what is uncertain apart, and invite any bank or program that never wrote to them, as the preview of the "
+                    "batch that adds it, and in the same message open the first site. Say in one sentence where you looked. Only "
+                    "when nothing is connected, or nothing was found, ask `ask_instead`.",
+                    ask_instead="Which loyalty programs and which credit cards do you have? List them all, also the ones you rarely use.")
     elif unlisted:
         names = [f"{c['nickname']} earns {_program(p, catalog)}" for c, p in unlisted]
         nxt = _step("inventory", f"Not on the person's list, but their cards earn there: {'; '.join(p for _, p in unlisted)}. Add each to "
@@ -364,11 +393,13 @@ def progress(led, catalog=None, today=None, archive_known=True):
         i = todo[0]
         visit = [i] + [x for x in todo[1:] if i["login"] and x["login"] == i["login"]]
         site = i["login"][0] if i["login"] else whose(i)
+        host = _site(next(x for x in led["inventory"] if x["id"] == i["id"]), cards.get(i["id"]), accounts.get(i["id"]), catalog)
         cut = [f"{PART_WORDS[k]} — {i['parts'][k]['why'].rstrip('.')}" for k in i["left"] if i["parts"][k].get("unfinished")]
         parts = lambda x: _names([PART_WORDS[k] for k in x["left"]])  # noqa: E731
         what = f"its {parts(i)}" if site == whose(i) else "; ".join(f"{whose(x)}: {parts(x)}" for x in visit)
-        nxt = _step("read", f"Read {i['label']} ({', '.join(PART_WORDS[k] for k in i['left'])}) with the `collect` skill: the person opens the "
-                    f"site and signs in. Name the source account's `inventory` as {i['id']!r} so this read counts."
+        nxt = _step("read", f"Read {i['label']} ({', '.join(PART_WORDS[k] for k in i['left'])}) with the `collect` skill: open "
+                    + (f"https://{host}" if host else "the site (its address from the person)") + " in the person's own browser "
+                    f"when you can reach it; they sign in. Name the source account's `inventory` as {i['id']!r} so this read counts."
                     + "".join(f" {PART_WORDS[k].capitalize()}: {HOW[k]}." for k in HOW if any(k in x["left"] for x in visit))
                     + (f" Behind the same sign-in, read in the same visit: {'; '.join(x['id'] + ' (' + ', '.join(x['left']) + ')' for x in visit[1:])}."
                        if visit[1:] else "")
@@ -376,9 +407,10 @@ def progress(led, catalog=None, today=None, archive_known=True):
                        f"(history back to {hf}); rows already in the ledger are matched, not added twice." if cut else "")
                     + " What the site does not have, or the person does not want read, is recorded as skipped (`record-shapes.md`), "
                       "so nobody asks again; «not now» is not a skip: go on with the next one in `left`.",
-                    f"{len(items) - len(todo)} of {len(items)} are done. Next is {site}: please open it in your browser, sign in, and tell me "
-                    f"when you are in. I will read {what}.",
-                    item=i["id"], label=i["label"], parts=i["left"], same_visit=[x["id"] for x in visit[1:]])
+                    f"{len(items) - len(todo)} of {len(items)} are done. Next is {site}: please sign in there in your browser and tell me "
+                    f"when you are in. I will read {what}."
+                    + (f" If you have more than one sign-in at {site}, start with any; the others come after it." if i["login"] else ""),
+                    site=host, item=i["id"], label=i["label"], parts=i["left"], same_visit=[x["id"] for x in visit[1:]])
     else:
         have = "; ".join(f"{w}: {', '.join(i['label'] for i in items if i['kind'] == k) or 'none'}"
                          for k, w in (("program", "programs"), ("card", "cards")))
@@ -445,7 +477,7 @@ def state_text(part):
         return f"{part['count']} recorded" + (f" ({part['note']})" if part.get("note") else "")
     if "as_of" in part:
         return f"as of {part['as_of']}"
-    return {"finance_app": "from the finance app", "card_activity": "from the card's activity",
+    return {"card_activity": "from the card's activity",
             "issuer_page": "from the issuer's page"}.get(part.get("via"), "read")
 
 

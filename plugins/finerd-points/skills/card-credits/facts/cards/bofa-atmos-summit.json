@@ -8,6 +8,7 @@
   "currency": "USD",
   "rewards_program": "atmos-rewards",
   "rule_version": "2026-11-02",
+  "hosts": ["www.bankofamerica.com"],
   "checked_on": "2026-11-02",
   "annual_fee": [
     {

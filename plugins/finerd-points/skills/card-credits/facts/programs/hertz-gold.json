@@ -12,6 +12,7 @@
       "P1"
     ]
   },
+  "hosts": ["www.hertz.com"],
   "checked_on": "2026-12-25",
   "sources": {
     "P1": {

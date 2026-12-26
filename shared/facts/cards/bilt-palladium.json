@@ -8,6 +8,7 @@
   "currency": "USD",
   "rewards_program": "bilt-rewards",
   "rule_version": "2026-11-02",
+  "hosts": ["www.bilt.com"],
   "checked_on": "2026-11-02",
   "annual_fee": [
     {

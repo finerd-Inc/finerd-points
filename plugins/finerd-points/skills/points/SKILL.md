@@ -1,6 +1,6 @@
 ---
 name: points
-description: Sets up finerd points and maintains the person's ledger — first-time setup with the ledger folder and the list of their programs and cards (optionally found in their connected email), adding or correcting cards, programs, redemptions, costs and household members, importing a points spreadsheet, exporting, or removing a household member's data. Use when someone says «set up finerd points», «make my points report» with no ledger yet, «continue my points report», «start tracking my points/cards», «add my new card», «correct my ledger», «import my points spreadsheet», «export my ledger», right after installing the plugin, or when a partner asks to be removed.
+description: Sets up finerd points and maintains the person's ledger — first-time setup with the ledger folder and the list of their programs and cards, found in their connected email, adding or correcting cards, programs, redemptions, costs and household members, importing a points spreadsheet, exporting, or removing a household member's data. Use when someone says «set up finerd points», «make my points report» with no ledger yet, «continue my points report», «start tracking my points/cards», «add my new card», «correct my ledger», «import my points spreadsheet», «export my ledger», right after installing the plugin, or when a partner asks to be removed.
 ---
 
 # finerd points — setup and ledger
@@ -35,6 +35,9 @@ Read `references/writes.md` before any change and `references/ledger-format.md` 
 Not in this version: status forecasts, «keep or cancel this card», unattended scheduled refreshes.
 
 ## The goal is the finished report, and you lead
+**Look it up before you ask.** A question goes to the person only when no connected app, no page behind a sign-in they
+already made, and nothing in the ledger can answer it.
+
 From the first message until the report is shown, you run this as one task: collect everything into the folder, then
 build the report. The person signs in, answers and says yes; they never have to ask what is next.
 - `ledger.py open`, `progress` and every `apply` print `next`: `do` is for you, `say` is for the person (in their
@@ -63,41 +66,45 @@ build the report. The person signs in, answers and says yes; they never have to 
 ## Setup (the first thing after installing)
 1. Check where you run and whether you can reach a folder on the person's computer. In a few
    sentences give the first-run notice (`references/first-run.md`).
-2. Ask for one dedicated folder (default `~/finerd points`, outside iCloud, Google Drive, Dropbox or
-   OneDrive) and never a wider one. Every later conversation must find the ledger there. In the ChatGPT
+2. Use one dedicated folder, by default `~/finerd points`: look there for a ledger first, else say that you set it up
+   there and go on, unless the person wants another one. Keep it outside iCloud, Google Drive, Dropbox and
+   OneDrive, and never use a wider folder. Every later conversation must find the ledger there. In the ChatGPT
    desktop app you can usually write only inside the folder opened in the app: if the person opened a
    folder of their own, propose it; if the conversation runs in a folder the app made for it (under
    `Documents/Codex/<date>/`), the next one will not find the ledger, so ask them to open their ledger
-   folder with File → Open Folder… (creating it first) and set up there. Before a new setup, ask whether
-   they already have a ledger in another folder. Choosing the folder approves creating it and an empty
-   ledger there:
+   folder with File → Open Folder… (creating it first) and set up there. If they say that
+   they have a ledger in another folder, open that one. The time zone and currency come from the computer and the
+   person's accounts; do not ask. Asking for the setup or the report approves creating the folder and an empty ledger:
    `ledger.py setup --folder <folder> --name <first name> --timezone <tz> --currency <cur>`.
    In a chat: ask for access to that folder, create `bin/`, `work/`, `journal/`, `backups/`, `locks/` and
    `reports/` in it, deliver `scripts/fp_commit.sh` as `bin/commit`, check its hash against
    `ledger.py script-hash`, and publish the first ledger with `ledger.py chat-setup` (`writes.md` step 6).
-3. **Whose accounts.** Ask whose accounts belong in this ledger (a partner's only with their consent,
-   recorded with `add_person`).
+3. **Whose accounts.** Start with the person's own; say so, do not ask. A partner's accounts join only when the
+   person brings them up and the partner agrees (`add_person`).
 4. **How far back.** History is collected from 1 January of last year: `setup` records it as
    `history_from`. Say so in one sentence; do not ask. Another date only if the person asks, with
    `{"op":"set_setup","key":"history_from","value":"YYYY-MM-DD"}`.
-5. **Programs from email (optional).** If the person's mail is connected to their AI and they confirm
-   the mailbox is their own and not shared with anyone outside this ledger, offer to look for which
-   programs they have, by the rules in `references/email-senders.md`: search by those sender domains
-   and a date range only, never open a message, and show what you found as «possible programs». If
-   the connector returns subjects or snippets for such a search, do not run it; ask the person to list
-   their programs instead. Record a program only when the person confirms it and that it is theirs
-   (`add_inventory` with `found_by: "email"`).
-6. Ask what they have, all of it in one question: every loyalty program, every credit card (also those without a fee or
-   credits, and business cards), apps (AwardWallet, a finance app), spreadsheets. Each
-   becomes an `add_inventory` item with its owner; a program also gets `add_account` with the same id (its
-   balances are observed on `account:<id>`), and a card gets `add_card` with the same id (so what its own
-   site shows reaches the credit calculator) (match the catalog,
-   `facts/cards/*.json`; a card outside the catalog is still added; for anniversary-based credits ask
-   the open date or the anniversary MM-DD; never card numbers, last four digits optional). In the same
-   batch add the program each card earns in (`rewards_program` in its catalog file) when they did not name it, and say so.
+5. **Find their programs and cards yourself.** Do not ask for a list while something connected can answer, and
+   do not ask whether you may look: the person connected it and asked for the report. Look now, before your
+   first message ends:
+   - email: `references/email-senders.md`, method 1 (senders and dates only, one small search per program);
+   - a spreadsheet or an app such as AwardWallet the person already named.
+   Do not look in a finance app for this list, even when one is connected: a bank's own site shows the cards
+   the email missed, and `collect` adds them. Only when nothing is connected or nothing was found, ask in one question for every loyalty program and every credit
+   card (also those without a fee, and business cards).
+6. **Show one list** and ask for one yes (prepare the batch of step 7 first, so that this yes covers it): what you found, where from, and apart from it what is uncertain. In the same question invite any bank or program that never
+   wrote to them: only they know it. Each confirmed
+   one becomes an `add_inventory` item with its owner (`found_by`: `email`, `person`, or `source` for a spreadsheet or AwardWallet); a
+   program also gets `add_account` with the same id (its balances are observed on `account:<id>`), and a card gets
+   `add_card` with the same id (so what its own site shows reaches the credit calculator) (match the catalog,
+   `facts/cards/*.json`; a card outside the catalog is still added). A bank that wrote, also when one of its cards is known, gets
+   an `add_inventory` item of kind `bank`: its page shows which cards there are. In the same batch add the program each card earns in
+   (`rewards_program` in its catalog file), and say so. Do not ask for opening dates, anniversaries or missing cards:
+   the bank's own page shows them. Never card numbers.
 7. One batch file, `ledger.py preview --folder <folder> --batch setup.json`, show it, then
    `ledger.py apply --folder <folder> --batch setup.json --confirm <hash>`.
-8. **Go on to the first sign-in in the same message.** `apply` prints `progress.next`: end with its `say` and hand over
+8. **Go on to the first sign-in in the same message as the list:** open the site in the person's browser, so that one
+   answer («yes, and I am in») moves both steps. `apply` prints `progress.next`: end with its `say` and hand over
    to `collect`. From then on every write prints the next step, until the report is shown.
 
 ### Record shapes

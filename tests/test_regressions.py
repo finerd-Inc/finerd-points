@@ -301,17 +301,6 @@ class Round2Ledger(unittest.TestCase):
         fl.set_op_state(led, op, "confirmed", S, "e1", good)
 
 
-class NormalizeAccountName(unittest.TestCase):
-    def test_wrong_account_name_is_refused(self):
-        with tempfile.TemporaryDirectory() as d:
-            Path(d, "p.json").write_text(json.dumps({"has_more": False, "transactions": [
-                {"id": "1", "date": "2026-01-01T00:00:00", "type": "INCOME", "description": "AMEX RESY CREDIT", "amount": 50,
-                 "currency": "USD", "journals": [{"type": "FROM", "account": "Rewards"}, {"type": "TO", "account": "AmEx Gold"}]}]}))
-            with self.assertRaises(SystemExit):
-                normalize.from_finerd([str(Path(d, "p.json"))], "Amex Gold", "g", "2026-01-01", "2026-11-02",
-                                      covered_from="2025-01-01")
-
-
 class NormalizeAndBalances(unittest.TestCase):
     def test_csv_kinds_and_scoped_ids(self):
         with tempfile.TemporaryDirectory() as d:
@@ -336,18 +325,10 @@ class NormalizeAndBalances(unittest.TestCase):
         self.assertEqual(ia, ib[1:])          # same rows, same ids, whatever their position
         self.assertNotEqual(ia[1], ia[2])     # two identical coffees on one day stay two
 
-    def test_finerd_completeness_from_last_page(self):
-        with tempfile.TemporaryDirectory() as d:
-            Path(d, "p1.json").write_text(json.dumps({"page": 0, "has_more": True, "complete": False, "transactions": []}))
-            Path(d, "p2.json").write_text(json.dumps({"page": 1, "has_more": False, "complete": False, "transactions": []}))
-            out = normalize.from_finerd([str(Path(d, "p1.json")), str(Path(d, "p2.json"))], "Gold", "g",
-                                        "2026-01-01", "2026-11-02", covered_from="2025-01-01")
-        self.assertTrue(out["accounts"][0]["complete"])
-
     def test_balances_match_program_names_loosely(self):
         led = ledger_with([{"op": "add_account", "id": "hyatt", "person": "me", "program": "world-of-hyatt",
                             "nickname": "Hyatt", "unit": "points"}])
-        ops, unmatched = balances.propose(led, {"contract": "finerd-points/balances@1", "source": {"app": "finerd"},
+        ops, unmatched = balances.propose(led, {"contract": "finerd-points/balances@1", "source": {"app": "example-app"},
                                                 "balances": [{"account_id": None, "program": "World of Hyatt",
                                                               "amount": 1000, "unit": "points", "as_of": "2026-11-01",
                                                               "kind": "verified"}]})
@@ -358,20 +339,12 @@ class Round3(unittest.TestCase):
     def test_filtered_search_is_not_spend(self):
         import spend
         led = ledger_with([{"op": "add_card", "id": "g", "person": "me", "nickname": "Gold", "catalog_ref": "test-card",
-                            "finance_link": {"app": "finerd", "account_id": "g"}}])
+                            "finance_link": {"app": "example-app", "account_id": "g"}}])
         acc = {"g": {"account_id": "g", "name": "Gold", "complete": True, "scope": "filtered",
                      "coverage": {"from": "2025-01-01", "to": "2025-12-31"}}}
         out = spend.summarize(led, ff.load_catalog(FIX / "facts"), acc, [], 2025)
         self.assertTrue(any("filtered search" in n for n in out["notes"]))
         self.assertFalse(yir.compute(led, 2025, spend=out, rate=0.02)["complete"])
-
-    def test_a_search_left_open_keeps_the_files_incomplete(self):
-        with tempfile.TemporaryDirectory() as d:
-            Path(d, "a.json").write_text(json.dumps({"page": 0, "has_more": True, "transactions": []}))
-            Path(d, "b.json").write_text(json.dumps({"page": 0, "has_more": False, "transactions": []}))
-            out = normalize.from_finerd([str(Path(d, "a.json")), str(Path(d, "b.json"))], "Gold", "g",
-                                        "2026-01-01", "2026-11-02", covered_from="2025-01-01")
-        self.assertFalse(out["accounts"][0]["complete"])
 
 
 class Round3Codex(unittest.TestCase):
@@ -589,13 +562,6 @@ class CalendarRound2(unittest.TestCase):
         ops = expirations.calendar_plan(led, [item], TODAY)
         self.assertEqual(ops[0]["action"], "create")
         self.assertTrue(ops[0]["match_key"].endswith(":g1"))
-
-    def test_page_without_pagination_fields_is_not_complete(self):
-        with tempfile.TemporaryDirectory() as d:
-            Path(d, "p.json").write_text(json.dumps({"complete": False, "transactions": []}))
-            out = normalize.from_finerd([str(Path(d, "p.json"))], "Gold", "g", "2026-01-01", "2026-11-02",
-                                        covered_from="2025-01-01")
-        self.assertFalse(out["accounts"][0]["complete"])
 
     def test_gap_between_files_is_not_coverage(self):
         with tempfile.TemporaryDirectory() as d:

@@ -14,6 +14,9 @@ Read before you start: `references/reading-rules.md` (what you may open and do â
 `references/read-format.md` (what you write down), `references/writes.md` (how the ledger is written).
 
 ## The goal is the finished report, and you lead
+**Look it up before you ask.** A question goes to the person only when no connected app, no page behind a sign-in they
+already made, and nothing in the ledger can answer it.
+
 From the first message until the report is shown, you run this as one task: collect everything into the folder, then
 build the report. The person signs in, answers and says yes; they never have to ask what is next.
 - `ledger.py open`, `progress` and every `apply` print `next`: `do` is for you, `say` is for the person (in their
@@ -84,8 +87,8 @@ Do not require screen or audio access, Downloads access, or a change to browser 
 1. **The person opens it in their own browser,** the one on their computer where they are already
    signed in (in Claude, Claude in Chrome; in ChatGPT, Chrome with their profile), never a browser
    built into the app or running in the cloud unless they ask for it: there they would sign in again.
-   If you cannot reach their browser, say so and let them choose. Ask them to open the site or app and
-   sign in; wait for them. Never type or read credentials. If the browser is held by another
+   If you cannot reach their browser, say so and let them choose. Open the site there yourself
+   (`next.site`) when you can, and ask them to sign in; wait for them. Never type or read credentials. If the browser is held by another
    conversation, say so and wait.
 2. **Identify.** Which site or app, what kind (program, bank or card, aggregator, spreadsheet, other),
    which country and market (after any redirect, check market, product and unit, not just the
@@ -93,7 +96,8 @@ Do not require screen or audio access, Downloads access, or a change to browser 
    `facts/cards/`) when you can; hosts come from the catalog or from the person. Accounts of another
    person are skipped unless the person says that person agreed. Each source account names its
    inventory item (`inventory`: the program's or card's id): a read without it does not count toward
-   the full report.
+   the full report. A bank's page lists every card behind that sign-in: add the ones that are not in the inventory yet
+   (`add_inventory` and `add_card`) in this source's batch, and close the bank's own item with its `cards` (`record-shapes.md`). If the person has another sign-in at the same bank, open it next.
 3. **For bank cards**, follow the archive workflow before leaving the login. Save each file or
    activity read and its coverage, then proceed to the next card. Keep spending in the per-card
    JSON. Steps 5â€“6 apply to ledger observations and program reads, including the card benefits
@@ -159,7 +163,7 @@ count for the report only once they are saved in the folder's card archive.
 
 ## After the last source
 - Run the report (`points-reports` skill) and show it. Then list what could not be read and why, and
-  what the person can do (open another page, add a statement, answer a question), and ask which other
-  programs and cards they have: the report is complete only when all of them are in it.
+  what the person can do (open another page, add a statement, answer a question), and ask whether any
+  program or card is missing from the list: the report is complete only when all of them are in it.
 - A refresh is the same flow for the sources the person opens again; it re-reads at least the last
   60 days of each history. Mention that a full re-read compares the whole history.

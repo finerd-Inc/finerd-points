@@ -12,6 +12,6 @@ Third-party material
   owners, are not covered by the MIT License, and are used only to show which program or card a line of the
   person's own report is about. `facts/pictures.json` says where each one came from. An owner who wants one
   removed can open an issue; the report then draws a plain tile in its place.
-- The report page uses finerd's own design system (finerd style guide, finerd-web).
+- The report page uses the publisher's own design system.
 - Ledger importers read the person's own copy of community spreadsheets (for example the
   r/churning «Churning Tracker»); no template content is copied into this repository.

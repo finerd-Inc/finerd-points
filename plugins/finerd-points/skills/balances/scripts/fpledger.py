@@ -234,7 +234,7 @@ def new_ledger(person_name, currency="USD", timezone="UTC", storage="file",
                 "storage": storage,          # file | folder (a Google Sheet is an export until probes pass)
                 "location": None,            # path or file name (never a secret)
                 "calendar_id": None,
-                "finance_app": None,         # e.g. "finerd" or "CSV"
+                "finance_app": None,         # e.g. "CSV"
                 "timezone": timezone,
                 "household_mode": household_mode,  # single | shared | separate
                 "report_currency": currency,
@@ -692,7 +692,7 @@ FLAG_FIELDS = ("for_guest", "booked_approx")
 SETTINGS_KEYS = ("foregone_cashback_rate", "foregone_cashback_exclusions", "calendar_min_value",
                  "reminder_days_before", "stale_after_days", "credit_values", "lounge_visit_value",
                  "phone_cover_value")
-SKIPPABLE = {"balance", "history", "awards", "status", "credits", "transactions", "rewards_program"}
+SKIPPABLE = {"cards", "balance", "history", "awards", "status", "credits", "transactions", "rewards_program"}
 SETUP_KEYS = ("storage", "location", "calendar_id", "timezone", "household_mode", "report_currency",
               "finance_app", "first_run_notice_shown", "history_from")
 # Keys a destination must echo back before a write counts as confirmed.
@@ -831,6 +831,8 @@ def _check_op(led, op, i, staged_ids):
         if op["subject"].startswith("inventory:") and op["field"] == "skip" and not (
                 isinstance(op["value"], list) and set(op["value"]) <= SKIPPABLE):
             raise LedgerError(f"Step {i + 1}: skip is a list of parts from {', '.join(sorted(SKIPPABLE))}.")
+        if op["subject"].startswith("inventory:") and op["field"] == "cards" and not isinstance(op["value"], list):
+            raise LedgerError(f"Step {i + 1}: cards is the list of inventory ids of the cards the bank's page shows ([] for none).")
         if op["field"] in ("balance", "credited", "used_amount") and not _num(op["value"]):
             raise LedgerError(f"Step {i + 1}: {op['field']} must be a number of 0 or more.")
         if op.get("caveat") not in (None, "may_lag"):
