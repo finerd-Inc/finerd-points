@@ -239,6 +239,28 @@ class Answers(Folder):
         self.assertEqual(sorted(x["amount"] for x in d["money"]["2025"]["cashback"]), [9.39, 60.5])
         self.assertFalse([m for m in d["missing"] if m["kind"] == "cash_back"])
 
+    def test_paid_trips_are_read_even_when_every_trip_has_a_price(self):
+        """A run once priced every award in economy while dozens of paid charges were still unread, and the report did not say so."""
+        led = ledger(card("local", rewards="cashback", segment="personal", opened_on="2025-01-01"), HYATT,
+                     [{"op": "add_redemption", "id": "far", "person": "me", "program": "world-of-hyatt", "booked_on": "2026-05-01", "points": 90000, "fees": 0,
+                       "status": "booked", "currency": "USD", "kind": "flight", "description": "Far flight", "cabin": "business", "hours": 9, "overnight": True,
+                       "normalized": 2000, "fallback": 600, "priced_cabin": "economy", "price_source": "estimate"}])
+        self.archive(led, "local", "2025-01-01", NOW, [("2026-03-02", "EXAMPLE AIRLINES", "-900.00"), ("2026-03-05", "BKG*BOOKING.COM HOTEL", "-300.00")])
+        look = says("question:paid:trips", "looked", ["email"])
+
+        def page():
+            view = json.loads(json.dumps(led))
+            return report.build(view, TODAY, cs.local_inputs(view, self.root / "ledger.json", []))
+        apply(led, [look])
+        kinds = {m["id"]: m for m in page()["page"]["missing"]}
+        self.assertEqual((kinds["paid:trips"]["find"], kinds["paid:trips"]["sites"]), ("paid", ["Booking.com"]))
+        self.assertIn("That is an assumption", kinds["cabin:assumed"]["text"])
+        self.assertEqual([t["assumed"] for t in page()["page"]["trips"]], ["economy"])
+        apply(led, [says("paid_trip:x", "booking", {"kind": "flight", "status": "taken", "name": "Example Airlines", "cabin": "economy", "hours": 8,
+                                                    "overnight": False, "price": 900, "charges": ["2026-03-02 900.00", "2026-03-05 300.00"]})])
+        kinds = {m["id"] for m in page()["page"]["missing"]}
+        self.assertFalse(kinds & {"paid:trips", "cabin:assumed"}, kinds)
+
     def test_a_real_answer_ends_the_question(self):
         led = self.ready()
         apply(led, [says(f"benefit:summit/alaska-lounge-passes/{2026}", "actual_visits", 0),

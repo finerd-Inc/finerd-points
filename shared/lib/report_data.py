@@ -200,7 +200,7 @@ def changed_prices(led, text):
 
 
 def trips(led, names, today):
-    out, report = [], led["_meta"]["setup"]["report_currency"]
+    out, report, guess = [], led["_meta"]["setup"]["report_currency"], lk.assumed(led)
     for r in led["redemptions"]:
         start, end = _date(r.get("starts_on")), _date(r.get("ends_on"))
         kind = r.get("kind")
@@ -227,6 +227,7 @@ def trips(led, names, today):
             "fees": _amt(r, "fees", report), "cost": _amt(r, "purchased_points_cost", report), "cash": cash, "ahead": ahead, "off": off,
             "when": when + (" · Booking date unavailable" if r.get("booked_approx") else ""),
             "price": r.get("price_source"), "priceNote": names.clean(r.get("price_note") or ""),
+            "assumed": guess[r["id"]].replace("_", " ") if r["id"] in guess and r.get("fallback") is not None else None,
             "person": names.player.get(r["person"]) if r["person"] != names.owner else None})
     return sorted(out, key=lambda t: (t["year"], next(r["booked_on"] for r in led["redemptions"] if r["id"] == t["id"])))
 
@@ -647,6 +648,17 @@ def deadlines(led, names, today):
 
 # ---------------------------------------------------------------- the whole
 
+def _seller_question(t, led, names):
+    """The seller's line often names the program («Hilton Honors by Points»); then only the account is left to ask."""
+    text = f"{t.get('merchant') or ''} {t['description']}".lower()
+    known = sorted({names.program(a["program"]) for a in led["accounts"]} | {p["name"] for p in names.programs.values()}, key=len, reverse=True)
+    name = next((n for n in known if n.lower() in text), None)
+    if name:
+        return (f"{name} points were bought for ${t['amount']:,.2f} on {t['date']}, and the {name} history read here does not show them. "
+                "Whose account got them?")
+    return f"A points seller charged ${t['amount']:,.2f} on {t['date']}. Which program were the points for, and whose account got them?"
+
+
 def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, accounts, notes, more=(), today=None, txns=()):
     """What the report still lacks, most useful first. `find` is the way to the answer and comes first; `ask` is the
     question for the person, only where nobody and nothing else can know it. `id` stays the same, so a search that found
@@ -667,18 +679,33 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
             ask = f"What did the {e['points']:,} {name} points bought on {e['date']} cost?"
             add("purchase", ask, ident, ask, find="purchase")
         else:
-            ask = f"A points seller charged ${t['amount']:,.2f} on {t['date']}. Which program were the points for, and whose account got them?"
+            ask = _seller_question(t, led, names)
             add("purchase", ask, f"charge:{t['id']}", ask, find="purchase")
     for t in not_recorded:
         line = f"{names.of(names.program(t['program']), t['person'])}: {t['points']:,} points spent on {t['date']} ({names.clean(t['text'])[:60]})"
         add("trip", f"{line} are not recorded as a trip.", f"{t['account']}:{t['date']}:{t['points']}",
             f"{line}: what was it, and for which dates?", find="trip")
     priced = {p["trip"]: p for p in lk.prices(led, today)["trips"]}
-    if any(not t["off"] and t["cash"] is None for t in trip_rows):
-        paid = lk.charges(led, txns, today)
-        if paid:
-            add("paid", f"{len(paid)} hotel and flight charges are not looked up, so what you usually book with money is known only in part.", "trips", find="paid")
+    paid = lk.charges(led, txns, today)  # also when every trip has its price: a price set before they are read may be of the wrong level
+    if any(lk.LOW_COST.search(c["merchant"]) for c in paid if c["kind"] == "flight"):
+        add("paid", "Flights with low-cost airlines are not recorded yet.", "low-cost", find="propose")
+    if paid:
+        add("paid", f"{len(paid)} hotel and flight charge{'s are' if len(paid) != 1 else ' is'} not looked up, so what you usually book with money is known only in part.",
+            "trips", find="paid", sites=lk.booking_sites(paid))
+    lost = lk.not_found(led)
+    if lost:
+        what = ", ".join(sorted({names.clean(b.get("name") or b["charges"][0]) for b in lost}))
+        add("paid", f"The trip behind these charges was not found: {what}. They are left out of what you usually book.", "not-found")
+    guess = [t for t in trip_rows if t["assumed"] and not t["off"]]
+    if guess:
+        cabins = " or ".join(sorted({t["assumed"] for t in guess}))
+        add("cabin", f"{len(guess)} flight{'s' * (len(guess) != 1)} on points: no flight like {'these' if len(guess) != 1 else 'this'} paid with money was found, "
+            f"so the price without points is that of {cabins}. That is an assumption.", "assumed")
     for t in trip_rows:
+        if not t["off"] and t["cash"] is not None and priced.get(t["id"], {}).get("do") == "look_up":
+            p = priced[t["id"]]
+            add("price", f"{t['name']} ({t['month']}): the flights you paid for show {p['cabin'].replace('_', ' ')}, and its price without points is of another cabin.",
+                t["id"], find="price", price={k: v for k, v in p.items() if k not in ("trip", "description")})
         if not t["off"] and t["cash"] is None:
             p = priced.get(t["id"], {})
             add("price", f"{t['name']} ({t['month']}): the price without points is not found yet.", t["id"], find="price", price={k: v for k, v in p.items() if k not in ("trip", "description")})

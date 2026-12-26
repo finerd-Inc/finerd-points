@@ -670,7 +670,7 @@ ALLOWED = {
                        "status", "description", "note", "source", "purchased_points_cost", "cancellation_fee",
                        "cancelled_on", "currency", "fx_rate", "fx_source", "kind", "starts_on", "ends_on",
                        "nights", "certificates", "for_guest", "paid_with", "wallet_credit", "price_source",
-                       "price_note", "booked_approx", "purpose", "cabin", "hours", "overnight"},
+                       "price_note", "booked_approx", "purpose", "cabin", "hours", "overnight", "priced_cabin"},
     "add_cost": {"id", "date", "kind", "amount", "currency", "card", "program", "person", "description",
                  "source", "redemption", "fx_rate", "fx_source", "note"},
     "add_certificate": {"id", "account", "type", "issued_on", "expires_on", "value_cap", "source", "note"},
@@ -690,7 +690,7 @@ AMENDABLE = {
     "redemptions": ("status", "fees", "fallback", "normalized", "points", "booked_on", "cancellation_fee",
                     "cancelled_on", "purchased_points_cost", "description", "currency", "fx_rate", "fx_source",
                     "kind", "starts_on", "ends_on", "nights", "certificates", "for_guest", "paid_with",
-                    "wallet_credit", "price_source", "price_note", "booked_approx", "purpose", "cabin", "hours", "overnight"),
+                    "wallet_credit", "price_source", "price_note", "booked_approx", "purpose", "cabin", "hours", "overnight", "priced_cabin"),
     "costs": ("amount", "date", "kind", "currency", "fx_rate", "fx_source", "description", "card", "program", "person"),
     "certificates": ("expires_on", "type", "value_cap", "issued_on"),
     "signup_offers": ("deadline", "spend", "bonus", "start_date"),
@@ -704,7 +704,8 @@ REDEMPTION_STATUS = ("booked", "cancelled", "cancelled_with_fee")
 CHOICES = {"segment": ("personal", "business"), "rewards": ("points", "cashback"),
            "price_source": ("person", "looked_up", "estimate"),  # where a trip's cash price came from
            "purpose": ("rest", "base", "sleep", "long_stay"),  # what a hotel stay was for
-           "cabin": ("economy", "extra_legroom", "premium_economy", "business", "first")}
+           "cabin": ("economy", "extra_legroom", "premium_economy", "business", "first"),
+           "priced_cabin": ("economy", "extra_legroom", "premium_economy", "business", "first")}  # the cabin «fallback» is the price of
 TRIP_KINDS = ("hotel", "flight", "car", "other")
 COUNT_FIELDS = ("nights", "certificates")
 FLAG_FIELDS = ("for_guest", "booked_approx", "overnight")

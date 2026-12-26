@@ -332,7 +332,7 @@ def purchases(led, txns, today):
                 else:
                     one.setdefault(r["date"], []).append({"account": aid, "date": r["date"], "points": r["points"], "extra": extra})
         entries += [{k: x[k] for k in ("account", "date", "points")} for xs in one.values() for x in xs]
-    charges = [t for t in txns if t["direction"] == "debit" and not t.get("pending") and SELLER.search(t["description"])
+    charges = [t for t in txns if t["direction"] == "debit" and not t.get("pending") and SELLER.search(f"{t['description']} {t.get('merchant') or ''}")
                and t["date"] <= today.isoformat()]
     report = led["_meta"]["setup"]["report_currency"]
 
@@ -468,7 +468,7 @@ def main():
     bought, trips = purchases(led, txns, today), missing_trips(led, today)
     if a.action == "propose":
         import lookups
-        res = {"proposals": bought["proposals"] + missing_fees(led, txns, today) + trip_proposals(trips) + lookups.prices(led, today)["operations"],
+        res = {"proposals": bought["proposals"] + missing_fees(led, txns, today) + trip_proposals(trips) + lookups.low_cost(led, txns, today) + lookups.prices(led, today)["operations"],
                "questions": [p for p in bought["problems"] if p["why"] != "not a cost yet"]
                + [{"why": "booking date unknown", **t} for t in trips if not _iso(t["date"])]}
     else:

@@ -40,7 +40,7 @@
 - A trip shows on the report page with these optional fields of `add_redemption`: `kind` (hotel | flight | car |
   other), `starts_on`, `ends_on`, `nights`, `certificates` (free nights used), `wallet_credit` (money from a wallet
   such as Bilt Cash), `paid_with` (own words, when points alone do not say it), `for_guest`, `price_source`
-  (person | looked_up | estimate), `price_note`, `purpose` (hotel: rest | base | sleep | long_stay), `cabin`, `hours`, `overnight` (flight), `booked_approx` (true when only the month is known). In
+  (person | looked_up | estimate), `price_note`, `purpose` (hotel: rest | base | sleep | long_stay), `cabin`, `hours`, `overnight` (flight), `priced_cabin` (the cabin `fallback` is the price of), `booked_approx` (true when only the month is known). In
   `description`, put details after « · »: `LIS–YUL · Economy · 1 pax`.
 - Optional card fields: `segment` (personal | business), `rewards` (points | cashback), `held_from` (when `opened_on`
   is unknown), `closed_on`.

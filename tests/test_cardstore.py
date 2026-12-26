@@ -56,6 +56,16 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cs.import_file(self.root, self.card, self.src, self.spec, token)
 
+    def test_the_same_file_read_again_adds_the_full_seller_name(self):
+        """Bilt shortens a flight and a hotel at the same site to one name; the raw column tells them apart."""
+        raw = "Date,Description,Amount,Raw\n2026-01-03,Example Travel,-12.56,EXAMPLE*TRAVEL FLIGHT\n"
+        self.add(raw)
+        self.assertIsNone(self.data()["transactions"][0]["merchant"])
+        again = self.add(raw, columns=dict(date="Date", description="Description", amount="Amount", merchant="Raw"))
+        d = self.data()
+        self.assertEqual((again["new_rows"], len(d["documents"]), len(d["transactions"])), (0, 1, 1))
+        self.assertEqual(d["transactions"][0]["merchant"], "EXAMPLE*TRAVEL FLIGHT")
+
     def test_overlap_across_years_and_multiplicity(self):
         self.add(HEADER + CHARGE * 2, row_count=2)
         self.add(HEADER + CHARGE * 2 + "2026-02-01,Annual fee,-80\n", row_count=3, to="2026-02-28")

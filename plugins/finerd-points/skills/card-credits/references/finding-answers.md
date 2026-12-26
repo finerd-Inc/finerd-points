@@ -14,19 +14,28 @@ flight charges nobody has looked up), `stays` (paid nights the hotel programs li
 person books), `prices`, `hidden_cards`, `gifts`, `phone_bills`, `held_since`.
 
 ## `paid`: trips paid with money
-They show what this person buys when it is their own money, so all of them count, also the ones without any points.
-1. `stays` are ready to record: judge only the purpose.
-2. For each charge in `charges`, search the email around its date for the seller or the booking site (Booking.com, Airbnb, the
-   airline, the bank's travel portal). Take only the fields below. Never open messages that are not a booking.
-3. What the email leaves open: the past trips page of Booking.com, Airbnb, the bank's travel portal, the airline.
-4. Record each one:
+They show what this person buys when it is their own money, so all of them count, also the ones without any points. Finish them
+before you price anything: the step stays open until `charges` is empty, even when every trip has a price already.
+1. `stays` are ready to record: judge only the purpose. `points_flow.py propose` records low-cost airlines (Ryanair, Wizz Air, Vueling,
+   easyJet and others): they sell economy, so the charge itself is the answer.
+2. The rest of `charges`, the largest airline and travel portal charges first. For each, in this order:
+   - the email around its date, at every address: the airline, the hotel, Booking.com, Airbnb, the bank's travel portal. Search for the
+     purchase, the e-ticket, the receipt and the reminder before the trip. Take only the fields below; never open messages that are not a booking;
+   - the calendar of every address: Gmail writes flights and stays there by itself, with route, times and hotel, also when the mail is hard to find;
+   - a receipt attached to the email, when its text does not name the cabin. Ask before you download it;
+   - the program histories: a hotel or an airline there names the seller, and often the city or the dates;
+   - the bookings page: the bank's travel portal (Amex Travel, Chase Travel, Bilt Travel), the airline's own account, Booking.com, Airbnb. Open the
+     portal's trips while you are signed in to that bank, and ask for all the other sign-ins once, together.
+3. The cabin comes from the ticket. A fare that no better cabin could have (an 8-hour flight for 220) shows economy too: confidence `likely`, and say so in `note`.
+4. Record each one. Searched everywhere and not found: `status` `not_found`, its `charges`, the seller as `name`, and in `note` the places you
+   searched. The report names it, and it is not searched again.
 ```json
 {"op":"observe","subject":"paid_trip:lisbon-2026-03","field":"booking","value":{"kind":"hotel","status":"taken",
  "name":"Hotel Example","place":"Lisbon","starts_on":"2026-03-03","ends_on":"2026-03-05","nights":2,"rooms":1,
  "price":310,"currency":"USD","stars":4,"purpose":"base","charges":["2026-02-11 310.00"]},
  "source":{"kind":"email","name":"Booking email"},"as_of":"2026-12-26","confidence":"confirmed"}
 ```
-- `status`: `taken`, `ahead`, `cancelled`, `no_payment` (see `older`), `not_a_trip` (dinner, spa, parking, a refund). `for_guest` true: booked for somebody
+- `status`: `taken`, `ahead`, `cancelled`, `no_payment` (see `older`), `not_found`, `not_a_trip` (dinner, spa, parking, a refund). `for_guest` true: booked for somebody
   else; it says nothing about the person's own taste. No names of other travellers and no booking numbers.
 - The payment lines of the confirmation: money from a wallet (Bilt Cash, Uber Cash, a travel bank) is a trip paid with rewards as well.
   Add it with `add_redemption`: that program, `points` 0, `wallet_credit` and `fallback` the amount taken off. A card's hotel credit is a used credit, not a trip.
@@ -55,9 +64,9 @@ First the fair price (`normalized`), then `fallback`. Both for the same number o
   - a hotel: the middle price of the hotels near the same place with those stars and that guest score, for the same nights. Use the person's level,
     never their old amount: 300 a night buys something else in another city or month;
   - a flight: the cabin named in `price.cabin`, priced as above. It is the cabin they pay for on such flights. A cabin they had only with
-    points is no proof that they would pay for it: then it is the best cabin they ever paid for, else economy. Look up the large airline charges
-    first. Ryanair, Wizz Air, Vueling, easyJet and other low-cost airlines sell economy, so the charge itself is the answer. When no
-    long flight paid with money was found, say so in `price_note`. The price of the seat they flew stays in `normalized`.
+    points is no proof that they would pay for it: then it is the best cabin they ever paid for, else economy. Record that
+    cabin as `priced_cabin`. With `price.assumed` no flight like this one paid with money was found: the report calls the cabin an assumption by itself.
+    Flights found later can show another cabin; then the trip comes back here to be priced again. The price of the seat they flew stays in `normalized`.
 - What a paid trip cost is no limit to what they would pay, and one cheap night does not make a taste. With few paid trips the report calls the price an estimate.
 - Google Hotels and Google Flights show both without a sign-in. Read the currency on the page; it can differ from the one you asked for.
 - Record `price_source` (`looked_up` for the real dates, else `estimate`) and a short `price_note`: where, which dates, which hotel or airline.

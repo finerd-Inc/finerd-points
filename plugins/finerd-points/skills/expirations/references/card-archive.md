@@ -71,7 +71,8 @@ and other observations in the ledger as usual. Never put the originals in a ledg
   activity goes back 12 months, 90 days at a time. Bank of America exports one statement month at a time, 12 months back (the
   Download box on the activity page has its own list of months, so no other page has to be opened). A whole earlier year is one PDF:
   Statements & Documents → the next year → Credit Card Year-end Summary. Import it as a `statement` from January 1 to December 31 with
-  its transactions as `rows`, `opening` 0 and `closing` the «Total spent». It has no payments. Bilt exports a year from the wallet's activity list. IHG and Hilton show the last 12 months.
+  its transactions as `rows`, `opening` 0 and `closing` the «Total spent». It has no payments. Bilt exports a year from the wallet's activity list; map
+  `merchant` to its «Raw Merchant Name», which tells a flight from a hotel at Booking.com and points from a stay at Hilton. IHG and Hilton show the last 12 months.
 - Use ISO dates for the inclusive range. Match date format, currency and sign to a known purchase.
   CSV uses UTF-8. Optional column keys are posted_date, merchant, site_id, currency and status
   (posted/pending). Map debit and credit instead of amount for split-column exports. Map only a

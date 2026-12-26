@@ -302,6 +302,20 @@ def summarize(d):
                           "Incomplete transaction coverage" if not ok or len(ranges) > 1 else None)]
 
 
+def fill_merchants(d, raw, spec, doc):
+    """The same file read again with its merchant column mapped: only sellers missing until now are added."""
+    if not spec.get("columns", {}).get("merchant"):
+        return False
+    require(spec["row_count"] == doc["count"], "Different row count on reimport")
+    by_line = {f"{doc['id']}:{line}": normalize(r, d["card"], doc["currency"], f"{doc['id']}:{line}") for line, r in csv_rows(raw, spec)}
+    changed = False
+    for t in d["transactions"]:
+        new = next((by_line[e] for e in t["evidence"] if e in by_line), None)
+        if new and new["merchant"] and not t["merchant"] and (new["date"], new["amount"]) == (t["date"], t["amount"]):
+            t["merchant"], changed = new["merchant"], True
+    return changed
+
+
 def prepare(d, raw, spec):
     kind = spec["kind"]
     require(kind in KINDS and 0 < len(raw) <= LIMIT, "Unsupported or oversized file")
@@ -314,7 +328,7 @@ def prepare(d, raw, spec):
     existing = next((x for x in d["documents"] if x["id"] == identity), None)
     require(all(x["issuer"] == slug(spec["issuer"]) for x in d["documents"]), "Issuer mismatch")
     if existing and existing["parsed"] and (existing["complete"] or not spec.get("complete")):
-        return existing, False
+        return existing, kind == "csv" and fill_merchants(d, raw, spec, existing)
     suffix = {"statement": "pdf", "guide": "pdf", "csv": "csv", "activity": "json"}[kind]
     if kind == "activity":
         payload = json.loads(raw)

@@ -81,6 +81,12 @@ class Page:
 
     # ---- small pieces
 
+    @staticmethod
+    def assumed(t):
+        """Said beside the price: the cabin rests on no flight the person paid for."""
+        return (f'<strong>Assumption:</strong> no flight like this one paid with money was found, so the fallback price is that of {escape(t["assumed"])}. '
+                if t.get("assumed") else "")
+
     def cur(self, n):
         return cash(n, self.symbol)
 
@@ -529,7 +535,7 @@ class Page:
                 worth = f'<span data-out="value">{self.cur(None if net is None else net - (t["cost"] or 0))}</span>'
                 inside = ('<div class="rhFields">' + field(t, "fallback", "Cash fallback price") + field(t, "normalized", "Normalized cash price") + field(t, "fees", "Fees &amp; copay")
                           + f'</div><p class="note">The fallback price is what you would really have paid in cash. Cash avoided is that price minus fees. The normalized price is the fair price of the same room or seat, for the value of your points. '
-                          f'{PRICES.get(t["price"], "Prices are estimates.")} {escape(t["priceNote"])} <span class="tryIt">Your own number is better than a guess, so you can change any of these.</span></p>'
+                          f'{PRICES.get(t["price"], "Prices are estimates.")} {escape(t["priceNote"])} {self.assumed(t)}<span class="tryIt">Your own number is better than a guess, so you can change any of these.</span></p>'
                           + (f'<p class="note">{SUA}</p>' if "SUA" in t["paid"] else "")
                           + f'<div class="rhResults">{metric("Points value", points)}{metric("Cents per point", cpp)}{metric("Value redeemed", worth)}</div>'
                           '<button type="button" class="back" data-back hidden>Undo my changes to this trip</button>')

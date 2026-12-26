@@ -107,6 +107,57 @@ class PaidTrips(unittest.TestCase):
         self.assertEqual([(g["date"], g["nights"]) for g in lk.gifts(led)], [("2026-10-05", 1)])
 
 
+class PaidFlights(unittest.TestCase):
+    FLIGHT = dict(kind="flight", cabin="business", hours=9, overnight=True, normalized=2000)
+
+    def test_a_low_cost_airline_needs_no_email(self):
+        led, txns = ledger(), [charge("2026-02-01", 80.5, "RYANAIR LTD"), charge("2026-02-02", 900.0, "EXAMPLE AIRLINES", "t2")]
+        apply(led, lk.low_cost(led, txns, TODAY))
+        self.assertEqual([c["amount"] for c in lk.charges(led, txns, TODAY)], [900.0])
+        self.assertEqual(lk.profile(led)["flights"]["short"]["cabin"], "economy")
+
+    def test_a_cabin_without_a_paid_flight_is_an_assumption_until_one_is_found(self):
+        led = ledger([trip("far", **self.FLIGHT, fallback=600, priced_cabin="economy")])
+        self.assertEqual(lk.assumed(led), {"far": "economy"})
+        self.assertEqual(lk.prices(led, TODAY)["trips"], [])
+        apply(led, [paid("long", kind="flight", cabin="economy", hours=8, overnight=False, price=440)])
+        self.assertEqual((lk.assumed(led), lk.prices(led, TODAY)["trips"]), ({}, []))
+
+    def test_a_better_cabin_found_later_brings_the_price_back(self):
+        led = ledger([paid("long", kind="flight", cabin="business", hours=8, overnight=True, price=2400)],
+                     [trip("far", **self.FLIGHT, fallback=600, priced_cabin="economy")])
+        out = lk.prices(led, TODAY)
+        self.assertEqual([(t["do"], t["cabin"]) for t in out["trips"]], [("same", "business")])
+        apply(led, out["operations"])
+        self.assertEqual([(r["fallback"], r["priced_cabin"]) for r in led["redemptions"]], [(2000, "business")])
+        self.assertEqual(lk.prices(led, TODAY)["trips"], [])
+
+    def test_a_charge_searched_in_vain_is_settled_only_with_the_places(self):
+        self.assertIn("places", lk.check_booking({"status": "not_found", "charges": ["2026-02-02 900.00"]}))
+        led, txns = ledger(), [charge("2026-02-02", 900.0, "EXAMPLE AIRLINES")]
+        apply(led, [paid("lost", kind="flight", name="Example Airlines", status="not_found", charges=["2026-02-02 900.00"], note="email, calendar, airline account")])
+        self.assertEqual((lk.charges(led, txns, TODAY), len(lk.not_found(led)), lk.profile(led)["flights"]), ([], 1, {}))
+
+    def test_what_is_found_later_completes_a_stay(self):
+        led = ledger([paid("a", purpose="sleep")])
+        apply(led, [{**paid("a", purpose="sleep", price=150), "confidence": "likely"}])
+        self.assertEqual([b.get("price") for b in lk.bookings(led)], [150])
+
+
+class Sellers(unittest.TestCase):
+    def test_a_booking_site_that_names_what_it_sold(self):
+        self.assertEqual([lk.kind_of({"description": d}) for d in ("BKG*BOOKING.COM FLIGHT", "Hotel at Booking.com", "Hilton Honors by Point", "Hilton Honors by Points", "HILTON PARIS")],
+                         ["flight", "hotel", None, None, "hotel"])
+
+    def test_the_question_names_the_program_the_seller_named(self):
+        import report_data as rd
+        names = rd.Names(ledger(), {"valuations": {"programs": {"hilton-honors": {"name": "Hilton Honors"}}}})
+        t = {"description": "Hilton Hotels", "merchant": "Hilton Honors by Point", "amount": 640.0, "date": "2026-03-01"}
+        q = rd._seller_question(t, ledger(), names)
+        self.assertTrue(q.startswith("Hilton Honors points were bought for $640.00"), q)
+        self.assertIn("Which program", rd._seller_question({**t, "merchant": "POINTS.COM"}, ledger(), names))
+
+
 class ShortHistories(unittest.TestCase):
 
     def test_a_stay_without_a_payment_is_asked_about_until_the_points_are_found(self):

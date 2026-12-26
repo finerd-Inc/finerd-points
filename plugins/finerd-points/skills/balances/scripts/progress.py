@@ -253,7 +253,8 @@ HOW = {"cards": "every card behind the sign-in joins the inventory (`add_invento
        "status": "observe `status_tier` as the site shows it (`Member` when there is none) and the nights, points or money "
                  "counted toward the next tier; also the points' expiry date when shown",
        "transactions": "every transaction, saved with `references/card-archive.md`, together with the annual fee and the "
-                       "day the card was opened when shown"}
+                       "day the card was opened when shown; where the bank has a travel portal, also its trips page (hotel or route, dates, cabin, price), "
+                       "recorded as `paid_trip:<id>` (`references/finding-answers.md`)"}
 ASK_AT_ONCE = 6  # a longer list is asked in parts
 # What the report still lacks and where it is found, in this order; each way is described in `references/finding-answers.md`.
 FIND = {"propose": "bought points, fees and trips found in the transactions: run `points_flow.py propose` and record what it prepares; tell the person in one sentence, do not ask",
@@ -269,7 +270,7 @@ FIND = {"propose": "bought points, fees and trips found in the transactions: run
         "phone": "phone bills: the transactions of these cards",
         "held": "since when a card is held: the card's account page, the oldest statement, the approval email",
         "segment": "personal or business: the card's name on its site or statement",
-        "paid": "trips paid with money: `lookups.py` lists the charges; booking emails, then the bookings pages; record each as `paid_trip:<id>` `booking`",
+        "paid": "trips paid with money: `lookups.py` lists the charges; booking emails, then the bookings pages; record each as `paid_trip:<id>` `booking`, also the ones not found",
         "price": "prices without points: `lookups.py` says for each trip what the person's own paid trips show and what to look up"}
 
 
@@ -493,7 +494,7 @@ def finish(prog, led, page):
                              "Everything is read. A few rows look like the same thing twice, and only you can tell. I will show them now.")
         return prog
     obs = fl.active_observations(led)
-    todo = [m for m in page["missing"] if m.get("find") and not fl.current(led, f"question:{m['id']}", "looked", obs)
+    todo = [m for m in page["missing"] if m.get("find") and (m["find"] == "paid" or not fl.current(led, f"question:{m['id']}", "looked", obs))
             and not fl.current(led, f"question:{m['id']}", "answer", obs)]
     if any(m["find"] == "propose" for m in todo):
         todo = [m for m in todo if m["find"] == "propose"]  # what it records answers some of the rest
@@ -504,6 +505,7 @@ def finish(prog, led, page):
         banks = sorted({c["issuer"] for m in todo if m["find"] == "hidden_card" for c in (_catalog() or {}).get("cards", {}).values()
                         if c.get("rewards_program") == m.get("program") and c.get("issuer")})
         sites = [f"{b}, with your other sign-in" for b in banks] + (["Priority Pass"] if "lounge" in kinds else [])
+        sites += [s for m in todo for s in m.get("sites", [])]  # the bookings pages of the paid trips, in the same single round
         prog["next"] = _step("look_up", "Find these yourself, without asking the person; `references/finding-answers.md` says how for each: "
                              + "; ".join(FIND[k] for k in kinds) + ". Email and saved data first."
                              + (f" Sites that need a sign-in ({_names(sites)}, and any bookings page the emails leave open) are asked for once, all together."
