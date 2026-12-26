@@ -202,6 +202,8 @@ class Answers(Folder):
         for _ in range(9):  # «I don't know» to everything: nothing is asked twice, and the way ends
             if n["step"] == "report":
                 break
+            self.assertEqual(len(n["questions"]), 1)  # one at a time, each with its context and choices
+            self.assertTrue(n["questions"][0]["why"] and len(n["questions"][0]["options"]) > 1)
             asked |= {q["id"].split(":")[0] for q in n["questions"]}
             apply(led, [says(f"question:{q['id']}", "answer", "unknown") for q in n["questions"]])
             n = self.next(led)["next"]
@@ -220,8 +222,7 @@ class Answers(Folder):
         n = self.next(led)["next"]
         self.assertEqual((n["step"], [m["find"] for m in n["look_up"]]), ("look_up", ["older"]))
         apply(led, [{**says(f"question:{m['id']}", "looked", ["email"]), "source": {"kind": "calculation"}} for m in n["look_up"]])
-        n = self.next(led)["next"]
-        self.assertEqual((n["step"], len(n["questions"])), ("answers", 1))
+        self.assertEqual(self.next(led)["next"]["step"], "report")  # named in the report; nobody is asked to remember a year
 
     def test_cash_back_comes_from_the_card_itself(self):
         led = ledger(card("local", rewards="cashback", segment="personal", opened_on="2025-01-01"),
@@ -254,12 +255,35 @@ class Answers(Folder):
         apply(led, [look])
         kinds = {m["id"]: m for m in page()["page"]["missing"]}
         self.assertEqual((kinds["paid:trips"]["find"], kinds["paid:trips"]["sites"]), ("paid", ["Booking.com"]))
-        self.assertIn("That is an assumption", kinds["cabin:assumed"]["text"])
+        cabin = kinds["cabin:overnight:business"]
+        self.assertIn("That is an assumption", cabin["text"])
+        self.assertEqual(cabin["options"], ["Business", "Premium economy", "Economy"])
+        for part in ("Far flight", "9 hours, overnight", "$2,000", "$600"):  # one real flight with its prices, not «which trips»
+            self.assertIn(part, cabin["ask"])
         self.assertEqual([t["assumed"] for t in page()["page"]["trips"]], ["economy"])
-        apply(led, [says("paid_trip:x", "booking", {"kind": "flight", "status": "taken", "name": "Example Airlines", "cabin": "economy", "hours": 8,
-                                                    "overnight": False, "price": 900, "charges": ["2026-03-02 900.00", "2026-03-05 300.00"]})])
+        apply(led, [says("paid_trip:x", "booking", {"kind": "flight", "status": "taken", "name": "Example Airlines", "cabin": "economy", "hours": 9,
+                                                    "overnight": True, "price": 900, "charges": ["2026-03-02 900.00", "2026-03-05 300.00"]})])
         kinds = {m["id"] for m in page()["page"]["missing"]}
-        self.assertFalse(kinds & {"paid:trips", "cabin:assumed"}, kinds)
+        self.assertFalse(kinds & {"paid:trips", "cabin:overnight:business"}, kinds)
+
+    def test_what_is_found_about_a_partner_is_shown_and_asks_for_the_rest(self):
+        led = ledger(HYATT, [says("question:others:search", "looked", ["email"]),
+                             {"op": "add_person", "id": "p2", "name": "Ann", "consent": {"given": False, "found_in": ["email"]}},
+                             {"op": "add_redemption", "id": "hers", "person": "p2", "program": "world-of-hyatt", "booked_on": "2026-05-01", "points": 9000, "fees": 0, "status": "booked",
+                              "currency": "USD", "kind": "hotel", "description": "Sample Bay", "purpose": "rest", "nights": 1, "normalized": 200, "fallback": 200},
+                             {**says("found:p2/move", "trace", {"what": "points_moved", "program": "world-of-hyatt", "text": "5,000 points moved to Ann"}), "person": "p2"}])
+        plan(led, activity_read(), awards_read())
+        page = report.build(led, TODAY)["page"]
+        self.assertEqual((page["incomplete"], [t["person"] for t in page["trips"]]), (["Player 2"], ["Player 2"]))
+        n = self.next(led)["next"]
+        self.assertEqual((n["step"], [q["id"] for q in n["questions"]]), ("answers", ["connect:p2"]))
+        q = n["questions"][0]
+        self.assertIn("5,000 points moved to Player 2", q["ask"])
+        self.assertNotIn("Ann", q["ask"])
+        self.assertIn("I don't know", q["options"])
+        apply(led, [says("question:connect:p2", "answer", "Later")])
+        self.assertEqual(self.next(led)["next"]["step"], "report")
+        self.assertIn("connect:p2", [m["id"] for m in report.build(led, TODAY)["page"]["missing"]])  # still said to be incomplete
 
     def test_a_real_answer_ends_the_question(self):
         led = self.ready()

@@ -768,6 +768,25 @@ def register_op(name, required, allowed, check, apply, describe):
     EXTRA_OPS[name] = {"check": check, "apply": apply, "describe": describe}
 
 
+def _check_connect(led, op, i, staged):
+    p = next((p for p in led["people"] if p["id"] == op["person"]), None)
+    if not p or (p.get("consent") or {}).get("given"):
+        raise LedgerError(f"Step {i + 1}: {op['person']} is not somebody waiting to be connected.")
+    if not is_date(op["on"]):
+        raise LedgerError(f"Step {i + 1}: on is the day they agreed, YYYY-MM-DD.")
+    staged.add(("people", op["person"]))
+
+
+def _apply_connect(led, op, ts):
+    p = next(p for p in led["people"] if p["id"] == op["person"])
+    p["consent"] = {**p["consent"], "given": True, "on": op["on"]}
+    return {"op": "connect_person", "id": op["person"]}
+
+
+register_op("connect_person", ("person", "on"), ("person", "on"), _check_connect, _apply_connect,
+            lambda led, op: f"Connect {op['person']}: they agreed on {op['on']} that their accounts are read")
+
+
 def _persons_named(obj):
     out = set()
     if isinstance(obj, dict):
@@ -827,13 +846,24 @@ def _check_op(led, op, i, staged_ids):
         if kind == "add_redemption" and op.get("starts_on") and op.get("ends_on") and op["ends_on"] < op["starts_on"]:
             raise LedgerError(f"Step {i + 1}: ends_on is before starts_on.")
         if kind == "add_person":
-            if not isinstance(op["consent"], dict) or not op["consent"].get("given"):
-                raise LedgerError(f"Step {i + 1}: a person is added only with their consent.")
+            found = op["consent"].get("found_in") if isinstance(op["consent"], dict) else None
+            if not isinstance(op["consent"], dict) or not (op["consent"].get("given") or isinstance(found, list) and found):
+                raise LedgerError(f"Step {i + 1}: a person is added with their consent, or as found in the owner's own data: "
+                                  f"consent {{\"given\": false, \"found_in\": [\"email\"]}}.")
+            if not op["consent"].get("given"):  # nothing of theirs may be read yet, so cards, accounts and sources stay closed
+                if ("people_found", op["id"]) in staged_ids:
+                    raise LedgerError(f"Step {i + 1} (add_person): {op['id']} already exists.")
+                staged_ids.discard(("people", op["id"]))
+                staged_ids.add(("people_found", op["id"]))
             if op.get("role", "member") == "owner":
                 raise LedgerError(f"Step {i + 1}: the ledger already has its owner.")
         if kind in ("add_card", "add_account", "add_redemption") and op.get("person"):
-            if not any(p["id"] == op["person"] for p in led["people"]) and ("people", op["person"]) not in staged_ids:
+            known = {p["id"]: (p.get("consent") or {}).get("given") for p in led["people"]}
+            if op["person"] not in known and not {("people", op["person"]), ("people_found", op["person"])} & set(staged_ids):
                 raise LedgerError(f"Step {i + 1}: person {op['person']} is not in the ledger (add them with consent first).")
+            if kind != "add_redemption" and not known.get(op["person"]) and ("people", op["person"]) not in staged_ids:
+                raise LedgerError(f"Step {i + 1}: {op['person']} was only found in the owner's data; their cards and accounts "
+                                  f"wait for their consent (connect_person).")
         cur = op.get("currency")
         if cur and cur != led["_meta"]["setup"]["report_currency"] and kind in ("add_cost", "add_redemption") \
                 and not op.get("fx_rate"):
@@ -854,6 +884,14 @@ def _check_op(led, op, i, staged_ids):
         if op["subject"].startswith("paid_trip:"):
             import lookups
             wrong = "a paid trip has one field, booking" if op["field"] != "booking" else lookups.check_booking(op["value"])
+            if wrong:
+                raise LedgerError(f"Step {i + 1}: {wrong}.")
+        if op["subject"].startswith("found:"):
+            import lookups
+            wrong = "a trace has one field, trace" if op["field"] != "trace" else lookups.check_trace(op["value"])
+            who = op["subject"][6:].split("/")[0]
+            if not wrong and (op.get("person") != who or not (any(p["id"] == who for p in led["people"]) or {("people", who), ("people_found", who)} & set(staged_ids))):
+                wrong = "a trace is found:<person id>/<name>, with the same id in person, of somebody in the ledger"
             if wrong:
                 raise LedgerError(f"Step {i + 1}: {wrong}.")
         if op["subject"].startswith("question:") and op["field"] == "looked" and not (
@@ -958,6 +996,8 @@ def _payload_text(op):
 def _describe(led, op):
     k = op["op"]
     if k == "add_person":
+        if not op["consent"].get("given"):
+            return f"Add person «{op['name']}», found in the owner's own data and not connected"
         return f"Add person «{op['name']}» (consent recorded {op['consent'].get('on', '')})"
     if k == "add_card":
         tail = f" ending {op['last4']}" if op.get("last4") else ""

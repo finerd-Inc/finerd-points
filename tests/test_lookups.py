@@ -118,9 +118,11 @@ class PaidFlights(unittest.TestCase):
 
     def test_a_cabin_without_a_paid_flight_is_an_assumption_until_one_is_found(self):
         led = ledger([trip("far", **self.FLIGHT, fallback=600, priced_cabin="economy")])
-        self.assertEqual(lk.assumed(led), {"far": "economy"})
+        self.assertEqual(lk.assumed(led), {"far": ("economy", "none")})
         self.assertEqual(lk.prices(led, TODAY)["trips"], [])
-        apply(led, [paid("long", kind="flight", cabin="economy", hours=8, overnight=False, price=440)])
+        apply(led, [paid("day", kind="flight", cabin="economy", hours=10, overnight=False, price=440)])
+        self.assertEqual(lk.assumed(led), {"far": ("economy", "none")})  # a day in economy says nothing about a night
+        apply(led, [paid("night", kind="flight", cabin="economy", hours=10, overnight=True, price=440)])
         self.assertEqual((lk.assumed(led), lk.prices(led, TODAY)["trips"]), ({}, []))
 
     def test_a_better_cabin_found_later_brings_the_price_back(self):
@@ -176,6 +178,83 @@ class ShortHistories(unittest.TestCase):
         led = ledger([HYATT_INV, HYATT_ACC, HYATT_SRC])
         plan(led, activity_read())
         self.assertEqual(lk.short_histories(led), [])
+
+
+def award(ident, cabin, hours, overnight, **more):
+    return trip(ident, kind="flight", cabin=cabin, hours=hours, overnight=overnight, **{"normalized": 2000, "description": f"{ident} · {cabin}", **more})
+
+
+class CabinPattern(unittest.TestCase):
+    """Economy by day up to eight hours, premium economy a little above, a bed for the night or much longer."""
+    AWARDS = [award("day9", "premium_economy", 9, False), award("day14", "business", 14, False), award("night7", "business", 7.5, True), award("night14", "business", 14, True),
+              award("friend", "business", 24, True, for_guest=True), award("day7", "business", 7, False)]
+    MONEY = [paid("day8", kind="flight", cabin="economy", hours=8.1, overnight=False, price=440), paid("seat", kind="flight", cabin="extra_legroom", hours=6.2, overnight=False, price=570)]
+    HOTEL = [paid("spa", purpose="rest", price=900, nights=2, stars=4)]
+
+    def cabins(self, *money):
+        led = ledger(self.AWARDS, list(money))
+        return {r["id"]: lk.cabin_without_points(led, r) for r in led["redemptions"]}
+
+    def test_length_and_night_decide_the_cabin(self):
+        got = self.cabins(*self.MONEY, *self.HOTEL)
+        self.assertEqual(got["day7"], ("economy", "paid"))
+        self.assertEqual(got["day9"], ("premium_economy", "points"))
+        self.assertEqual({got[k] for k in ("day14", "night7", "night14", "friend")}, {("business", "points")})
+
+    def test_without_spending_on_comfort_a_seat_on_points_is_a_treat(self):
+        got = self.cabins(self.MONEY[0])
+        self.assertEqual({v for k, v in got.items() if k != "day7"}, {("economy", "none")})
+
+    def test_one_answer_holds_for_all_flights_of_the_kind(self):
+        led = ledger(self.AWARDS, self.MONEY, self.HOTEL)
+        apply(led, [{"op": "observe", "subject": "question:cabin:overnight:business", "field": "answer", "value": "Premium economy", "source": {"kind": "person"},
+                     "as_of": "2026-12-09", "confidence": "confirmed"}])
+        got = {r["id"]: lk.cabin_without_points(led, r) for r in led["redemptions"]}
+        self.assertEqual({got[k] for k in ("night7", "night14", "friend")}, {("premium_economy", "said")})
+        self.assertEqual(got["day14"], ("business", "points"))
+        self.assertNotIn("night7", lk.assumed(led))
+
+
+class SomebodyElse(unittest.TestCase):
+    P2 = {"op": "add_person", "id": "p2", "name": "Ann", "consent": {"given": False, "found_in": ["email"]}}
+
+    def trace(self, person="p2", **more):
+        return {"op": "observe", "subject": "found:p2/move", "field": "trace", "person": person, "as_of": "2026-12-01", "confidence": "confirmed", "source": {"kind": "email"},
+                "value": {"what": "points_moved", "program": "world-of-hyatt", "text": "5,000 points moved to Ann", **more}}
+
+    def test_found_but_not_connected_opens_no_account(self):
+        account = {"op": "add_account", "id": "theirs", "person": "p2", "program": "world-of-hyatt", "nickname": "Hyatt", "unit": "points"}
+        led = ledger([self.P2, self.trace(), {**trip("x"), "person": "p2"}])
+        self.assertEqual([p["id"] for p in lk.not_connected(led)], ["p2"])
+        self.assertEqual(len(lk.traces(led, "p2")), 1)
+        for op in (account, {"op": "add_card", "id": "c", "person": "p2", "nickname": "Card"},
+                   {"op": "add_inventory", "id": "i", "kind": "program", "label": "Hyatt", "person": "p2"}):
+            with self.assertRaises(fl.LedgerError):
+                apply(led, [op])
+        with self.assertRaises(fl.LedgerError):
+            apply(ledger(), [self.P2, account])
+        apply(led, [{"op": "connect_person", "person": "p2", "on": "2026-12-09"}, account])
+        self.assertEqual(lk.not_connected(led), [])
+
+    def test_a_person_needs_consent_or_a_place_where_they_were_found(self):
+        for consent in ({"given": False}, {"given": False, "found_in": []}, {}):
+            with self.assertRaises(fl.LedgerError):
+                apply(ledger(), [{**self.P2, "consent": consent}])
+
+    def test_a_wrong_trace_is_refused(self):
+        led = ledger([self.P2])
+        for op in (self.trace(person="me"), self.trace(what="gossip"), self.trace(text=""), self.trace(member_number="1")):
+            with self.assertRaises(fl.LedgerError):
+                apply(led, [op])
+
+    def test_nights_between_flights_without_a_hotel_are_noticed(self):
+        fly = lambda i, route, day, **k: paid(i, kind="flight", cabin="economy", route=route, starts_on=day, hours=4, overnight=False, **k)  # noqa: E731
+        led = ledger([fly("a", "BCN–MLE", "2026-03-01"), fly("b", "MLE–DOH–BCN", "2026-03-06"), fly("c", "BCN–LIS", "2026-03-10"), fly("d", "LIS–BCN", "2026-03-12"),
+                      paid("lis", purpose="base", starts_on="2026-03-10", ends_on="2026-03-12", nights=2, price=300)])
+        self.assertEqual([(g["place"], g["from"], g["nights"]) for g in lk.nights_without_a_stay(led)], [("MLE", "2026-03-01", 5)])
+
+    def test_a_booking_in_another_account_is_settled_only_with_the_page_that_was_read(self):
+        self.assertIn("other_account", lk.check_booking({"kind": "hotel", "status": "other_account", "charges": ["2026-02-02 900.00"]}))
 
 
 class Texts(unittest.TestCase):

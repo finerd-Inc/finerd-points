@@ -13,7 +13,7 @@ The ledger is `<folder>/ledger.json` (default folder `~/finerd points`); every c
 **First run `ledger.py open --folder <folder>` and look at `progress.next`.** No ledger, or `setup`: go to the `points` skill
 and set it up now; the report is the end of that way, so do not stop at «there is no ledger». `read` or `decide`: something
 is still to be collected; say in one sentence what, and go on with it (`collect`), or build the report as it is if the person
-wants it now. `answers`: ask its questions as below. `report`: build and show it, without asking. Whatever the person asked,
+wants it now. `answers`: show the report, then ask its one question as below. `report`: build and show it, without asking. Whatever the person asked,
 end with the next step (`say`), never with «let me know what you want next».
 
 ## The report (shown after every collection and refresh)
@@ -44,7 +44,8 @@ something can still be found, and `answers` only after that):
 3. Find what is still missing yourself, as `references/finding-answers.md` says for each kind: trips paid with money and the
    prices that follow from them, lounge visits, cards behind another sign-in, credits in wallets, dates. Never ask the person what
    they would have paid, how often they were in a lounge or when they got a card.
-   Then ask only what `next.questions` holds, in one message. What they do not know is recorded as `question:<id>` `unknown`. What stays
+   Build and show the report, then ask the one question `next.questions` holds, with its options as buttons, record the answer, and take the
+   next one (`references/finding-answers.md`, «One question at a time»). What they do not know is recorded as `question:<id>` `unknown`. What stays
    unknown is left empty and shown as missing.
 4. Build the report again.
 

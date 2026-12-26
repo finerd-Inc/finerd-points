@@ -1,7 +1,8 @@
 # Finding the answers yourself
 
 The step `look_up` lists what the report still lacks. Each entry has a `find`: the way to its answer, below. Go through all
-of them before you write to the person. Order: what is saved already, then their email, then pages where they are signed
+of them before you write to the person. A charge you cannot explain is a lead, not a leftover: a large hotel or airline payment without a trip
+means a booking account, a trip or a person the report does not know yet. Follow it to its end. Order: what is saved already, then their email, then pages where they are signed
 in, then the web. Sites that need a new sign-in are collected and asked for once, all together.
 
 Record what you find with its source. Searched everywhere and found nothing:
@@ -27,6 +28,11 @@ before you price anything: the step stays open until `charges` is empty, even wh
    - the bookings page: the bank's travel portal (Amex Travel, Chase Travel, Bilt Travel), the airline's own account, Booking.com, Airbnb. Open the
      portal's trips while you are signed in to that bank, and ask for all the other sign-ins once, together.
 3. The cabin comes from the ticket. A fare that no better cabin could have (an 8-hour flight for 220) shows economy too: confidence `likely`, and say so in `note`.
+   - paid with the person's card, and the seller's own bookings page of the person (signed in, past and cancelled trips too) does not show it: it was
+     booked in somebody else's account. `status` `other_account`, its `charges`, the seller as `name`, in `note` whose page you read. See `others`.
+   - a prepaid hotel charge from a bank's travel site and nights without a hotel (`stay` entries) are often the same trip. Compare the dates, look for a charge at a
+     hotel in that city on the last day, for mail from that hotel on the day of the prepayment, and open the ride receipts of the arrival and departure days: their addresses are
+     the hotel's. Both charges then belong to one stay.
 4. Record each one. Searched everywhere and not found: `status` `not_found`, its `charges`, the seller as `name`, and in `note` the places you
    searched. The report names it, and it is not searched again.
 ```json
@@ -35,12 +41,12 @@ before you price anything: the step stays open until `charges` is empty, even wh
  "price":310,"currency":"USD","stars":4,"purpose":"base","charges":["2026-02-11 310.00"]},
  "source":{"kind":"email","name":"Booking email"},"as_of":"2026-12-26","confidence":"confirmed"}
 ```
-- `status`: `taken`, `ahead`, `cancelled`, `no_payment` (see `older`), `not_found`, `not_a_trip` (dinner, spa, parking, a refund). `for_guest` true: booked for somebody
+- `status`: `taken`, `ahead`, `cancelled`, `no_payment` (see `older`), `not_found`, `other_account`, `not_a_trip` (dinner, spa, parking, a refund). `for_guest` true: booked for somebody
   else; it says nothing about the person's own taste. No names of other travellers and no booking numbers.
 - The payment lines of the confirmation: money from a wallet (Bilt Cash, Uber Cash, a travel bank) is a trip paid with rewards as well.
   Add it with `add_redemption`: that program, `points` 0, `wallet_credit` and `fallback` the amount taken off. A card's hotel credit is a used credit, not a trip.
 - `price` is the whole stay or ticket with taxes, before credits. A stay that was refunded is `cancelled`.
-- A flight has `route`, `cabin` (economy, extra_legroom, premium_economy, business, first), `hours`, `overnight`, `travellers`.
+- A flight has `route` (airport codes: `BCN–DOH–SYD`), `starts_on`, `cabin` (economy, extra_legroom, premium_economy, business, first), `hours`, `overnight`, `travellers`.
 - `charges`: every charge it covers, `date amount` as `charges` prints them. They then leave the list.
 
 **Purpose of a hotel** (`purpose`, also on every hotel trip on points; judge it from the dates, the place and the hotel):
@@ -63,15 +69,36 @@ First the fair price (`normalized`), then `fallback`. Both for the same number o
   `price.level` says what to look for:
   - a hotel: the middle price of the hotels near the same place with those stars and that guest score, for the same nights. Use the person's level,
     never their old amount: 300 a night buys something else in another city or month;
-  - a flight: the cabin named in `price.cabin`, priced as above. It is the cabin they pay for on such flights. A cabin they had only with
-    points is no proof that they would pay for it: then it is the best cabin they ever paid for, else economy. Record that
-    cabin as `priced_cabin`. With `price.assumed` no flight like this one paid with money was found: the report calls the cabin an assumption by itself.
-    Flights found later can show another cabin; then the trip comes back here to be priced again. The price of the seat they flew stays in `normalized`.
+  - a flight: the cabin named in `price.cabin`, priced as above. Record it as `priced_cabin`; the price of the seat they flew stays in `normalized`.
+    The script finds the cabin, so fill in `hours` and `overnight` of every flight, paid or on points. How long a flight is and whether it takes the night
+    decide what people pay for, so it looks only at flights as demanding as this one (`price.basis`): `said`, their own answer; `paid`, flights they
+    paid for that are as long or longer, for a night flight only night flights; `points`, no such flight was paid, but they take this cabin on every
+    flight of this kind and also spend on comfort with their own money (better seats, four and five-star hotels); `none`, neither: the best cabin they
+    ever paid for, else economy. The report calls the last two an assumption and asks about one real flight of each kind. A new
+    flight or an answer can change the cabin; then the trip comes back here to be priced again.
 - What a paid trip cost is no limit to what they would pay, and one cheap night does not make a taste. With few paid trips the report calls the price an estimate.
 - Google Hotels and Google Flights show both without a sign-in. Read the currency on the page; it can differ from the one you asked for.
 - Record `price_source` (`looked_up` for the real dates, else `estimate`) and a short `price_note`: where, which dates, which hotel or airline.
   Never take a price from an earlier report.
 - Only a price the person names themself is `person`. Do not ask for it; they can change every price on the report page.
+
+## `others`: somebody else's points and cards
+Two people who travel together often pay for each other. What the person's own data shows about the other one belongs in the report, although it is only a part:
+the part is the reason to ask for the rest. Look in the person's own email, calendar, cards and histories only; never open the other one's
+account, also not when a browser is still signed in to it. Look for:
+- emails that name another member: «wants to pool points with you», «points transfer», «family sharing», «thanks, <other name>», a receipt whose method of
+  payment is another member's miles or a card that is not in the inventory;
+- points bought with the person's card that never came into their own history;
+- bookings paid with their card that their own bookings page does not show (`other_account`);
+- a stay or flight in a history without points going out, and `stay` entries: nights between two flights without a hotel.
+When it is one of the household, add them once: `{"op":"add_person","id":"p2","name":"<first name>","consent":{"given":false,"found_in":["email"]}}`. Then record:
+- a trip whose points or fees are known: `add_redemption` with `person` `p2`, like any other trip;
+- points bought for them: `add_cost` `points_purchase` with `person` `p2` and the program;
+- everything else as a trace: `{"op":"observe","subject":"found:p2/hilton-transfer-2026-03","field":"trace","person":"p2","value":{"what":"points_moved","date":"2026-03-04",
+  "program":"hilton-honors","points":50000,"text":"50,000 Hilton Honors points moved to them on March 4, 2026"},…}` (`what`: trip, points_moved, points_bought, charge, account).
+  Say in `text` only what the source shows. No member, card or booking numbers.
+The report shows them as Player 2, says at the top that it is incomplete, and `next` asks to connect them. Nothing found: `looked` for `others:search` with the places.
+Friends and colleagues are not added: `for_guest`, without a name.
 
 ## `lounge`: lounge visits
 1. Priority Pass, signed in: the visit history lists date, lounge and guests. A person can have one membership per card; the
@@ -107,8 +134,8 @@ Some programs show only the last 12 months. For the time before, in this order:
    lounge visit gives the travel day. The calendar can name it too, when it is connected.
    The hotel is known but not who paid: record it as `paid_trip:<id>` with `status` `no_payment`, `name`, `starts_on`, `ends_on`.
    The report then asks only whose points they were.
-A trip found this way is recorded like any other, `confidence` by what shows it. What you searched goes into `looked`; only then the
-one question about these months is asked.
+A trip found this way is recorded like any other, `confidence` by what shows it. What you searched goes into `looked`. Nobody is asked what they did in those
+months: the report names the gap.
 
 ## `stay`: a stay without a payment
 Search the point histories of every person in the ledger for those nights, then the hotel's and the program's emails, then the banks'
@@ -132,3 +159,16 @@ Record `used_amount`.
 | `phone` | The transactions show the phone bill. For a card without transactions: its statements |
 | `held` | The card's account page («Member since»), the oldest statement, the approval email, the first annual fee |
 | `segment` | The card's name on its site or statement |
+
+## One question at a time
+Questions come after the report is built and shown, and `next.questions` always holds one: the one that moves the report most. Ask it as `ask` says, about that one real
+trip or payment, with the sentence from `why` and the `options` as buttons (AskUserQuestion in Claude Code; a short list elsewhere). Never several questions in one
+message, and never a general one («which trips would you have bought in business anyway?»): it can only be answered by remembering every trip.
+Record the answer with `source.kind` `person`, then:
+- `cabin:…`: `answer` is the cabin (`business`, `premium_economy`, `economy`). It holds for every flight of that kind: `points_flow.py propose` gives the new prices.
+- `connect:<person>`, yes: they sign in themselves or agree that you read their accounts. Then `{"op":"connect_person","person":"p2","on":"<today>"}`,
+  `add_inventory` for each of their programs and cards (the question names the ones found), and collect them like the first person's, all sign-ins at once. «Later» or «no» is
+  recorded as said: the report stays marked as incomplete and the question is not repeated.
+- `connect:somebody`: a partner is added as in `others`, then connected or not. Friends or work: the answer settles it.
+- `purchase`, `trip`, `stay`: record the cost or trip the answer describes, with the right `person`.
+Then build the report again and look at `next`.

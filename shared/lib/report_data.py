@@ -213,7 +213,9 @@ def trips(led, names, today):
             f"{r['certificates']} × free night" if (r.get("certificates") or 0) > 1 else "free night" if r.get("certificates") else "",
             f"${r['wallet_credit']:,.0f} {names.program(r['program'])}" if r.get("wallet_credit") else ""])) or "—"
         when = ""
-        if start and end:
+        if start and start == end:
+            when = f"{start:%b} {start.day}, {start.year}"
+        elif start and end:
             when = f"{start:%b} {start.day} – {'' if start.month == end.month else f'{end:%b} '}{end.day}, {end.year}"
         elif end:
             when = f"{'Checkout' if kind == 'hotel' else 'Arrival' if kind == 'flight' else 'Ends'} {end:%b} {end.day}, {end.year}"
@@ -227,7 +229,8 @@ def trips(led, names, today):
             "fees": _amt(r, "fees", report), "cost": _amt(r, "purchased_points_cost", report), "cash": cash, "ahead": ahead, "off": off,
             "when": when + (" · Booking date unavailable" if r.get("booked_approx") else ""),
             "price": r.get("price_source"), "priceNote": names.clean(r.get("price_note") or ""),
-            "assumed": guess[r["id"]].replace("_", " ") if r["id"] in guess and r.get("fallback") is not None else None,
+            "assumed": guess[r["id"]][0].replace("_", " ") if r["id"] in guess and r.get("fallback") is not None else None,
+            "assumedFrom": guess[r["id"]][1] if r["id"] in guess else None,
             "person": names.player.get(r["person"]) if r["person"] != names.owner else None})
     return sorted(out, key=lambda t: (t["year"], next(r["booked_on"] for r in led["redemptions"] if r["id"] == t["id"])))
 
@@ -659,11 +662,82 @@ def _seller_question(t, led, names):
     return f"A points seller charged ${t['amount']:,.2f} on {t['date']}. Which program were the points for, and whose account got them?"
 
 
+def cabins(led, names, trip_rows):
+    """The cabins that rest on an assumption: one entry for each kind of flight, asked about one real trip with its prices.
+    A question about all trips at once cannot be answered without remembering every one of them."""
+    out, groups = [], {}
+    raw = {r["id"]: r for r in led["redemptions"]}
+    for t in trip_rows:
+        if t["assumed"] and not t["off"]:
+            groups.setdefault(lk.pattern(raw[t["id"]]), []).append(t)
+    for ident, ts in groups.items():
+        def gap(t):
+            return (t["normalized"] or 0) - (lk.lower_price(raw[t["id"]]) or t["normalized"] or 0)
+        mine = [t for t in ts if not t["guest"]] or ts
+        t = max(mine, key=lambda t: (gap(t) > 0, t["sort"]))  # the latest one is the easiest to remember
+        r, n = raw[t["id"]], len(ts)
+        flown, count = r["cabin"].replace("_", " "), ts[0]["assumed"]
+        kind = {"overnight": "overnight flights", "long_day": "long flights by day", "short": "short flights"}[lk.flight_kind(r)]
+        because = (f"you take {flown} on {kind} with points, and you spend on comfort when you pay with money" if t["assumedFrom"] == "points"
+                   else "no flight like this one paid with money was found")
+        text = (f"{n} flight{'s' * (n != 1)} in {flown} on points ({kind}): the price without points is that of {count}, because {because}. That is an assumption.")
+        low, high = lk.lower_price(r), r.get("normalized")
+        prices = f" The {flown} seat{'s' if (r.get('fees') or 0) and '2 pax' in (r.get('description') or '') else ''} cost about ${high:,.0f}" if high else ""
+        prices += f", a cheaper cabin about ${low:,.0f}." if high and low else "." if high else ""
+        length = f"{r['hours']:g} hours, " + ("overnight" if r.get("overnight") else "by day")
+        better = [c for c in reversed(lk.CABINS) if lk.CABINS.index(c) <= lk.CABINS.index(r["cabin"]) and c != "extra_legroom"]
+        out.append({"kind": "cabin", "id": f"cabin:{ident}", "text": text, "find": None,
+                    "ask": f"{t['name']}, {t['when'] or t['month']} ({length}): you flew {flown} with points.{prices} Without points, which cabin would you have bought?",
+                    "why": f"The report counts {count} now, because {because}. Your answer is used for {'all ' + str(n) + ' flights' if n != 1 else 'this flight'} of this kind"
+                           + (f" and moves the result by up to ${sum(map(gap, ts)):,.0f}." if sum(map(gap, ts)) else "."),
+                    "options": [c.replace("_", " ").capitalize() for c in better], "worth": sum(map(gap, ts))})
+    return out
+
+
+def _date_words(day):
+    d = _date(day)
+    return f"{d:%b} {d.day}, {d.year}" if d else str(day)
+
+
+def other_people(led, names, trip_rows, unread):
+    """Everything the owner's own data shows about somebody else's points and cards. Each piece is in the report; the
+    picture is not complete until that person connects their accounts, and that is what the one question asks for."""
+    out, found = [], []
+    for b in lk.bookings(led):
+        if b["status"] == "other_account":
+            found.append(f"{names.clean(b.get('name') or 'a booking')} paid with your card on {_date_words(b['charges'][0][:10])} but not in your own account there")
+    for g in lk.nights_without_a_stay(led):
+        text = f"{_date_words(g['from'])} to {_date_words(g['to'])} at {g['place']}: {g['nights']} night{'s' * (g['nights'] != 1)} without a hotel on record"
+        found.append(text)
+        out.append({"kind": "stay", "id": f"stay:{g['place'].lower()}:{g['from']}", "text": text + ".", "ask": None, "find": "stay"})
+    people = lk.not_connected(led)
+    if not people:
+        if (trip_rows or lk.bookings(led)) and not fl.current(led, "question:others:search", "looked"):
+            out.append({"kind": "others", "id": "others:search", "text": "Whether somebody else's points or cards paid for a part of these trips was not checked yet.", "ask": None, "find": "others"})
+        elif found and len(led["people"]) == 1:
+            out.append({"kind": "connect", "id": "connect:somebody", "text": f"Somebody else's account paid for a part of your travel: {'; '.join(found)}.", "find": None,
+                        "ask": f"Somebody else's account seems to have paid for a part of your travel: {'; '.join(found[:4])}. Whose is it?",
+                        "why": "If it belongs to your household, those trips belong in the report too.",
+                        "options": ["My partner's: connect it", "My partner's: not now", "Friends or work: leave it out"], "worth": float("inf")})
+    for p in people:
+        who, traces = names.player[p["id"]], lk.traces(led, p["id"])
+        trips_ = [t for t in trip_rows if t["person"] == who]
+        lines = [f"{t['name']} ({t['when'] or t['month']})" for t in trips_] + [names.clean(x["text"]).rstrip(".") for x in traces] + found
+        programs = sorted({names.program(x["program"]) for x in traces if x.get("program")} | {names.program(t["program"]) for t in trips_})
+        out.insert(0, {"kind": "connect", "id": f"connect:{p['id']}", "find": None, "person": who, "programs": programs,
+                       "text": f"{who} is not connected, so the report is incomplete. It has only what your own data shows: {'; '.join(lines) or 'nothing yet'}.",
+                       "ask": f"Your own data shows a part of {who}'s points and trips: {'; '.join(lines[:4])}{f'; and {len(lines) - 4} more' if len(lines) > 4 else ''}. "
+                              f"Do you want to add {who}'s accounts{' (' + ', '.join(programs) + ')' if programs else ''} now?",
+                       "why": f"Without them {who}'s other trips, points and card fees are missing. {who} signs in on this computer, or agrees that you do.",
+                       "options": ["Yes, connect them now", "Later", "No, leave them out"], "worth": float("inf")})
+    return out
+
+
 def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, accounts, notes, more=(), today=None, txns=()):
     """What the report still lacks, most useful first. `find` is the way to the answer and comes first; `ask` is the
     question for the person, only where nobody and nothing else can know it. `id` stays the same, so a search that found
     nothing (`looked`) and an answer «I don't know» are kept."""
-    out = []
+    out, apart = [], lk.not_connected(led)
 
     def add(kind, text, ident, ask=None, **k):
         out.append({"kind": kind, "text": text, "id": f"{kind}:{ident}", "ask": ask, **k})
@@ -677,14 +751,20 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
                 ident, find="propose")
         elif p["why"] == "price unknown":
             ask = f"What did the {e['points']:,} {name} points bought on {e['date']} cost?"
-            add("purchase", ask, ident, ask, find="purchase")
+            add("purchase", ask, ident, ask, find="purchase", worth=e["points"] / 100, options=["Nothing, they were a gift"],
+                why="Without the price the points look free in the report. A rough amount is enough.")
         else:
             ask = _seller_question(t, led, names)
-            add("purchase", ask, f"charge:{t['id']}", ask, find="purchase")
+            somebody = [names.player[p["id"]] for p in apart]
+            add("purchase", ask if not apart else ask.replace("Whose account got them?", f"Probably {' or '.join(somebody)}.").replace(
+                "and whose account got them?", f"and did {' or '.join(somebody)} get them?"), f"charge:{t['id']}", None if apart else ask, find="purchase",
+                options=["My own account", "My partner's account", "Somebody else's account"], worth=t["amount"],
+                why=f"The report counts ${t['amount']:,.2f} as a cost only when it knows which points it bought.")
     for t in not_recorded:
         line = f"{names.of(names.program(t['program']), t['person'])}: {t['points']:,} points spent on {t['date']} ({names.clean(t['text'])[:60]})"
         add("trip", f"{line} are not recorded as a trip.", f"{t['account']}:{t['date']}:{t['points']}",
-            f"{line}: what was it, and for which dates?", find="trip")
+            f"{line}: what was it, and for which dates?", find="trip", worth=t["points"] / 100,
+            options=["A flight", "A hotel", "Not a trip"], why=f"At a cent a point these points are worth about ${t['points'] / 100:,.0f}, and now they count as nothing.")
     priced = {p["trip"]: p for p in lk.prices(led, today)["trips"]}
     paid = lk.charges(led, txns, today)  # also when every trip has its price: a price set before they are read may be of the wrong level
     if any(lk.LOW_COST.search(c["merchant"]) for c in paid if c["kind"] == "flight"):
@@ -696,11 +776,7 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
     if lost:
         what = ", ".join(sorted({names.clean(b.get("name") or b["charges"][0]) for b in lost}))
         add("paid", f"The trip behind these charges was not found: {what}. They are left out of what you usually book.", "not-found")
-    guess = [t for t in trip_rows if t["assumed"] and not t["off"]]
-    if guess:
-        cabins = " or ".join(sorted({t["assumed"] for t in guess}))
-        add("cabin", f"{len(guess)} flight{'s' * (len(guess) != 1)} on points: no flight like {'these' if len(guess) != 1 else 'this'} paid with money was found, "
-            f"so the price without points is that of {cabins}. That is an assumption.", "assumed")
+    out += other_people(led, names, trip_rows, paid) + cabins(led, names, trip_rows)
     for t in trip_rows:
         if not t["off"] and t["cash"] is not None and priced.get(t["id"], {}).get("do") == "look_up":
             p = priced[t["id"]]
@@ -740,7 +816,7 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
 
     def settled(m):  # answered in words, not «I don't know»: nothing is missing any more
         answer = fl.current(led, f"question:{m['id']}", "answer", obs)
-        return answer and str(answer["value"]).strip().lower() != "unknown"
+        return m["kind"] != "connect" and answer and str(answer["value"]).strip().lower() != "unknown"
     return [m for m in out if not settled(m)]
 
 
@@ -792,15 +868,17 @@ def not_on_the_cards_page(led, catalog, names, txns, today, years):
         name = names.of(names.program(h["program"]), h["person"])
         out.append({"kind": "older", "id": f"older:{h['account']}:{h['from']}", "find": "older",
                     "text": f"{name}: the site shows nothing before {h['shown_from']}. Points and trips from {h['from']} until then are on record only where another source shows them.",
-                    "ask": None if names.key(h["program"]) in names.cash or (catalog or {}).get("programs", {}).get(h["program"], {}).get("kind") == "bank" else
-                    f"{name} shows only what happened since {h['shown_from']}. Did you use {name} points between {h['from']} and then, and for what?"})
+                    "ask": None})  # «did you use them, and for what?» asks to remember a year; what the search did not find stays named
     for g in lk.gifts(led):
         add("gift", [g["account"], g["date"]], f"{names.of(names.program(g['program']), g['person'])}: {g['nights']} free night{'s' * (g['nights'] != 1)} given to somebody else on "
             f"{g['date']}. The stay is not on record.")
     for b in lk.unexplained(led):
         stay = f"{names.clean(b['name'])}, {b['starts_on']} to {b['ends_on']}"
         add("stay", [b["id"]], f"{stay}: the stay is proven, but no payment and no points for it are on record.", find="stay")
-        out[-1]["ask"] = f"{stay}: no card paid for this stay. Whose points or free nights were used, in which program, and how many?"
+        if not lk.not_connected(led):  # else connecting that person answers it
+            out[-1].update(ask=f"{stay}: no card and no program of yours paid for this stay. Who paid for it?", worth=200 * (b.get("nights") or 1),
+                           options=["My partner's points", "My points, in an account you have not seen", "Friends or work"],
+                           why="The stay is proven, but the report counts it only when it is known whose points it took.")
     for h in lk.hidden_cards(led, today):
         add("hidden_card", [h["account"], h["from"]], f"{names.of(names.program(h['program']), h['person'])} got {h['points']:,} points about the {h['day']}th of the month, "
             f"from {h['from']} to {h['to']}, from a card that is not in this report.", program=h["program"])
@@ -878,6 +956,7 @@ def build(led, catalog, today, accounts=None, txns=None):
         "renewals": renewals(led, today), "records": records, "trips": trip_rows, "balances": held,
         "sources": {k: {"name": n, "color": c} for k, (n, c) in pf.SOURCES.items()},
         "flow": [[y, s, p, n] for (y, s, p), n in sorted(rows.items())], "status": status, "deadlines": dates, "schedule": schedule,
+        "incomplete": [p for p in names.player.values() if p in {names.player[x["id"]] for x in lk.not_connected(led)}],
         "missing": missing(led, names, trip_rows, flow, bought, not_recorded, records, result_years, accounts, notes,
                            not_on_the_cards_page(led, catalog, names, txns, today, result_years), today, txns)}
 

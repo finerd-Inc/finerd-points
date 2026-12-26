@@ -22,7 +22,8 @@
    - removes a household member's data;
    - overwrites something the person told you themselves (`source.kind` `person`) with another value.
    Questions only the person can answer (rows that may be the same, another person's accounts, one permission for
-   downloads) stay questions; ask them together, not one by one.
+   downloads) stay questions. Permissions are asked together, once, before collecting; questions about the
+   report one at a time after it is shown (`finding-answers.md`, «One question at a time»).
 5. **If another conversation wrote first,** `apply` reloads the ledger and publishes your batch
    only if it still reads exactly as it was previewed. Otherwise it returns `needs_preview` with
    the new text: check it again (or show it again, where point 4 needs a yes). Nothing you prepared is lost.

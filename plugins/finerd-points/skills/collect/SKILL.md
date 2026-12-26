@@ -142,14 +142,15 @@ Do not require screen or audio access, Downloads access, or a change to browser 
    bookings page, else in the booking email when a mailbox is connected (`email-senders.md`, 2), and the fee among the
    saved card transactions of that day. Save them with `add_redemption`; what stays unknown is left empty.
    A site that shows only its last months hides earlier trips: search that program's booking emails back to `history_from`.
-   **Whose booking:** a flight or stay in the history without its points going out was booked from someone else's account: no trip here.
+   **Whose booking:** a flight or stay in the history without its points going out was booked from someone else's account:
+   a trace of that person (`references/finding-answers.md`, `others`).
    **Programs the histories name:** points sent from a bank to an airline or hotel that is not in the inventory mean an account
    there: add it. A card in the points history that no sign-in shows means another sign-in at that bank. **Linked programs**
    can show one shared total on every site (Avios): record it once, where the points are, and 0 at the other.
 8. **The next step.** `apply` prints `progress.next` (in a chat, run `ledger.py progress --ledger
    ledger.json` after the commit). After a card's archive import, which is not a ledger write, run `ledger.py progress
    --folder <folder>`. Go on with it at once, as «The goal» above says. When it is `look_up`, find each entry as
-   `references/finding-answers.md` says; when it is `answers`, ask its `questions` in one message; when it is `report`, build and show it (`points-reports`) without asking. The person can stop at any time.
+   `references/finding-answers.md` says; when it is `answers`, show the report first, then ask its one question with its options as buttons; when it is `report`, build and show it (`points-reports`) without asking. The person can stop at any time.
 
 <!-- github-build-only:start -->
 ## Short paths (GitHub build only)

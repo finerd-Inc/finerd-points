@@ -26,9 +26,9 @@ import fpledger as fl
 
 I = re.I
 PURPOSES, CABINS = fl.CHOICES["purpose"], fl.CHOICES["cabin"]
-STATES = ("taken", "ahead", "cancelled", "not_a_trip", "no_payment", "not_found")
+STATES = ("taken", "ahead", "cancelled", "not_a_trip", "no_payment", "not_found", "other_account")
 NEAREST = {"rest": ("base",), "base": ("rest", "sleep"), "sleep": ("base",), "long_stay": ()}
-NEAR_FLIGHT = {"overnight": ("long_day",), "long_day": ("overnight",), "short": ()}
+TRACES = ("trip", "points_moved", "points_bought", "charge", "account")
 SMALL = 40  # a coffee in the lobby or wifi on board is no booking
 
 HOTEL = re.compile(
@@ -115,12 +115,16 @@ def check_booking(v):
         return None if v.get("charges") else "not_a_trip names the charges it settles"
     if v["status"] == "not_found" and not (v.get("charges") and v.get("note")):
         return "not_found names its charges, and in note the places that were searched"
+    if v["status"] == "other_account" and not (v.get("charges") and v.get("note")):
+        return "other_account names its charges, and in note whose own bookings page was opened and does not show it"
     if v.get("kind") not in ("hotel", "flight"):
         return "booking kind is hotel or flight"
     if v["status"] == "no_payment" and not (v["kind"] == "hotel" and v.get("name") and _day(v.get("starts_on")) and _day(v.get("ends_on"))):
         return "no_payment is a hotel stay with name, starts_on and ends_on, for which no payment was found"
     if v.get("purpose") not in (None, *PURPOSES) or v.get("cabin") not in (None, *CABINS):
         return f"purpose is one of {', '.join(PURPOSES)}; cabin one of {', '.join(CABINS)}"
+    if v.get("route") is not None and not ROUTE.fullmatch(str(v["route"])):
+        return "route is the airport codes, like BCN–LIS or BCN–DOH–SYD"
     for k in ("price", "nights", "rooms", "stars", "guest_score", "local_rank", "hours", "travellers", "fx_rate"):
         if v.get(k) is not None and (isinstance(v[k], bool) or not isinstance(v[k], (int, float)) or v[k] < 0):
             return f"{k} is a number"
@@ -267,7 +271,8 @@ def profile(led):
                            "stars": mid(bs, "stars"), "guest_score": mid(bs, "guest_score"), "local_rank": mid(bs, "local_rank"),
                            "examples": [b.get("name") for b in sorted(bs, key=lambda b: -b["night"])[:3]]}
                        for p, bs in hotels.items()},
-            "flights": {k: {"flights": len(bs), "cabin": CABINS[int(statistics.median_low([CABINS.index(b["cabin"]) for b in bs]))],
+            "paid_flights": [b for bs in flights.values() for b in bs],
+            "flights": {k: {"flights": len(bs), "cabin": _middle(bs), "best": max((b["cabin"] for b in bs), key=CABINS.index),
                             "examples": [b["route"] for b in bs if b.get("route")][:3]} for k, bs in flights.items()}}
 
 
@@ -289,26 +294,80 @@ def not_found(led):
     return [b for b in bookings(led) if b["status"] == "not_found"]
 
 
+def comfort(led, prof=None):
+    """Do they spend on comfort with their own money? One sign alone is weak (a seat with more legroom, hotels of four
+    stars), so two are needed; a paid premium or business seat, or five-star hotels, say it alone. Without it a business
+    class seat on points is a treat the points made possible, not what they would have bought."""
+    prof = prof or profile(led)
+    seat = max((CABINS.index(f["best"]) for f in prof["flights"].values()), default=0)
+    stars = max((h["stars"] or 0 for h in prof["hotels"].values()), default=0)
+    return min(seat, 2) + (2 if stars >= 5 else stars >= 4) >= 2
+
+
+def pattern(r):
+    """The kind of flight one answer is good for: `overnight:business`, `long_day:premium_economy`."""
+    return f"{flight_kind(r)}:{r['cabin']}" if flight_kind(r) and r.get("cabin") else None
+
+
+def _booked_flights(led):
+    return [r for r in led["redemptions"] if r["status"] == "booked" and r.get("kind") == "flight" and pattern(r)]
+
+
+def said_cabin(led, r):
+    """The cabin the person named for flights like this one (`question:cabin:<pattern>`), or None."""
+    answer = fl.current(led, f"question:cabin:{pattern(r)}", "answer")
+    word = str((answer or {}).get("value") or "").strip().lower().replace(" ", "_")
+    return word if word in CABINS else None
+
+
 def cabin_without_points(led, r, prof=None):
-    """(cabin, the kind of paid flight that shows it or None) for a flight on points. None: no paid flight like this one is
-    on record, so the cabin is an assumption, and the report says so."""
-    flights = (prof or profile(led))["flights"]
-    found, level = _nearest(flights, flight_kind(r), NEAR_FLIGHT)
-    # a cabin bought only with points shows a wish, not what they pay: then the best cabin they did pay for, else economy
-    best = max((CABINS.index(f["cabin"]) for f in flights.values()), default=0)
-    return (level["cabin"] if level else CABINS[best]), found
+    """(cabin, basis) for a flight on points: what they would have bought with money. How long a flight is and whether it
+    takes the night decide which cabin people pay for, so only flights as demanding as this one say anything about it.
+    basis: `said` their answer; `paid` flights they paid for; `points` the cabin they take on every such flight, when they
+    also spend on comfort elsewhere; `none` nothing like it is on record: the best cabin they ever paid for, else economy."""
+    said, prof, kind = said_cabin(led, r), prof or profile(led), flight_kind(r)
+    if said:
+        return said, "said"
+    flights = prof["flights"]
+    if kind == "short":
+        if "short" in flights:
+            return flights["short"]["cabin"], "paid"
+    else:
+        # who sat in a cabin for longer, or for a whole night, sits in it for this flight too; the reverse does not hold
+        like = [b for b in prof["paid_flights"] if b.get("hours") is not None and b["hours"] >= (r.get("hours") or 0) - .5
+                and flight_kind(b) in ((kind,) if kind == "overnight" else ("long_day", "overnight"))]
+        if like:
+            return _middle(like), "paid"
+    best = max((CABINS.index(f["best"]) for f in flights.values()), default=0)
+    if kind != "short" and comfort(led, prof):
+        h = r.get("hours") or 0
+        like = [x for x in _booked_flights(led) if flight_kind(x) == kind and not x.get("for_guest") and (kind == "overnight" or .75 * h <= x["hours"] <= h / .75)]
+        if like:
+            return CABINS[max(best, CABINS.index(_middle(like)))], "points"
+    return CABINS[best], "none"
+
+
+def _middle(flights):
+    return CABINS[int(statistics.median_low([CABINS.index(b["cabin"]) for b in flights]))]
 
 
 def assumed(led):
-    """{trip id: cabin} for the flights whose price without points rests on such an assumption. The cabin they flew being
-    no better than that one, the seat has its own price and nothing is assumed."""
+    """{trip id: (cabin, basis)} for the flights whose price without points rests on no flight the person paid for and on no
+    answer. A seat no better than a cabin they pay for has its own price, and nothing is assumed."""
     prof, out = profile(led), {}
-    for r in led["redemptions"]:
-        if r["status"] == "booked" and r.get("kind") == "flight" and r.get("price_source") != "person" and r.get("cabin"):
-            cabin, found = cabin_without_points(led, r, prof)
-            if not found and CABINS.index(r["cabin"]) > CABINS.index(cabin):
-                out[r["id"]] = cabin
+    for r in _booked_flights(led):
+        if r.get("price_source") != "person":
+            cabin, basis = cabin_without_points(led, r, prof)
+            if basis == "points" and r["cabin"] != "economy" or basis == "none" and CABINS.index(r["cabin"]) > CABINS.index(cabin):
+                out[r["id"]] = (min(cabin, r["cabin"], key=CABINS.index), basis)
     return out
+
+
+def lower_price(r):
+    """The price of the cheaper cabin this trip was once given, for a question that shows both."""
+    seen = [r.get("fallback")] + [a.get(k) for a in reversed(r.get("amendments") or []) if a["field"] == "fallback" for k in ("new", "old")]
+    # an older value may be from before the prices were converted or corrected: only the last one below the seat's own price counts
+    return next((x for x in seen if x is not None and r.get("normalized") and x < .95 * r["normalized"]), None)
 
 
 def _nearest(table, key, order):
@@ -316,6 +375,9 @@ def _nearest(table, key, order):
         if k in table:
             return k, table[k]
     return None, None
+
+
+REASON = {"said": "The person named the cabin", "points": "From the cabin they take on every flight like this one"}
 
 
 def prices(led, today):
@@ -348,17 +410,19 @@ def prices(led, today):
             if not want or not r.get("cabin"):
                 out.append({**t, "do": "cabin"})
                 continue
-            found, level = _nearest(prof["flights"], want, NEAR_FLIGHT)
-            own = CABINS.index(r["cabin"])
-            cabin = cabin_without_points(led, r, prof)[0]
-            fits = own <= CABINS.index(cabin)
-            t.update(flight=want, level_from=found, level=level, cabin=r["cabin"] if fits else cabin, assumed=not level and not fits)
-            why = f"The price of the same seat: {level['cabin'].replace('_', ' ')} is what you pay for on {WORDS[found]}" if level else "The price of the same seat"
+            cabin, basis = cabin_without_points(led, r, prof)
+            fits = CABINS.index(r["cabin"]) <= CABINS.index(cabin)
+            t.update(flight=want, cabin=r["cabin"] if fits else cabin, basis=basis)
+            why = "The price of the same seat: " + {"said": "you said you would have bought it", "paid": f"{cabin.replace('_', ' ')} is what you pay for on {WORDS[want]}",
+                                                    "points": f"it is the cabin you take on {WORDS[want]}", "none": "it is no better than what you pay for"}[basis]
         if fair is None:
             out.append({**t, "do": "normalized"})
         elif fits:
-            ops += [{"op": "amend", "target": "redemptions", "id": r["id"], "field": f, "value": v, "reason": "From the trips the person paid for with money"}
-                    for f, v in (("fallback", fair), *([("priced_cabin", r["cabin"])] if r["kind"] == "flight" else []), ("price_note", f"{why}." + (f" {r['price_note']}" if r.get("price_note") else "")))]
+            before = f" {r['price_note']}" if r.get("price_note") else ""
+            if r.get("fallback") is not None and r.get("priced_cabin"):  # priced in a cheaper cabin so far: that price stays readable
+                before = f" In {r['priced_cabin'].replace('_', ' ')} it was {r['fallback']:,.0f}.{before}"
+            ops += [{"op": "amend", "target": "redemptions", "id": r["id"], "field": f, "value": v, "reason": REASON.get(t.get("basis"), "From the trips the person paid for with money")}
+                    for f, v in (("fallback", fair), *([("priced_cabin", r["cabin"])] if r["kind"] == "flight" else []), ("price_note", f"{why}." + before))]
             out.append({**t, "do": "same"})
         else:
             out.append({**t, "do": "look_up"})
@@ -400,6 +464,51 @@ def unexplained(led):
             if not any(x and y and x < z and y > a for x, y in award):
                 out.append(b)
     return sorted(out, key=lambda b: b["starts_on"])
+
+
+# ---------------------------------------------------------------- somebody else's accounts
+
+def check_trace(v):
+    """The first thing wrong with a recorded trace of another person, or None (`references/finding-answers.md`, `others`)."""
+    known = {"what", "text", "date", "program", "points", "amount", "currency"}
+    if not isinstance(v, dict) or set(v) - known or v.get("what") not in TRACES or not str(v.get("text") or "").strip():
+        return f"a trace has what (one of {', '.join(TRACES)}) and text, and may have {', '.join(sorted(known - {'what', 'text'}))}"
+    if v.get("date") and not _day(v["date"]):
+        return "the date of a trace is YYYY-MM-DD"
+    return None
+
+
+def traces(led, person):
+    """What the owner's own data shows about somebody whose accounts are not connected."""
+    return [o["value"] for o in fl.active_observations(led) if o["subject"].startswith(f"found:{person}/") and o["field"] == "trace"]
+
+
+def not_connected(led):
+    return [p for p in led["people"] if not (p.get("consent") or {}).get("given")]
+
+
+ROUTE = re.compile(r"\b[A-Z]{3}(?:\s*[–—→>-]+\s*[A-Z]{3})+\b")
+
+
+def nights_without_a_stay(led, longest=21):
+    """Nights between two flights, away from home, with no hotel on any card or in any program: [{place, from, to, nights}].
+    Somebody else's points or card may have paid for them."""
+    flights, stays_ = [], []
+    for r in [r for r in led["redemptions"] if r["status"] == "booked"] + [b for b in bookings(led) if b["status"] in ("taken", "ahead", "no_payment", "not_found", "other_account")]:
+        a, z = _day(r.get("starts_on")), _day(r.get("ends_on"))
+        if r.get("kind") == "hotel" and (a or z):
+            stays_.append((a or z - dt.timedelta(days=1), z or a + dt.timedelta(days=1)))
+        route = ROUTE.search(r.get("route") or r.get("description") or "")
+        if r.get("kind") == "flight" and a and route and not r.get("for_guest"):
+            stops = re.findall(r"[A-Z]{3}", route[0])
+            flights.append((a, z if z and z > a else a + dt.timedelta(days=bool(r.get("overnight"))), stops[0], stops[-1]))
+    ends = [x for f in flights for x in f[2:]]
+    home = max(sorted(set(ends)), key=ends.count) if ends else None
+    out, flights = [], sorted(set(flights))
+    for (_, there, _, place), (back, _, start, _) in zip(flights, flights[1:]):
+        if place == start != home and 0 < (back - there).days <= longest and not any(a < back and z > there for a, z in stays_):
+            out.append({"place": place, "from": there.isoformat(), "to": back.isoformat(), "nights": (back - there).days})
+    return out
 
 
 # ---------------------------------------------------------------- years a site no longer shows

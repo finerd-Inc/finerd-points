@@ -255,7 +255,6 @@ HOW = {"cards": "every card behind the sign-in joins the inventory (`add_invento
        "transactions": "every transaction, saved with `references/card-archive.md`, together with the annual fee and the "
                        "day the card was opened when shown; where the bank has a travel portal, also its trips page (hotel or route, dates, cabin, price), "
                        "recorded as `paid_trip:<id>` (`references/finding-answers.md`)"}
-ASK_AT_ONCE = 6  # a longer list is asked in parts
 # What the report still lacks and where it is found, in this order; each way is described in `references/finding-answers.md`.
 FIND = {"propose": "bought points, fees and trips found in the transactions: run `points_flow.py propose` and record what it prepares; tell the person in one sentence, do not ask",
         "hidden_card": "a card no sign-in has shown: the program names it in its history; it is behind another sign-in at its bank",
@@ -263,6 +262,8 @@ FIND = {"propose": "bought points, fees and trips found in the transactions: run
         "trip": "points spent without a trip: the booking email of that day, then the program's bookings page",
         "older": "months a site no longer shows: the program's and the hotels' emails, the bank's transfers to the program, older statements",
         "stay": "a stay without a payment: point histories of every person in the ledger, the hotel's and the program's emails, the banks' transfers",
+        "others": "somebody else's points and cards in the person's own data: emails that name another member, points moved or pooled, bookings that are not in their own account, "
+                  "nights without a hotel; record each as a trip or a `found:<person>/<name>` `trace`",
         "gift": "free nights given away: the booking emails after that day; a stay found is a trip `for_guest`",
         "purchase": "a points purchase: the seller's email of that day, then the program's history of every person in the ledger",
         "credit": "credits not known to be used: the issuer's benefits page, then the wallet the credit goes to (Uber, Bilt, United TravelBank and the like)",
@@ -516,14 +517,16 @@ def finish(prog, led, page):
         return prog
     ask = [m for m in page["missing"] if m.get("ask") and not fl.current(led, f"question:{m['id']}", "answer", obs)]
     if ask:
-        now = ask[:ASK_AT_ONCE]
-        later = f" {len(ask) - len(now)} more come after these." if len(ask) > len(now) else ""
-        prog["next"] = _step("answers", "Ask the questions in one message, and record the answers in one "
-                             "batch. What the person does not know or does not want to say is recorded as `question:<id>` `answer` "
-                             "\"unknown\" (`record-shapes.md`): it stays named in the report and is not asked again.",
-                             f"Every account is read. The report still needs {len(ask)} answer{'s' * (len(ask) != 1)} that I looked for and could not find. "
-                             f"«I don't know» is fine.{later}",
-                             questions=[{"id": m["id"], "text": m["text"], "ask": m["ask"]} for m in now], questions_left=len(ask))
+        ask.sort(key=lambda m: -(m.get("worth") or 0))  # the answer that moves the report most comes first
+        m = ask[0]
+        prog["next"] = _step("answers", "First build and show the report as it is, once. Then ask this one question and nothing else, with `ask`, one sentence from `why`, and "
+                             "the `options` as buttons where the host has them (AskUserQuestion in Claude Code), else as a short list. «I don't know» is always possible. "
+                             "Record the answer as `question:<id>` `answer` (`record-shapes.md`; \"unknown\" stays named in the report and is not asked again), "
+                             "do what follows from it (`finding-answers.md`, «One question at a time»), and look at `next` again for the next one.",
+                             "The report is ready. " + ("One question can make it more exact." if len(ask) == 1 else f"{len(ask)} questions can make it more exact; I ask them one at a time.")
+                             + " You can stop at any time.",
+                             questions=[{"id": m["id"], "text": m["text"], "ask": m["ask"], "why": m.get("why"), "options": [*m.get("options", []), "I don't know"]}],
+                             questions_left=len(ask))
     return prog
 
 

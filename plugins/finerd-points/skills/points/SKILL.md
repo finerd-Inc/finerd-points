@@ -84,7 +84,8 @@ build the report. The person signs in and answers; they never have to ask what i
    `reports/` in it, deliver `scripts/fp_commit.sh` as `bin/commit`, check its hash against
    `ledger.py script-hash`, and publish the first ledger with `ledger.py chat-setup` (`writes.md` step 6).
 3. **Whose accounts.** Start with the person's own; say so, do not ask. A partner's accounts join only when the
-   person brings them up and the partner agrees (`add_person`).
+   person brings them up and the partner agrees (`add_person`). What the person's own data shows about a partner is recorded without reading the partner's
+   accounts, and the report then asks to connect them (`references/finding-answers.md`, `others`).
 4. **How far back.** History is collected from 1 January of last year: `setup` records it as
    `history_from`. Say so in one sentence; do not ask. Another date only if the person asks, with
    `{"op":"set_setup","key":"history_from","value":"YYYY-MM-DD"}`.

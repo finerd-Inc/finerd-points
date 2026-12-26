@@ -84,8 +84,9 @@ class Page:
     @staticmethod
     def assumed(t):
         """Said beside the price: the cabin rests on no flight the person paid for."""
-        return (f'<strong>Assumption:</strong> no flight like this one paid with money was found, so the fallback price is that of {escape(t["assumed"])}. '
-                if t.get("assumed") else "")
+        why = ("this is the cabin you take on every flight like this one, and you spend on comfort with your own money too, so the fallback price is that of"
+               if t.get("assumedFrom") == "points" else "no flight like this one paid with money was found, so the fallback price is that of")
+        return f'<strong>Assumption:</strong> {why} {escape(t["assumed"])}. ' if t.get("assumed") else ""
 
     def cur(self, n):
         return cash(n, self.symbol)
@@ -710,6 +711,8 @@ def render(data, notes=(), pictures=None):
     values = "".join(f'<option value="{i}"{" selected" if not i else ""}>{escape(v["name"])}</option>' for i, v in enumerate(data["valuations"]))
     lines = [n for n in notes if n] + [m["text"] for m in data["missing"]]
     missing = (f'<details id="coverage"><summary>What is still missing · {len(lines)}</summary>{"".join(f"<p>{escape(x)}</p>" for x in lines)}</details>' if lines else "")
+    who = " and ".join(data.get("incomplete") or [])
+    partial = (f'<p class="lead" id="incomplete"><strong>Incomplete:</strong> {escape(who)} is not connected. The report has only what Player 1’s own data shows about {escape(who)}.</p>' if who else "")
     script_data = {"pieces": pieces, "book": book, "start": start, "years": page.years, "resultYears": page.with_results, "symbol": page.symbol, "rate": data["rate"],
                    "rates": {k: p["rates"] for k, p in data["programs"].items() if p["rates"]}, "credits": page.credit_notes(), "infos": page.infos,
                    "results": {str(y): page.result(y) for y in page.with_results}, "cards": {k: c["name"] for k, c in page.card.items()}, "why": {k: f'<p><span class="swatch {k or "partial"}"></span>{t}</p>' for k, (_, t) in STATES.items()},
@@ -733,7 +736,7 @@ def render(data, notes=(), pictures=None):
 <div class="bar"><h1>Points and miles <label for="reportPeriod">Period</label><select id="reportPeriod" autocomplete="off">{options}</select> <span class="by">(valued by <label for="pwChoice">Source of point values</label><select id="pwChoice" autocomplete="off">{values}</select>)</span></h1>
 <nav aria-label="Sections"><div class="links">{"".join(f'<a href="#{k}"{"" if show[k] else " hidden"}>{n}</a>' for k, n in NAV)}</div></nav></div>
 <p class="lead previewNote">The menus and pop-ups can’t run here, so this shows {start} valued by {escape(data["valuations"][0]["name"])}. For the rest, allow scripts or open the saved file in another browser.</p>
-<p class="lead" id="noResult" hidden></p>
+{partial}<p class="lead" id="noResult" hidden></p>
 <div id="overview"{"" if show["wallet"] else ' class="alone"'}>{section("year")}{section("wallet", "Balances")}</div>
 {section("inflow")}
 {section("overlap")}

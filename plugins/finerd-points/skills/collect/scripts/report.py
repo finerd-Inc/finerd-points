@@ -280,6 +280,8 @@ def results_markdown(page, y):
     out = [f"**Points & Miles Year in Review {', '.join(map(str, years))}**", ""]
     if problems:
         out += ["**Incomplete — the numbers below leave things out:**"] + [f"- {p}" for p in problems] + [""]
+    if page.get("incomplete"):
+        out += [f"**Incomplete:** {' and '.join(page['incomplete'])} is not connected; only what the owner's own data shows about them is counted.", ""]
     out += ["| Line | " + " | ".join(f"{n} to date" if page["as_of"].startswith(str(n)) else str(n) for n in years) + " |",
             "|---|" + "---:|" * len(years)]
     for name, key, sign in (("Cash avoided on trips (fallback − fees)", "trips", 1), ("Redeemed credits and benefits", "credits", 1),
@@ -356,7 +358,7 @@ def to_markdown(r):
     if prog and prog["next"]["step"] != "report":
         n = prog["next"]
         out += ["", "## Next step toward the full report", n["do"]] + ([f"Tell the person: {n['say']}"] if n.get("say") else [])
-        out += [f"- `{q['id']}` {q['ask']}" for q in n.get("questions", [])]
+        out += [f"- `{q['id']}` {q['ask']} {q.get('why') or ''} [{' / '.join(q['options'])}]" for q in n.get("questions", [])]
     return "\n".join(out)
 
 
