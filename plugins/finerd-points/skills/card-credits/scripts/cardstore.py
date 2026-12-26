@@ -173,7 +173,7 @@ def normalize(r, cid, currency, ref):
         kind = "noncash"
     elif amt < 0:
         kind = "fee" if nz.FEE_RE.search(desc) else "purchase"
-    elif re.search(r"\b(PAYMENT|AUTOPAY|THANK YOU)\b", up):
+    elif nz.PAYMENT_RE.search(desc):
         kind = "payment"
     elif "CREDIT" in up and not re.search(r"\b(REFUND|RETURN)", up):
         kind = "credit"

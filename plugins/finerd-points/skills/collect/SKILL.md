@@ -141,6 +141,8 @@ Do not require screen or audio access, Downloads access, or a change to browser 
 7. **Trips.** For each award booking in the history, find the travel dates, nights, cabin and fees: on the program's
    bookings page, else in the booking email when a mailbox is connected (`email-senders.md`, 2), and the fee among the
    saved card transactions of that day. Save them with `add_redemption`; what stays unknown is left empty.
+   A site that shows only its last months hides earlier trips: search that program's booking emails back to `history_from`.
+   **Whose booking:** a flight or stay in the history without its points going out was booked from someone else's account: no trip here.
    **Programs the histories name:** points sent from a bank to an airline or hotel that is not in the inventory mean an account
    there: add it. A card in the points history that no sign-in shows means another sign-in at that bank. **Linked programs**
    can show one shared total on every site (Avios): record it once, where the points are, and 0 at the other.

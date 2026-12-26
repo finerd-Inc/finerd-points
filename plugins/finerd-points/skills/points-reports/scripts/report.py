@@ -98,7 +98,7 @@ def _kind(desc, direction):
         return "noncash"
     if direction == "debit":
         return "fee" if nz.FEE_RE.search(desc) else "purchase"
-    if "PAYMENT" in up or "AUTOPAY" in up or "THANK YOU" in up:
+    if nz.PAYMENT_RE.search(desc):
         return "payment"
     if "CREDIT" in up and not __import__("re").search(r"\b(REFUND|RETURN)", up):
         return "credit"

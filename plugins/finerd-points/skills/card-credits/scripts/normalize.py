@@ -42,6 +42,10 @@ def _date(s):
     return s[:10] if s else None
 
 
+# Paying the card's bill, however the bank words it («ONLINE/MOBILE RECURRING FROM CHK 1234»): never a refund.
+PAYMENT_RE = re.compile(r"PAYMENT|AUTOPAY|THANK YOU|\b(FROM|FRM) (CHK|CHECKING|SAV|SAVINGS)\b", re.I)
+
+
 def from_csv(path, account_name, date_col, desc_col, amount_col, negative_is, date_from, date_to,
              currency="USD", date_format=None):
     out, seen_rows = [], {}
@@ -63,7 +67,7 @@ def from_csv(path, account_name, date_col, desc_col, amount_col, negative_is, da
                 kind = "noncash"
             elif direction == "debit":
                 kind = "fee" if FEE_RE.search(desc) else "purchase"
-            elif "PAYMENT" in up or "AUTOPAY" in up or "THANK YOU" in up:
+            elif PAYMENT_RE.search(desc):
                 kind = "payment"
             elif "CREDIT" in up and not re.search(r"\b(REFUND|RETURN)", up):
                 kind = "credit"

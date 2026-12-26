@@ -121,6 +121,16 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(len(json.loads(result)), 2)
         self.assertNotIn("finance_link", json.loads(self.ledger.read_text())["cards"][0])
 
+    def test_paying_the_bill_is_no_refund_however_the_bank_words_it(self):
+        kinds = {}
+        for text in ("ONLINE/MOBILE RECURRING FROM CHK 0000", "PAYMENT - THANK YOU", "Autopay Payment", "TENNIS SHOP", "RETURN FROM SHOP"):
+            kinds[text] = cs.normalize({"date": "2026-05-02", "description": text, "amount": "900.00"}, "gold", "USD", "f:1")["kind"]
+        self.assertEqual(list(kinds.values()), ["payment", "payment", "payment", "refund", "refund"])
+        old = {**cs.normalize({"date": "2026-05-02", "description": "RECURRING FROM CHK 0000", "amount": "900.00"}, "gold", "USD", "f:1"), "kind": "refund"}
+        p = self.root / "old.json"
+        p.write_text(json.dumps({"contract": "finerd-points/transactions@1", "accounts": [], "transactions": [old]}))
+        self.assertEqual(credits.load_txns([p])[1][0]["kind"], "payment")  # an archive saved before is read right too
+
     def test_separate_cards(self):
         self.add()
         self.card = dict(self.card, id="gold-2")
