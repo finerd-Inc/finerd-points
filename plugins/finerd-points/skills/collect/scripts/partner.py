@@ -250,8 +250,9 @@ def page(doc):
     for s, (title, may, _) in SECTIONS.items():
         keys = [k for k in may if k != "ref" and any(k in r for r in doc[s])]
         body = "".join("<tr>" + "".join(f"<td>{cell(k, r[k]) if k in r else ''}</td>" for k in keys) + "</tr>" for r in doc[s])
-        out.append(f"<h2>{e(title)} · {len(doc[s])}</h2>" + (f'<div class="wide"><table><tr>{"".join(f"<th>{e(WORDS.get(k, k.replace("_", " ")))}</th>" for k in keys)}</tr>{body}</table></div>'
-                                                            if doc[s] else "<p>Nothing.</p>"))
+        head = "".join(f"<th>{e(WORDS.get(k) or k.replace('_', ' '))}</th>" for k in keys)
+        table = f'<div class="wide"><table><tr>{head}</tr>{body}</table></div>' if doc[s] else "<p>Nothing.</p>"
+        out.append(f"<h2>{e(title)} · {len(doc[s])}</h2>{table}")
     raw = json.dumps(doc, ensure_ascii=False, indent=1)
     unread = f"<p><b>Not read yet, so not in the file:</b> {e('; '.join(doc['not_read']))}</p>" if doc["not_read"] else ""
     return f"""<!DOCTYPE html>
