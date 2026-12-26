@@ -131,6 +131,24 @@ def check_booking(v):
     return None
 
 
+def by_others(led, txns, today):
+    """Operations that turn recorded bookings into somebody else's when an authorized user's card paid for them."""
+    paid = {}
+    for t in txns:
+        if t["direction"] == "debit":
+            paid.setdefault(f"{t['date']} {t['amount']:.2f}", set()).add(t.get("paid_by"))
+    out = []
+    for b in bookings(led):
+        v = {k: x for k, x in b.items() if k != "id"}
+        cs = [f"{c[:10]} {float(c.split()[1]):.2f}" for c in v.get("charges") or []]
+        if cs and not v.get("for_guest") and v["status"] != "not_a_trip" and all(paid.get(c) == {"other"} for c in cs):
+            out.append({"op": "observe", "subject": "paid_trip:" + b["id"], "field": "booking",
+                        "value": {**v, "status": "taken" if v["status"] in ("other_account", "not_found") else v["status"], "for_guest": True,
+                                  "note": "Paid with an authorized user's card"},
+                        "source": {"kind": "statement", "name": "Card transactions"}, "as_of": today.isoformat(), "confidence": "confirmed"})
+    return out
+
+
 def business_cards(led):
     """The cards whose travel may be somebody else's: what the person said about the card, else the issuer's own kind."""
     import fpfacts
@@ -143,7 +161,7 @@ def charges(led, txns, today):
     """Hotels and flights paid with money and not looked up yet. Left out: what came back, the fees and extras of trips
     paid with points, and small amounts."""
     start = str(led["_meta"]["setup"].get("history_from") or "")
-    rows = [(t, kind_of(t)) for t in txns if t["kind"] in ("purchase", "refund") and not t.get("pending") and start <= t["date"] <= today.isoformat()]
+    rows = [(t, kind_of(t)) for t in txns if t["kind"] in ("purchase", "refund") and t.get("paid_by") != "other" and not t.get("pending") and start <= t["date"] <= today.isoformat()]
     rows = [(t, k) for t, k in rows if k]
     back = [t for t, _ in rows if t["direction"] == "credit"]
     done = {c for b in bookings(led) for c in b.get("charges", [])}
@@ -223,7 +241,7 @@ def stays(led, txns, today):
                 continue
             words = set(re.findall(r"[a-z]{5,}", name.lower()))
             words = words - GENERIC or words
-            near = [t for t in txns if t["kind"] == "purchase" and t["direction"] == "debit" and t["amount"] >= SMALL
+            near = [t for t in txns if t["kind"] == "purchase" and t.get("paid_by") != "other" and t["direction"] == "debit" and t["amount"] >= SMALL
                     and start - dt.timedelta(days=60) <= _day(t["date"]) <= end + dt.timedelta(days=4)
                     and any(w[:7] in _name(t).lower() for w in words) and (kind_of(t) == "hotel" or _day(t["date"]) >= start)]
             top = max(near, key=lambda t: t["amount"], default=None)

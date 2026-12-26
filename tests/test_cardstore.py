@@ -66,6 +66,17 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual((again["new_rows"], len(d["documents"]), len(d["transactions"])), (0, 1, 1))
         self.assertEqual(d["transactions"][0]["merchant"], "EXAMPLE*TRAVEL FLIGHT")
 
+    def test_an_authorized_users_payments_are_not_the_persons(self):
+        cols = dict(date="Date", description="Description", amount="Amount")
+        raw = "Date,Description,Amount,Name on Card\n2026-01-03,Example Air,-12.56,Ann Example\n2026-01-04,Example Air,-20.00,Bo Example\n2026-01-05,Fee,-5.00,\n"
+        with self.assertRaisesRegex(ValueError, "Name on Card"):
+            self.add(raw, row_count=3)
+        with self.assertRaisesRegex(ValueError, "Bo Example"):
+            self.add(raw, row_count=3, columns={**cols, "cardholder": "Name on Card"}, own=["Ann Example"])
+        self.add(raw, row_count=3, columns={**cols, "cardholder": "Name on Card"}, own=["Ann Example"], others=["Bo Example"])
+        self.assertEqual([t.get("paid_by") for t in self.data()["transactions"]], ["owner", "other", None])
+        self.assertNotIn("Bo Example", json.dumps(self.data()))
+
     def test_overlap_across_years_and_multiplicity(self):
         self.add(HEADER + CHARGE * 2, row_count=2)
         self.add(HEADER + CHARGE * 2 + "2026-02-01,Annual fee,-80\n", row_count=3, to="2026-02-28")

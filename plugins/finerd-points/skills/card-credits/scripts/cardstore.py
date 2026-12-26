@@ -117,6 +117,26 @@ def parse_date(s, fmt):
     return datetime.strptime(s.strip(), fmt).date().isoformat()
 
 
+HOLDER = re.compile(r"(?i)name on card|card ?(member|holder)|authori[sz]ed user|^card$|^card (number|no\.?|last)|last (4|four)")
+
+
+def check_holders(rows, headers, spec):
+    """A file that names several cards or cardholders says who paid. Their trips are not this person's, so the file is
+    not read until the column is mapped and the person's own name or card endings are given."""
+    mapped, own = spec.get("columns", {}).get("cardholder"), spec.get("own")
+    names = lambda h: sorted({row[h].strip() for row in rows if (row.get(h) or "").strip()})
+    if mapped:
+        others = spec.get("others") or []
+        require(isinstance(own, list) and own and isinstance(others, list) and not set(own) & set(others),
+                f"Give in `own` which values of «{mapped}» are the person's own")
+        left = [n for n in names(mapped) if n not in own and n not in others]
+        require(not left, f"«{mapped}» also names {', '.join(left)}: list each in `own` or in `others`")
+        return
+    several = [h for h in headers if HOLDER.search(h.strip()) and len(names(h)) > 1]
+    require(not several, f"The file names more than one card or cardholder in {', '.join(f'«{h}»' for h in several)}: map `cardholder` "
+                         "to the column with the name (else the card ending) and sort its values into `own` (the person's) and `others`")
+
+
 def csv_rows(raw, spec):
     reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""))
     headers = reader.fieldnames or []
@@ -128,8 +148,10 @@ def csv_rows(raw, spec):
     require({"date", "description"} <= cols.keys() and set(cols.values()) <= set(headers),
             "Check the CSV column mapping")
     require(split or spec["negative_is"] in ("credit", "debit"), "Verify the sign of a known purchase")
-    for row in reader:
-        require(None not in row and None not in row.values(), "Malformed CSV row")
+    lines = [(reader.line_num, row) for row in reader]
+    require(all(None not in row and None not in row.values() for _, row in lines), "Malformed CSV row")
+    check_holders([row for _, row in lines], headers, spec)
+    for line, row in lines:
         r = {k: row[v].strip() for k, v in cols.items()}
         for name in ("date", "posted_date"):
             if r.get(name):
@@ -142,7 +164,9 @@ def csv_rows(raw, spec):
             r["amount"] = money(r["amount"]) * (1 if spec["negative_is"] == "debit" else -1)
         if "status" in r:
             r["status"] = r["status"].lower()
-        yield reader.line_num, r
+        if r.get("cardholder"):
+            r["paid_by"] = "owner" if r["cardholder"] in spec["own"] else "other"
+        yield line, r
 
 
 def pdf_rows(raw, spec):
@@ -182,7 +206,9 @@ def normalize(r, cid, currency, ref):
     posted = r.get("posted_date") or None
     if posted:
         span(posted, posted)
-    return dict(id=digest((cid + ref).encode())[:24], account_id="card:" + cid, date=r["date"],
+    # whose card paid, never the other person's name
+    who = {"paid_by": r["paid_by"]} if r.get("paid_by") in ("owner", "other") else {}
+    return dict(who, id=digest((cid + ref).encode())[:24], account_id="card:" + cid, date=r["date"],
                 posted_date=posted, description=desc, merchant=fl.clean_text(r.get("merchant")) or None,
                 currency=currency, direction=direction, amount=float(abs(amt)), kind=kind, category=None,
                 pending=status == "pending", reversal_of=None, reversal_hint=bool(nz.REVERSAL_RE.search(desc)),
@@ -303,16 +329,19 @@ def summarize(d):
 
 
 def fill_merchants(d, raw, spec, doc):
-    """The same file read again with its merchant column mapped: only sellers missing until now are added."""
-    if not spec.get("columns", {}).get("merchant"):
+    """The same file read again with its merchant or cardholder column mapped: only what was missing until now is added."""
+    if not {"merchant", "cardholder"} & set(spec.get("columns", {})):
         return False
     require(spec["row_count"] == doc["count"], "Different row count on reimport")
     by_line = {f"{doc['id']}:{line}": normalize(r, d["card"], doc["currency"], f"{doc['id']}:{line}") for line, r in csv_rows(raw, spec)}
     changed = False
     for t in d["transactions"]:
         new = next((by_line[e] for e in t["evidence"] if e in by_line), None)
-        if new and new["merchant"] and not t["merchant"] and (new["date"], new["amount"]) == (t["date"], t["amount"]):
-            t["merchant"], changed = new["merchant"], True
+        if not new or (new["date"], new["amount"]) != (t["date"], t["amount"]):
+            continue
+        for k in ("merchant", "paid_by"):
+            if new.get(k) and not t.get(k):
+                t[k], changed = new[k], True
     return changed
 
 

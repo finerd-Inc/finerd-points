@@ -770,6 +770,8 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
             "program history and may be the day the award was given, so the trip may stand in the wrong year.", r["id"], find="booked")
     priced = {p["trip"]: p for p in lk.prices(led, today)["trips"]}
     paid = lk.charges(led, txns, today)  # also when every trip has its price: a price set before they are read may be of the wrong level
+    if lk.by_others(led, txns, today):
+        add("paid", "Trips paid with an authorized user's card are still recorded as the person's own.", "others-card", find="propose")
     if any(lk.LOW_COST.search(c["merchant"]) for c in paid if c["kind"] == "flight"):
         add("paid", "Flights with low-cost airlines are not recorded yet.", "low-cost", find="propose")
     if paid:

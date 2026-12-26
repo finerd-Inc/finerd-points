@@ -73,6 +73,13 @@ and other observations in the ledger as usual. Never put the originals in a ledg
   Statements & Documents → the next year → Credit Card Year-end Summary. Import it as a `statement` from January 1 to December 31 with
   its transactions as `rows`, `opening` 0 and `closing` the «Total spent». It has no payments. Bilt exports a year from the wallet's activity list; map
   `merchant` to its «Raw Merchant Name», which tells a flight from a hotel at Booking.com and points from a stay at Hilton. IHG and Hilton show the last 12 months.
+- Whose card paid: authorized users and employees have their own card on the same account, and their trips say nothing about this person. Map `cardholder` to the
+  column that names them (Bilt «Name on Card», Amex «Card Member»; where there is only a card ending, that one) and sort its values into `own` (the person's)
+  and `others`: "columns":{…,"cardholder":"Name on Card"},"own":["<the person>"],"others":["<another name>"]. The import stops while a file names several and this is missing. Only `paid_by`
+  owner or other is saved, never the other name. For a file imported before, import the same file again with this mapping.
+  Reading the table on the page instead of a file loses this: prefer the file. Chase cards of a person and Bank of America do not name the payer. There, look
+  for an authorized user in the bank's emails («added an authorized user») and in the fees for an additional card; if there is one, use the site's filter by user. A card with everyday purchases in another
+  country on days when the person's other cards pay at home is also in somebody else's hands.
 - Use ISO dates for the inclusive range. Match date format, currency and sign to a known purchase.
   CSV uses UTF-8. Optional column keys are posted_date, merchant, site_id, currency and status
   (posted/pending). Map debit and credit instead of amount for split-column exports. Map only a

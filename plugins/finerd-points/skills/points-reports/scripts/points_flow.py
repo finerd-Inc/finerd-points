@@ -478,7 +478,7 @@ def main():
     bought, trips = purchases(led, txns, today), missing_trips(led, today)
     if a.action == "propose":
         import lookups
-        res = {"proposals": bought["proposals"] + missing_fees(led, txns, today) + trip_proposals(trips) + lookups.low_cost(led, txns, today) + lookups.prices(led, today)["operations"],
+        res = {"proposals": bought["proposals"] + missing_fees(led, txns, today) + trip_proposals(trips) + lookups.by_others(led, txns, today) + lookups.low_cost(led, txns, today) + lookups.prices(led, today)["operations"],
                "questions": [p for p in bought["problems"] if p["why"] != "not a cost yet"]
                + [{"why": "booking date unknown", **t} for t in trips if not _iso(t["date"])]}
     else:

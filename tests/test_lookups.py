@@ -116,6 +116,18 @@ class PaidFlights(unittest.TestCase):
         self.assertEqual([c["amount"] for c in lk.charges(led, txns, TODAY)], [900.0])
         self.assertEqual(lk.profile(led)["flights"]["short"]["cabin"], "economy")
 
+    def test_an_authorized_users_trips_are_not_the_persons(self):
+        led = ledger()
+        txns = [{**charge("2026-02-01", 80.5, "RYANAIR LTD"), "paid_by": "other"}, {**charge("2026-02-02", 90.0, "RYANAIR LTD", "t2"), "paid_by": "owner"}]
+        self.assertEqual([c["amount"] for c in lk.charges(led, txns, TODAY)], [90.0])
+        apply(led, [paid("a", kind="flight", cabin="economy", hours=2, price=80.5, name="Ryanair", charges=["2026-02-01 80.50"]),
+                    paid("b", kind="flight", status="other_account", name="Example Air", charges=["2026-02-01 80.50"], note="own page")])
+        self.assertEqual(lk.profile(led)["flights"]["short"]["flights"], 1)
+        apply(led, lk.by_others(led, txns, TODAY))
+        self.assertEqual(lk.profile(led)["flights"], {})
+        self.assertEqual({b["status"] for b in lk.bookings(led)}, {"taken"})
+        self.assertEqual(lk.by_others(led, txns, TODAY), [])
+
     def test_travel_on_a_business_card_may_be_an_employees(self):
         led = ledger([{"op": "add_inventory", "id": "work", "kind": "card", "label": "Work", "person": "me"},
                       {"op": "add_card", "id": "work", "person": "me", "nickname": "Work", "segment": "business"}])
