@@ -773,6 +773,14 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
         add("paid", f"{len(paid)} hotel and flight charge{'s are' if len(paid) != 1 else ' is'} not looked up, so what you usually book with money is known only in part.",
             "trips", find="paid", sites=lk.booking_sites(paid))
     lost = lk.not_found(led)
+    for name, rows in lk.large_lost(lost).items():  # too large to leave as a line in a list: the person knows what it was
+        text = [f"${float(c.split()[1]):,.2f} on {_date_words(c[:10])}" for c in rows]
+        text = " and ".join(filter(None, [", ".join(text[:-1]), text[-1]]))
+        add("lost", f"{names.clean(name)}: {text}, and no trip was found behind it.", re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-"),
+            f"You paid {names.clean(name)} {text}. No email, calendar entry or bookings page of yours says what it was. What was it?",
+            options=["My own trip", "For my partner or family", "For friends or work", "Not a trip"], worth=sum(float(c.split()[1]) for c in rows) / 100,
+            why="It is a large payment. If it was a trip, it shows what you book with your own money; if somebody else travelled, it must not.")
+        lost = [b for b in lost if b.get("name") != name]
     if lost:
         what = ", ".join(sorted({names.clean(b.get("name") or b["charges"][0]) for b in lost}))
         add("paid", f"The trip behind these charges was not found: {what}. They are left out of what you usually book.", "not-found")

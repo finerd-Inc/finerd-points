@@ -26,7 +26,9 @@ before you price anything: the step stays open until `charges` is empty, even wh
    - a receipt attached to the email, when its text does not name the cabin. Ask before you download it;
    - the program histories: a hotel or an airline there names the seller, and often the city or the dates;
    - the bookings page: the bank's travel portal (Amex Travel, Chase Travel, Bilt Travel), the airline's own account, Booking.com, Airbnb. Open the
-     portal's trips while you are signed in to that bank, and ask for all the other sign-ins once, together.
+     portal's trips while you are signed in to that bank, and ask for all the other sign-ins once, together. Each sign-in at a bank shows only its own bookings: read
+     the past and the cancelled trips under every one. The total on the receipt includes what is still due at the hotel. A trips list that does not load
+     after a second try shows nothing: leave the charge open, it is not proof of somebody else's account.
 3. The cabin comes from the ticket. A fare that no better cabin could have (an 8-hour flight for 220) shows economy too: confidence `likely`, and say so in `note`.
    - paid with the person's card, and the seller's own bookings page of the person (signed in, past and cancelled trips too) does not show it: it was
      booked in somebody else's account. `status` `other_account`, its `charges`, the seller as `name`, in `note` whose page you read. See `others`.
@@ -170,5 +172,6 @@ Record the answer with `source.kind` `person`, then:
   `add_inventory` for each of their programs and cards (the question names the ones found), and collect them like the first person's, all sign-ins at once. «Later» or «no» is
   recorded as said: the report stays marked as incomplete and the question is not repeated.
 - `connect:somebody`: a partner is added as in `others`, then connected or not. Friends or work: the answer settles it.
+- `lost`: a large payment without a trip. Record the booking again with what the answer says (`taken`, `for_guest`, `other_account`, `not_a_trip`).
 - `purchase`, `trip`, `stay`: record the cost or trip the answer describes, with the right `person`.
 Then build the report again and look at `next`.

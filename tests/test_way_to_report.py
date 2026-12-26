@@ -266,6 +266,17 @@ class Answers(Folder):
         kinds = {m["id"] for m in page()["page"]["missing"]}
         self.assertFalse(kinds & {"paid:trips", "cabin:overnight:business"}, kinds)
 
+    def test_a_large_payment_without_a_trip_becomes_one_question(self):
+        def lost(i, name, charge):
+            return says(f"paid_trip:{i}", "booking", {"kind": "hotel", "status": "not_found", "name": name, "charges": [charge], "note": "email, calendar"})
+        led = ledger(HYATT, [lost("a", "Hotel Example", "2026-02-02 900.00"), lost("b", "Hotel Example", "2026-02-09 400.00"), lost("c", "Small Inn", "2026-03-03 90.00")])
+        got = {m["id"]: m for m in report.build(led, TODAY)["page"]["missing"]}
+        q = got["lost:hotel-example"]
+        self.assertIn("$900.00 on Feb 2, 2026 and $400.00 on Feb 9, 2026", q["ask"])
+        self.assertIn("Small Inn", got["paid:not-found"]["text"])
+        self.assertNotIn("Hotel Example", got["paid:not-found"]["text"])
+        self.assertIsNone(got["paid:not-found"]["ask"])
+
     def test_what_is_found_about_a_partner_is_shown_and_asks_for_the_rest(self):
         led = ledger(HYATT, [says("question:others:search", "looked", ["email"]),
                              {"op": "add_person", "id": "p2", "name": "Ann", "consent": {"given": False, "found_in": ["email"]}},

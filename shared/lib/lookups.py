@@ -289,6 +289,15 @@ def low_cost(led, txns, today):
     return list({o["subject"]: o for o in out}.values())  # the same airline, day and amount twice is settled by one
 
 
+def large_lost(lost, least=1000):
+    """Payments without a trip that are worth one question: {seller: [charges]}, a thousand or more at one seller."""
+    by = {}
+    for b in lost:
+        if b.get("name"):
+            by.setdefault(b["name"], []).extend(b["charges"])
+    return {n: sorted(cs) for n, cs in by.items() if sum(float(c.split()[1]) for c in cs) >= least}
+
+
 def not_found(led):
     """Bookings whose charges were searched everywhere without finding the trip."""
     return [b for b in bookings(led) if b["status"] == "not_found"]
