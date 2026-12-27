@@ -35,6 +35,8 @@ CARD = {"catalog_ref": ID, "segment": ID, "rewards": ID, "opened_on": DATE, "hel
 SECTIONS = {
     "programs": ("Programs", {"ref": ID, "program": ID, "name": TEXT, "unit": TEXT}, ("ref", "program", "name", "unit")),
     "balances": ("Balances, status and dates of these programs", {"account": ID, "what": ID, "value": ANY, "unit": TEXT, "as_of": DATE}, ("account", "what", "value", "as_of")),
+    "histories": ("How far the points history of each program was read", {"account": ID, "state": ID, "from": DATE, "to": DATE}, ("account", "state")),
+    "points_out": ("Points that left an account", {"account": ID, "date": DATE, "points": INT, "kind": ID}, ("account", "date", "points", "kind")),
     "awards": ("Free nights and other awards not used yet", {"account": ID, "ref": ID, "type": TEXT, "issued_on": DATE, "expires_on": DATE, "value_cap": ANY},
                ("account", "ref", "type")),
     "trips": ("Trips paid with points or awards", {"ref": ID, "program": ID, **TRIP}, ("ref", "program", "booked_on", "points", "fees", "status")),
@@ -44,6 +46,7 @@ SECTIONS = {
     "benefits": ("Card benefits used", {"card": ID, "benefit": ID, "name": TEXT, "period": TEXT, "what": ID, "value": ANY, "of": NUM, "until": DATE},
                  ("card", "benefit", "period", "what", "value")),
 }
+LATER = {"histories", "points_out"}  # files made before 28 December 2026 do not have them
 HEAD = {"format": TEXT, "made_on": DATE, "from": DATE, "currency": TEXT, "ledger": ID, "not_read": None}
 LEFT_OUT = ("card transactions and shops", "how much was spent on any card", "cash back", "trips paid with money", "how many points each purchase or stay earned",
             "names, card numbers, member numbers and booking numbers")
@@ -85,7 +88,7 @@ def check(doc):
         return fl.is_date(v) if kind == DATE else bool(fl.ID_RE.match(v)) if kind == ID else "\n" not in v
     if not isinstance(doc, dict) or doc.get("format") != FORMAT:
         refuse(f"its format is not {FORMAT}")
-    if set(doc) != set(HEAD) | set(SECTIONS):
+    if set(doc) | LATER != set(HEAD) | set(SECTIONS):
         refuse("its parts are " + ", ".join(sorted(map(str, set(doc) ^ (set(HEAD) | set(SECTIONS))))[:5]) + " more or less than they should be")
     for k, kind in HEAD.items():
         if kind and not fits(kind, doc[k]):
@@ -93,7 +96,7 @@ def check(doc):
     if not isinstance(doc["not_read"], list) or not all(fits(TEXT, x) for x in doc["not_read"]):
         refuse("not_read is a list of short texts")
     for name, (_, may, must) in SECTIONS.items():
-        rows = doc[name]
+        rows = doc.get(name, [])
         if not isinstance(rows, list) or len(rows) > ROWS:
             refuse(f"{name} is not a list")
         for r in rows:
@@ -103,7 +106,7 @@ def check(doc):
                 if not fits(may[k], v):
                     refuse(f"{k} in {name} is not readable")
     accounts, cards = {r["ref"] for r in doc["programs"]}, {r["ref"] for r in doc["cards"]}
-    if any(r["account"] not in accounts for r in doc["balances"] + doc["awards"]) or any(r["card"] not in cards for r in doc["annual_fees"] + doc["benefits"]):
+    if any(r["account"] not in accounts for r in doc["balances"] + doc["awards"] + doc.get("histories", []) + doc.get("points_out", [])) or any(r["card"] not in cards for r in doc["annual_fees"] + doc["benefits"]):
         refuse("a row names a program or card that is not in the file")
     return doc
 
@@ -141,6 +144,7 @@ def export(led, catalog, accounts, txns, today, unread=()):
     import credits as crd
     import lookups as lk
     import points_flow as pf
+    import progress as pg
     import report_data as rd
     names = rd.Names(led, catalog)
     me, start = names.owner, str(led["_meta"]["setup"].get("history_from") or f"{today.year - 1}-01-01")
@@ -166,11 +170,18 @@ def export(led, catalog, accounts, txns, today, unread=()):
     doc = {"format": FORMAT, "made_on": today.isoformat(), "from": start, "currency": report, "ledger": _ref(led, "ledger"),
            "not_read": [plain(x, "a program") for x in unread], **{s: [] for s in SECTIONS}}
     rules = (catalog.get("status") or {}).get("programs", {})
+    gone, links = pf.histories(led), pg._links(led)[0]
     mine = [a for a in led["accounts"] if a["person"] == me and names.key(a["program"]) not in names.cash]
     for a in mine:
         ref = _ref(led, a["id"])
         doc["programs"].append(row("programs", {"ref": ref, "program": a["program"], "name": names.program(a["program"]), "unit": a["unit"]}))
         doc["balances"] += [row("balances", {"account": ref, "unit": a["unit"] if x["what"] == "balance" else None, **x}) for x in _program_facts(led, a, rules.get(a["program"]))]
+        h = pg._history(links.get(a["id"], []), start)
+        doc["histories"].append(row("histories", {"account": ref, "state": h["state"], "from": h.get("from"), "to": h.get("to")}))
+        for x in pf.account_rows(gone.get(a["id"], [])):
+            if x["points"] < 0 and fl.is_date(x["date"]) and start <= x["date"] <= today.isoformat():  # no text: at a bank it can name a shop
+                kind = ("transfer" if x["type"] == "transfer_out" or pf.MOVED.search(x["text"]) else "booking" if x["type"] in pf.AWARD_TYPES or pf.PORTAL.search(x["text"]) else "other")
+                doc["points_out"].append(row("points_out", {"account": ref, "date": x["date"], "points": round(-x["points"]), "kind": kind}))
         for c in led["certificates"]:
             state, until = (fl.current(led, f"certificate:{c['id']}", f) for f in ("state", "expires_on"))
             until = until["value"] if until else c.get("expires_on")
@@ -313,7 +324,7 @@ def merge(led, doc, person="p2", name=None, today=None, txns=()):
         ops.append({"op": "add_person", "id": person, "name": name, "consent": {"given": True, "on": day, "by": "file"}})
     elif not (who.get("consent") or {}).get("given"):
         ops.append({"op": "connect_person", "person": person, "on": day, "by": "file"})
-    summary = {"added": {}, "completed": [], "already_here": [], "no_longer_in_the_file": [], "price_unknown": [], "not_read_there": doc["not_read"]}
+    summary = {"added": {}, "completed": [], "already_here": [], "no_longer_in_the_file": [], "price_unknown": [], "not_read_there": doc["not_read"], "history_not_stated": "histories" not in doc}
     obs, source = fl.active_observations(led), {"kind": "import", "name": "The person's own points file"}
 
     def new(kind, op, fields):
@@ -388,6 +399,11 @@ def merge(led, doc, person="p2", name=None, today=None, txns=()):
         complete("redemptions", old, fields)
     gone += [f"{r.get('description') or 'Trip'} ({r['booked_on']})" for r in pool if r["id"].startswith(f"{person}-r")]
     absent = [f"{r.get('description') or 'Trip'} ({r.get('starts_on') or r['booked_on']})" for r in pool if not r["id"].startswith(f"{person}-r") and r["booked_on"] >= doc["from"]]
+    spent, trips = {r["ref"]: r["program"] for r in doc["programs"]}, [(r["program"], r["points"], r["booked_on"]) for r in doc["trips"]]
+    trips += [(r["program"], r["points"], r["booked_on"]) for r in led["redemptions"] if r["person"] == person]
+    for x in doc.get("points_out", []):
+        if x["kind"] == "booking" and not any(p == spent[x["account"]] and n >= x["points"] and _apart(d, x["date"]) <= 60 for p, n, d in trips):
+            absent.append(f"{x['points']:,} {spent[x['account']]} points spent on {x['date']}")
     for o in obs:  # what this person's own data showed about the other one, before the file came
         v = o["value"] if o["subject"].startswith(f"found:{person}/") and o["field"] == "trace" and isinstance(o["value"], dict) else {}
         if v.get("what") == "account" and v.get("program") and v["program"] not in {r["program"] for r in doc["programs"]}:  # a trip may be one paid with money, which the file leaves out
