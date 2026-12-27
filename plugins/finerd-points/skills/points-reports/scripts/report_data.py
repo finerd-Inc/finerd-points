@@ -835,7 +835,8 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
         said = (o or {}).get("value") or {}
         add("file", f"{who}'s part comes from their own file{' of ' + _date_words(o['as_of']) if o else ''}. It holds no card transactions, so the cash back {who} missed by "
             f"using points cards is not subtracted, and {who}'s own cash back is not added." + (f" Not read there: {'; '.join(names.clean(x) for x in said['not_read'])}." if said.get("not_read") else "")
-            + (f" Price not known: {'; '.join(said['price_unknown'])}." if said.get("price_unknown") else ""), person)
+            + (f" Price not known: {'; '.join(said['price_unknown'])}." if said.get("price_unknown") else "")
+            + (f" Your own data shows more than the file has: {'; '.join(names.clean(x) for x in said['absent'])}. The file is probably incomplete; ask {who} for a newer one." if said.get("absent") else ""), person)
     for r, x in lk.twice(led):
         what = f"{names.clean(r.get('description') or 'A trip')}, {_date_words(r.get('starts_on') or r['booked_on'])}"
         who, other = names.player[r["person"]], names.player[x["person"]]

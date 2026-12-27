@@ -387,6 +387,11 @@ def merge(led, doc, person="p2", name=None, today=None, txns=()):
             fields.pop("description", None)
         complete("redemptions", old, fields)
     gone += [f"{r.get('description') or 'Trip'} ({r['booked_on']})" for r in pool if r["id"].startswith(f"{person}-r")]
+    absent = [f"{r.get('description') or 'Trip'} ({r.get('starts_on') or r['booked_on']})" for r in pool if not r["id"].startswith(f"{person}-r") and r["booked_on"] >= doc["from"]]
+    for o in obs:  # what this person's own data showed about the other one, before the file came
+        v = o["value"] if o["subject"].startswith(f"found:{person}/") and o["field"] == "trace" and isinstance(o["value"], dict) else {}
+        if v.get("what") == "account" and v.get("program") and v["program"] not in {r["program"] for r in doc["programs"]}:  # a trip may be one paid with money, which the file leaves out
+            absent.append(fl.clean_text(v["text"], LIMIT))
 
     pool = [c for c in led["cards"] if c.get("person") == person]
     given = {c.get("catalog_ref"): c for c in led["cards"] if c.get("person") != person and (fl.current(led, f"card:{c['id']}", "other_users", obs) or {}).get("value") is True}
@@ -459,8 +464,9 @@ def merge(led, doc, person="p2", name=None, today=None, txns=()):
             summary["price_unknown"].append(f"{words} on {r['date']}: the exchange rate is missing")
             continue
         new("add_cost", f"{person}-{r['ref']}", {"currency": report, **fields})
-    summary["no_longer_in_the_file"] = gone
-    note = {"from": doc["from"], "not_read": [fl.clean_text(x, 80) for x in doc["not_read"]], "price_unknown": summary["price_unknown"]}
+    absent += [f"{c.get('description') or 'Points bought'} ({c['date']})" for c in pool if c.get("person") == person and not c["id"].startswith(f"{person}-r") and c["date"] >= doc["from"]]
+    summary["no_longer_in_the_file"], summary["known_here_not_in_the_file"] = gone, absent
+    note = {"from": doc["from"], "not_read": [fl.clean_text(x, 80) for x in doc["not_read"]], "price_unknown": summary["price_unknown"], **({"absent": absent} if absent else {})}
     say(f"file:{person}", "taken", note)
     return ops, {k: v for k, v in summary.items() if v}
 
@@ -469,6 +475,7 @@ def merge(led, doc, person="p2", name=None, today=None, txns=()):
 
 def main(argv=None):
     import cardstore
+    import progress as pg
     import report
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -494,11 +501,15 @@ def main(argv=None):
         built = report.build(led, today, cardstore.local_inputs(led, folder / "ledger.json", []))["progress"]
         labels = {"history": "history", "awards": "awards", "transactions": "credits and fees"}
         unread = [f"{i['label']}: {', '.join(labels.get(p, p) for p in i['parts'])}" for i in built["left"]]
-        doc = export(view, report.ff.load_catalog(), accounts, txns, today, unread)
+        aside = [f"{i['label']}: {', '.join(pg.PART_WORDS[k] for k, v in i['parts'].items() if v['state'] == 'skipped')} (skipped)"
+                 for i in built["items"] if any(v["state"] == "skipped" for v in i["parts"].values())]
+        doc = export(view, report.ff.load_catalog(), accounts, txns, today, unread + aside)
         out = Path(a.out).expanduser() if a.out else folder / "reports" / f"points-file-for-partner-{today}.html"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(page(doc), encoding="utf-8")
         res = {"file": str(out), "in_the_file": {s: len(doc[s]) for s in SECTIONS}, "not_in_the_file": list(LEFT_OUT)}
+        if aside:  # a skip made to get to the end is not the person's wish: the other report would miss it silently
+            res["skipped"] = aside
         if built["next"]["step"] in ("inventory", "read", "decide", "look_up"):
             res["finish_first"] = {"step": built["next"]["step"], "left": unread}
         print(json.dumps(res, ensure_ascii=False, indent=1))
