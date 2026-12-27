@@ -77,8 +77,8 @@ build the report. The person signs in and answers; they never have to ask what i
    folder of their own, propose it; if the conversation runs in a folder the app made for it (under
    `Documents/Codex/<date>/`), the next one will not find the ledger, so ask them to open their ledger
    folder with File → Open Folder… (creating it first) and set up there. If they say that
-   they have a ledger in another folder, open that one. The time zone and currency come from the computer and the
-   person's accounts; do not ask. Asking for the setup or the report approves creating the folder and an empty ledger:
+   they have a ledger in another folder, open that one. The time zone comes from the computer. The currency is the one the person
+   named, else the currency of their cards, never of the place they are in: American cards mean USD, also in Madrid. Before any card is known, take USD. Do not ask. Asking for the setup or the report approves creating the folder and an empty ledger:
    `ledger.py setup --folder <folder> --name <first name> --timezone <tz> --currency <cur>`.
    In a chat: ask for access to that folder, create `bin/`, `work/`, `journal/`, `backups/`, `locks/` and
    `reports/` in it, deliver `scripts/fp_commit.sh` as `bin/commit`, check its hash against

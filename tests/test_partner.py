@@ -1,7 +1,9 @@
 """Two people, two computers: the file one sends holds points and benefits only, and adding it counts nothing twice.
 Everybody and everything here is made up. python3 -m unittest discover -s tests"""
+import contextlib
 import datetime as dt
 import html
+import io
 import json
 import sys
 import unittest
@@ -204,6 +206,29 @@ class TwoPeople(Folder):
         said = next(m["text"] for m in built["page"]["missing"] if m["kind"] == "file")
         self.assertIn("no card transactions", said)
         self.assertIn("Sample Air", said)
+
+    def test_what_is_known_here_and_not_in_the_file_is_named(self):
+        """A real file came with no trips and «everything read», while the receiver's own data showed three of them."""
+        adam = ledger(HYATT, [FOUND, trip("known", person="p2", booked_on="2026-10-02", points=70000, description="Sample Cliffs", starts_on="2027-02-01", ends_on="2027-02-04"),
+                              trip("early", person="p2", booked_on="2024-10-02", points=5000, starts_on="2024-11-01", ends_on="2024-11-02"), bought("topup", "p2", 310.0, "2026-11-02", description="Points for Bea"),
+                              {**says("found:p2/air", "trace", {"what": "account", "text": "Sample Air family account", "program": "sample-air"}), "person": "p2"}])
+        doc = self.file(self.bea())
+        _, summary = self.add(adam, doc)
+        self.assertEqual(summary["known_here_not_in_the_file"], ["Sample Cliffs (2027-02-01)", "Sample Air family account", "Points for … (2026-11-02)".replace("…", "Bea")])
+        text = next(m["text"] for m in report.build(adam, TODAY, cs.local_inputs(adam, self.root / "none.json", []))["page"]["missing"] if m["kind"] == "file")
+        self.assertIn("Sample Cliffs (2027-02-01)", text)
+        self.assertIn("ask Player 2 for a newer one", text)
+        self.assertNotIn("Bea", text)
+        self.assertEqual(partner.merge(adam, doc, today=TODAY)[0], [])
+
+    def test_a_skipped_part_is_named_in_the_file(self):
+        led = ledger(HYATT, [says("inventory:hyatt", "skip", ["history", "awards"])])
+        (self.root / "ledger.json").write_text(json.dumps(led), encoding="utf-8")
+        out = self.root / "f.html"
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            partner.main(["export", "--folder", str(self.root), "--out", str(out), "--today", TODAY.isoformat()])
+        self.assertTrue(any("history, awards (skipped)" in x for x in partner.read(out)["not_read"]), partner.read(out)["not_read"])
+        self.assertIn("history, awards (skipped)", json.loads(said.getvalue())["skipped"][0])
 
     def test_a_person_collected_here_or_the_own_file_is_refused(self):
         hers = self.bea()
