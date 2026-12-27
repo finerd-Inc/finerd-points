@@ -127,6 +127,12 @@ Record per card and year `card:<id>` `redeemed_value_<year>`: what was redeemed,
 - Chase: the saved transactions; a redemption on a cash-back card is booked as `Statement Credit Adjustment` and is counted by itself.
 - Another bank: its yearly rewards summary, else the credits in the transactions.
 
+## `closed`: a yearly fee that did not come
+A card's yearly fee was due and its transactions reach two weeks past that day without it. Look before you ask: the bank's list of cards, the last statements
+(a balance paid off, a fee charged and given back), emails about closing the account or changing it to another card. A partner's card that came by file is asked
+about at once. A closed card: observe `card:<id>` `closed` true; when a page or an email gives the day, amend `closed_on` instead. Never guess the day. The report
+then offers none of its credits, no next fee and no goals, and keeps what was used. Still open: find the fee, or answer `question:closed:<id>:<year>` with why there was none.
+
 ## `hidden_card`: a card no sign-in has shown
 Points arrive every month from a card that is not in the ledger. The bank has it under another sign-in: a second profile, often
 the business one. The email shows a second address the bank writes to. Put it in the one sign-in message («Chase, with your

@@ -634,6 +634,36 @@ def without_unused(led):
     return {**led, **{k: [x for x in led.get(k, []) if x["id"] not in gone] for k in ("inventory", "accounts", "cards")}}
 
 
+def _period_start(key):
+    """The first day of a credit's period: 2026-07, 2026-Q3, 2026-H2, 2026, CY2026-05-11; None for anything else."""
+    m = re.fullmatch(r"(?:CY)?(20\d\d)(?:-(?:(\d\d)(?:-(\d\d))?|Q([1-4])|H([12])))?", key)
+    if not m:
+        return None
+    month = m[2] or f"{int(m[4]) * 3 - 2 if m[4] else int(m[5]) * 6 - 5 if m[5] else 1:02d}"
+    return f"{m[1]}-{month}-{m[3] or '01'}"
+
+
+def with_closed(led, txns=()):
+    """The ledger with a `closed_on` for every card that is known to be closed (`card:<id>` `closed`) without its day: the last
+    day the card surely was open, seen from its fees, its transactions and the credits it still gave. Only for reading, never saved."""
+    obs = active_observations(led)
+    said = {o["subject"][5:] for o in obs if o["field"] == "closed" and o["subject"].startswith("card:")}
+    shut = {i for i in said if current(led, f"card:{i}", "closed", obs)["value"] is True}
+    if not any(c["id"] in shut and not c.get("closed_on") for c in led["cards"]):
+        return led
+
+    def last(c):
+        days = [x["date"] for x in led["costs"] if x["kind"] == "annual_fee" and x.get("card") == c["id"]]
+        account = (c.get("finance_link") or {}).get("account_id")
+        days += [t["date"] for t in txns if account and t["account_id"] == account]
+        for o in obs:
+            part = o["subject"].split("/")
+            if part[0] == f"benefit:{c['id']}" and len(part) == 3 and o["field"] in ("used_amount", "credited") and o["value"]:
+                days.append(_period_start(part[2]) or "")
+        return max(days, default="") or c.get("opened_on") or c.get("held_from") or f"{led['_meta']['setup'].get('history_from') or '2000-01-01'}"
+    return {**led, "cards": [{**c, "closed_on": last(c)} if c["id"] in shut and not c.get("closed_on") else c for c in led["cards"]]}
+
+
 def by_file(led):
     """People who collect on their own computer and sent a file (`partner.py`): nothing of theirs is read or asked about here."""
     return {p["id"] for p in led.get("people", []) if (p.get("consent") or {}).get("by") == "file"}

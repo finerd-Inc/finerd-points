@@ -230,6 +230,40 @@ class Page(unittest.TestCase):
         self.assertEqual((night["sams"]["taken"], night["sams"]["used"], night["sams"]["nights"]), (True, 200, 3))  # one of three nights of a stay paid mostly with points
         self.assertEqual((night["hy"]["taken"], night["hy"]["used"], night["hy"]["nights"]), (True, 180, 1))  # a stay paid with the night alone comes first
 
+    def test_a_closed_card_offers_nothing_and_keeps_what_was_used(self):
+        """A card closed on an unknown day still showed $424 of credits to use and asked for nothing about its missing fee."""
+        def shut(led):
+            put(led, [{"op": "observe", "subject": "benefit:gold/resy-credit/2026-H1", "field": "used_amount", "value": 50, "unit": "USD",
+                       "source": {"kind": "person"}, "as_of": "2026-11-15", "confidence": "confirmed"},
+                      {"op": "observe", "subject": "card:gold", "field": "closed", "value": True, "source": {"kind": "person"}, "as_of": "2026-11-15", "confidence": "confirmed"}])
+        before, d = page_data(), page_data(change=shut)
+        gold = [r for r in d["records"] if r["card"] == "gold" and r["year"] == 2026 and not r.get("estimate")]
+        self.assertGreater(sum(r["open"] for r in before["records"] if r["card"] == "gold"), 0)
+        self.assertEqual((sum(r["open"] for r in gold), sum(r["used"] for r in gold)), (0, 50))
+        self.assertFalse([r for r in gold if r.get("also")])
+        self.assertNotIn("gold", d["renewals"])
+        self.assertIn("<small>Closed</small>", report_page.Page(d).cards(2026, 0))
+        self.assertNotIn("<small>Closed</small>", report_page.Page(before).cards(2026, 0))
+
+    def test_the_last_day_a_closed_card_was_open_is_read_from_what_it_did(self):
+        led = household()
+        put(led, [{"op": "observe", "subject": "card:gold", "field": "closed", "value": True, "source": {"kind": "person"}, "as_of": "2026-11-15", "confidence": "confirmed"}])
+        day = lambda led, txns=(): next(c for c in fl.with_closed(led, txns)["cards"] if c["id"] == "gold").get("closed_on")  # noqa: E731
+        self.assertEqual(day(led), "2026-03-01")  # its last yearly fee; the credit of 2025 is older
+        led["cards"][0]["finance_link"] = {"app": "csv", "account_id": "x"}
+        self.assertEqual(day(led, [{"account_id": "x", "date": "2026-07-04"}]), "2026-07-04")
+        self.assertNotIn("closed_on", next(c for c in led["cards"] if c["id"] == "gold"))  # only for reading
+        for key, first in (("2026-07", "2026-07-01"), ("2026-Q3", "2026-07-01"), ("2026-H2", "2026-07-01"), ("2026", "2026-01-01"), ("CY2026-05-11", "2026-05-11"), ("trip", None)):
+            self.assertEqual(fl._period_start(key), first)
+
+    def test_a_fee_that_did_not_come_is_looked_up_before_it_is_asked(self):
+        led = household()
+        put(led, [{"op": "add_cost", "id": "fee-old", "date": "2025-09-20", "kind": "annual_fee", "amount": 90, "currency": "USD", "card": "shop"}])
+        accounts, txns = transactions(led, SPEND + [("shop", "2026-11-10", 5.0, "debit", "purchase", "Paper")])
+        asked = lambda t: [m for m in rd.build(led, CATALOG, TODAY, accounts, t)["missing"] if m["kind"] == "closed"]  # noqa: E731
+        self.assertEqual([(m["id"], m["find"]) for m in asked(txns)], [("closed:shop:2026", "closed")])
+        self.assertEqual(asked(txns[:-1]), [])  # nothing read past that day: the card is read first
+
     def test_an_empty_ledger_makes_a_page(self):
         led = fl.new_ledger("Robin Example", storage="folder")
         self.assertIn("Financial results", visible(report_page.render(rd.build(led, CATALOG, TODAY))))

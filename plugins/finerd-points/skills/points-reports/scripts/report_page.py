@@ -479,7 +479,7 @@ class Page:
                  + row("Net fee", "After credits &amp; benefits" if records else "No credits on record", f'{used_cell(won, minus=total)}<small>{f"<span data-covered={total}>{won / total * 100:.1f}</span>% covered" if total and won else ""}</small>',
                        lambda c: used_cell(used(c["rows"]), c["id"], minus=c["fee"]))
                  + row("Annual fee", f"Next renewal · {next_years}" if next_years else "Paid", f"<b>{self.cur(total)}</b>",
-                       lambda c: f'<b>{self.cur(c["fee"])}</b><small>{day(renew[c["id"]]) if c["id"] in renew else ""}</small>')
+                       lambda c: f'<b>{self.cur(c["fee"])}</b><small>{"Closed" if c["closed"] and now else day(renew[c["id"]]) if c["id"] in renew else ""}</small>')
                  + row("Credits &amp; benefits used", "Face value", pair(won, self.cur(face(records))), lambda c: pair(used(c["rows"]), self.cur(face(c["rows"])), c["id"])) * bool(records)  # a year with fees only says nothing about credits
                  + f'</tbody><tbody id="creditRows">{body}</tbody></table>') if on else '<p class="note">No annual fees or card credits on record.</p>'
         note = f'<p class="note" id="cardNote">No fees or credits{f" in {period}" if period else ""}: {", ".join(map(whose, idle))}.</p>' if idle else ""

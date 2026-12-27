@@ -204,7 +204,17 @@ def _periods(b, start, horizon_end, anniv, ys, lookback=None):
     return [p for p in per if p[2] >= (lookback or start)]
 
 
+def _of_a_closed_card(entry, shut):
+    """A closed card has nothing left to use. What was used stays, and so do the periods that ended while it was open."""
+    entry["closed_on"] = shut
+    for b in entry["benefits"]:
+        b["periods"] = [{**p, "current": False} for p in b["periods"] if (p["used"] or 0) > EPS or (p["end"] or "9") < shut]
+        _year_to_date(b)
+    entry["benefits"] = [b for b in entry["benefits"] if b["periods"]]
+
+
 def analyze(led, catalog, accounts, txns, today, year, only_card=None):
+    led = fl.with_closed(led, txns)
     txns = keep_recorded_ids(led, txns)
     obs = [o for o in fl.active_observations(led) if o["as_of"] <= today.isoformat()]  # evidence as of today
     ys, ye = dt.date(year, 1, 1), dt.date(year, 12, 31)
@@ -600,6 +610,9 @@ def analyze(led, catalog, accounts, txns, today, year, only_card=None):
             if b.get("shared_group"):
                 shared.setdefault((card.get("person"), b["shared_group"]), []).append((card["id"], bent))
             entry["benefits"].append(bent)
+        shut = card.get("closed_on")
+        if shut and shut <= today.isoformat():
+            _of_a_closed_card(entry, shut)
         result_cards.append(entry)
 
     # One allowance per person for shared benefits (e.g. Amex venue concessions): usage on every

@@ -266,7 +266,7 @@ def card_records(led, catalog, names, accounts, txns, today, years, trip_rows):
                 used = b["year_to_date"]["used"]
                 optional = b.get("cap_only") or b.get("event_like") or b.get("gated")
                 closed = card.get("closed_on")
-                per = [p for p in per if not closed or p["start"] <= closed]
+                per = [p for p in per if not closed or p["start"] <= closed]  # a card of `analyze` has this already; kept for a day in the future
                 if (optional and used <= 0) or (not per and used <= 0):
                     continue
                 face = used if optional else round(sum(p["allowance"] for p in per), 2)
@@ -315,6 +315,10 @@ def _one_line(rec):
 def _with_start(led, card, txns):
     since = None if card.get("opened_on") or card.get("held_from") else lk.held_since(led, card, txns)
     return {**card, "held_from": since[0].isoformat()} if since else card
+
+
+def _shut(card, today):
+    return bool(card.get("closed_on")) and card["closed_on"] <= today.isoformat()
 
 
 def _held(card, year, today):
@@ -387,7 +391,7 @@ def _also(led, catalog, names, analyzed, rec, today, year, phone):
     covered = {(cards[r["card"]].get("person")): names.card(cards[r["card"]]) for r in rec if r["category"] == "Phone protection"}
     for c in analyzed:
         held = _held(cards[c["card"]], year, today)
-        if not held:
+        if not held or _shut(cards[c["card"]], today) and cards[c["card"]]["closed_on"][:4] <= str(year):
             continue
         facts = (catalog["cards"].get(c.get("catalog_ref") or "") or {}).get("benefits", [])
         used = {b["benefit"]: b["year_to_date"]["used"] for b in c["benefits"]}
@@ -445,6 +449,8 @@ def _awards(led, catalog, names, today, year, trip_rows):
             best = min(fit, key=lambda t: (max(0, t["cash"]) / count(t), t["sort"]), default=None)
             if best and best["certificates"] == 1:
                 taken.add(best["id"])
+            if not best and _shut(c, today):
+                continue  # nobody knows whether the night was used before the card was closed, and it cannot be offered any more
             ends = min(fees) + dt.timedelta(days=365)
             out.append({"card": c["id"], "year": year, "name": cert["name"], "award": program,
                         "category": "Loyalty awards", "worth": cert.get("typical_points"),
@@ -739,6 +745,21 @@ def other_people(led, names, trip_rows, unread):
     return out
 
 
+def _fee_not_seen(led, c, today, txns, away):
+    """The day a card's next yearly fee should have come and did not, though its transactions (or the partner's file) reach past that day."""
+    paid = [_date(x["date"]) for x in led["costs"] if x["kind"] == "annual_fee" and x.get("card") == c["id"] and x["amount"]]
+    if not paid or c.get("closed_on"):
+        return None
+    last = max(paid)
+    due = last.replace(year=last.year + 1, day=min(last.day, 28))
+    account = (c.get("finance_link") or {}).get("account_id")
+    if c["person"] in away:
+        seen = (fl.current(led, f"file:{c['person']}", "taken") or {}).get("as_of")
+    else:
+        seen = max((t["date"] for t in txns if account and t["account_id"] == account), default=None)
+    return due if seen and _date(seen) >= due + dt.timedelta(days=14) else None
+
+
 def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, accounts, notes, more=(), today=None, txns=()):
     """What the report still lacks, most useful first. `find` is the way to the answer and comes first; `ask` is the
     question for the person, only where nobody and nothing else can know it. `id` stays the same, so a search that found
@@ -828,6 +849,13 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
                 few = ", ".join(unsure[:5]) + (f" and {len(unsure) - 5} more" if len(unsure) > 5 else "")
                 add("credit", f"{y}, {names.card(c)}: it is not known how much of these credits was used: {few}.", f"{c['id']}:{y}",
                     find="credit")
+    for c in led["cards"]:
+        due = _fee_not_seen(led, c, today, txns, fl.by_file(led))
+        if due:
+            whose = f"{names.player[c['person']]}'s card" if c["person"] in fl.by_file(led) else "card"
+            add("closed", f"{names.card(c)}: the yearly fee expected about {_date_words(due.isoformat())} is not on record. The card may be closed.", f"{c['id']}:{due.year}",
+                f"{names.card(c)}: no yearly fee came about {_date_words(due.isoformat())}. Is this {whose} closed?", options=["Yes, it is closed", "No, it is still open"],
+                worth=100, why="A closed card has no credits left to use and no next fee.", find=None if c["person"] in fl.by_file(led) else "closed")
     for c in here["cards"]:
         if not c.get("catalog_ref") and c.get("rewards") != "cashback":
             add("card", f"{names.card(c)}: this card's credits are not in the catalog.", c["id"])
@@ -931,7 +959,7 @@ def not_on_the_cards_page(led, catalog, names, txns, today, years):
 def build(led, catalog, today, accounts=None, txns=None):
     led = fl.without_unused(led)
     accounts, txns = accounts or {}, [t for t in txns or [] if t["date"] <= today.isoformat()]
-    led = {**led, "cards": [_with_start(led, c, txns) for c in led["cards"]]}
+    led = fl.with_closed({**led, "cards": [_with_start(led, c, txns) for c in led["cards"]]}, txns)
     names = Names(led, catalog)
     views, rates = valuations(names)
     trip_rows = trips(led, names, today)
@@ -995,7 +1023,7 @@ def build(led, catalog, today, accounts=None, txns=None):
         "resultYears": result_years, "valuations": views, "valuationsChecked": names.v.get("checked_on"), "programs": book,
         "rate": RATE if rate is None else rate, "money": by_year, "fees": fees,
         "cards": [{"id": c["id"], "name": names.card(c), "person": names.player.get(c.get("person")) if c.get("person") != names.owner else None,
-                   "segment": segments[c["id"]], "picture": c.get("catalog_ref") or c["id"]} for c in led["cards"]],
+                   "closed": _shut(c, today), "segment": segments[c["id"]], "picture": c.get("catalog_ref") or c["id"]} for c in led["cards"]],
         "renewals": renewals(led, today), "records": records, "trips": trip_rows, "balances": held,
         "sources": {k: {"name": n, "color": c} for k, (n, c) in pf.SOURCES.items()},
         "flow": [[y, s, p, n] for (y, s, p), n in sorted(rows.items())], "status": status, "deadlines": dates, "schedule": schedule,

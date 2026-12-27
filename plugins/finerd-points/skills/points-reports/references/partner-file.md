@@ -10,7 +10,7 @@ computer. One makes a file and sends it; the other adds it to their ledger. Scri
 | Free nights and other awards not used yet | How much was spent on a card, also not as a total |
 | Trips paid with points: dates, points, taxes and fees, price without points | Trips paid with money |
 | Points bought, and what they cost | How many points a purchase or a stay earned |
-| Cards with their annual fees and the benefits used | Cash back; cards that have nothing to do with points |
+| Cards with their annual fees, the benefits used, and whether the card is closed | Cash back; cards that have nothing to do with points |
 | | Names; card, member and booking numbers |
 
 The list is fixed in the script, and a file with anything more is refused on both sides. Never add a field by hand, never send the ledger, an
