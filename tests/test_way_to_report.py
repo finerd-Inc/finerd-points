@@ -102,6 +102,9 @@ class Steps(Folder):
         apply(led, [says("inventory:gold", "skip", ["rewards_program"])])
         self.assertEqual(pg.progress(led, CATALOG)["next"]["step"], "read")
 
+    def test_a_cards_second_currency_is_named_too(self):
+        self.assertEqual(pg.progress(ledger(card("p", "bilt-palladium")), CATALOG)["next"]["programs"], ["bilt-rewards", "bilt-cash"])
+
     def test_one_sign_in_reads_everything_behind_it(self):
         led = ledger(card("gold", "amex-gold") + card("platinum", "amex-business-platinum") + [
             {"op": "add_inventory", "id": "mr", "kind": "program", "label": "Membership Rewards", "person": "me"},
