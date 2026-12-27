@@ -14,9 +14,11 @@ from test_progress import (BALANCE_FROM_PAGE, CATALOG, HYATT_ACC, HYATT_INV, HYA
                            awards_read, ledger, plan)
 import cardstore as cs  # noqa: E402
 import fpledger as fl  # noqa: E402
+import lookups as lk  # noqa: E402
 import points_flow as pf  # noqa: E402
 import progress as pg  # noqa: E402
 import report  # noqa: E402
+import status_goals as sg  # noqa: E402
 
 TODAY = dt.date(2026, 12, 9)
 NOW = dt.date.today().isoformat()  # an archive remembers the real day of its import
@@ -31,6 +33,13 @@ def card(cid, ref=None, **more):
 def says(subject, field, value):
     return {"op": "observe", "subject": subject, "field": field, "value": value, "source": {"kind": "person"},
             "as_of": "2026-12-09", "confidence": "confirmed"}
+
+
+def nowhere(*programs):
+    """The person has no account in these programs."""
+    return [op for p in programs for op in (
+        {"op": "add_inventory", "id": p, "kind": "program", "label": p, "person": "me"},
+        {"op": "add_account", "id": p, "person": "me", "program": p, "nickname": p, "unit": "points"}, says(f"inventory:{p}", "not_used", True))]
 
 
 def read_benefits(led, *cards):
@@ -97,9 +106,9 @@ class Steps(Folder):
     def test_a_program_the_cards_earn_in_is_named(self):
         led = ledger(card("gold", "amex-gold"))
         n = pg.progress(led, CATALOG)["next"]
-        self.assertEqual((n["step"], n["programs"], n["waits_for"]), ("inventory", ["amex-membership-rewards"], None))
+        self.assertEqual((n["step"], n["programs"], n["waits_for"]), ("inventory", ["amex-membership-rewards", "hertz-gold"], None))
         self.assertNotIn("say", n)  # it is added, not asked about
-        apply(led, [says("inventory:gold", "skip", ["rewards_program"])])
+        apply(led, [says("inventory:gold", "skip", ["rewards_program"]), *nowhere("hertz-gold")])
         self.assertEqual(pg.progress(led, CATALOG)["next"]["step"], "read")
 
     def test_a_cards_second_currency_is_named_too(self):
@@ -108,7 +117,8 @@ class Steps(Folder):
     def test_one_sign_in_reads_everything_behind_it(self):
         led = ledger(card("gold", "amex-gold") + card("platinum", "amex-business-platinum") + [
             {"op": "add_inventory", "id": "mr", "kind": "program", "label": "Membership Rewards", "person": "me"},
-            {**HYATT_ACC, "id": "mr", "program": "amex-membership-rewards"}], [HYATT_INV, HYATT_ACC])
+            {**HYATT_ACC, "id": "mr", "program": "amex-membership-rewards"}], [HYATT_INV, HYATT_ACC],
+            nowhere("hertz-gold", "national-emerald", "hilton-honors", "marriott-bonvoy"))
         n = pg.progress(led, CATALOG)["next"]
         self.assertEqual(n["same_visit"], ["platinum", "mr"])
         self.assertEqual([(s["site"], s["items"]) for s in n["sign_ins"]],
@@ -117,7 +127,7 @@ class Steps(Folder):
     def test_all_sign_ins_are_asked_for_at_once(self):
         led = ledger(card("gold", "amex-gold") + [
             {"op": "add_inventory", "id": "mr", "kind": "program", "label": "Membership Rewards", "person": "me"},
-            {**HYATT_ACC, "id": "mr", "program": "amex-membership-rewards"}], HYATT)
+            {**HYATT_ACC, "id": "mr", "program": "amex-membership-rewards"}], HYATT, nowhere("hertz-gold"))
         n = pg.progress(led, CATALOG)["next"]
         self.assertIn("2 sites", n["say"])
         self.assertIn("World of Hyatt and American Express", n["say"])  # the bank is last: it signs people out first
@@ -382,6 +392,85 @@ class NeverUsed(unittest.TestCase):
         led = ledger(HYATT)
         apply(led, [{**says("inventory:hyatt", "skip", ["history", "awards"]), "source": {"kind": "program_page"}, "note": "the site shows no history"}])
         self.assertIn("left out: the site shows no history", report.to_markdown(report.build(led, TODAY)))
+
+
+class Statuses(Folder):
+    """A tier held through all of next year is secured, tiers that come from elsewhere are looked for, and so is the day of each."""
+
+    def tier(self, *obs, today=TODAY):
+        led = ledger([{"op": "add_account", "id": "bilt", "person": "me", "program": "bilt-rewards", "nickname": "Bilt", "unit": "points"}],
+                     [says("account:bilt", f, v) for f, v in obs])
+        return sg.compute(led, CATALOG, today)
+
+    def test_a_tier_valid_through_next_year_is_secured_without_the_numbers(self):
+        for until, secured in (("2028-02-29", True), ("2027-12-31", True), ("2027-12", True), ("2027-12-30", False), ("2027-06", False), ("soon", False)):
+            s = self.tier(("status_tier", "Platinum"), ("status_valid_until", until))
+            self.assertEqual((len(s["wins"]), len(s["held"])), (1, 0) if secured else (0, 1), until)
+
+    def test_points_without_a_fixed_year_do_not_secure_the_next_one(self):
+        led = ledger([{"op": "add_account", "id": "e", "person": "me", "program": "europcar-privilege", "nickname": "E", "unit": "points"}],
+                     [says("account:e", "status_tier", "Traveller"), says("account:e", "status_points", 1500)])
+        s = sg.compute(led, CATALOG, TODAY)
+        self.assertEqual((s["wins"], [g["tier"] for g in s["held"]]), ([], ["Traveller"]))
+
+    def test_the_day_from_an_email_is_shown_as_by_that_day(self):
+        g = self.tier(("status_tier", "Gold"), ("status_reached_by", "2025-03-04"), ("status_renewed_by", "2026-11-05"))["held"][0]
+        self.assertEqual((g["since"], g["reached_by"], g["renewed_by"]), (None, "2025-03-04", "2026-11-05"))
+
+    def test_the_day_of_an_earlier_tier_does_not_count_for_the_new_one(self):
+        led = ledger([{"op": "add_account", "id": "bilt", "person": "me", "program": "bilt-rewards", "nickname": "Bilt", "unit": "points"}],
+                     [{**says("account:bilt", f, v), "as_of": d} for f, v, d in (("status_tier", "Gold", "2026-05-01"), ("status_since", "2026-04-01", "2026-05-01"),
+                                                                                ("status_tier", "Platinum", "2026-11-01"))])
+        self.assertIsNone(sg.compute(led, CATALOG, TODAY)["held"][0]["since"])
+
+    def test_a_tier_that_comes_with_a_held_card_says_so(self):
+        acc = {"op": "add_account", "id": "hilton", "person": "me", "program": "hilton-honors", "nickname": "Hilton", "unit": "points"}
+        led = ledger([acc], card("aspire", "amex-hilton-aspire"), [says("account:hilton", "status_tier", "Diamond")])
+        self.assertEqual(sg.compute(led, CATALOG, TODAY)["held"][0]["basis"], "It comes with Aspire")
+
+    def test_any_apostrophe_names_the_same_tier(self):
+        for word in ("President's Circle", "President’s Circle", "Presidents Circle"):
+            led = ledger([{"op": "add_account", "id": "h", "person": "me", "program": "hertz-gold", "nickname": "Hertz", "unit": "points"}], [says("account:h", "status_tier", word)])
+            self.assertTrue(sg.compute(led, CATALOG, TODAY)["held"][0]["benefits"], word)
+
+    def test_a_tier_without_a_day_is_searched_and_one_with_a_day_is_not(self):
+        led = ledger(HYATT[:-1], [says("account:hyatt", "status_tier", "Explorist")])
+        ask = lambda: [m for m in report.build(json.loads(json.dumps(led)), TODAY)["page"]["missing"] if m.get("find") == "reached"]  # noqa: E731
+        self.assertEqual([m["id"] for m in ask()], ["reached:hyatt:explorist"])
+        apply(led, [says("account:hyatt", "status_reached_by", "2026-02-03")])
+        self.assertEqual(ask(), [])
+
+    def test_a_card_and_a_tier_lead_to_the_programs_they_give_a_status_in(self):
+        led = ledger(HYATT, card("gold", "amex-gold"),
+                     [{"op": "add_inventory", "id": "bilt", "kind": "program", "label": "Bilt", "person": "me"},
+                      {"op": "add_account", "id": "bilt", "person": "me", "program": "bilt-rewards", "nickname": "Bilt", "unit": "points"}, says("account:bilt", "status_tier", "Silver")])
+        nxt = pg.progress(led, CATALOG, TODAY)["next"]
+        self.assertTrue({"hertz-gold", "sixt-one"} <= set(nxt["programs"]), nxt)
+        self.assertIn("only offers a status", nxt["do"])
+        for p in ("hertz-gold", "sixt-one"):
+            apply(led, [{"op": "add_inventory", "id": p, "kind": "program", "label": p, "person": "me"},
+                        {"op": "add_account", "id": p, "person": "me", "program": p, "nickname": p, "unit": "points"}])
+        items = {i["id"]: i for i in pg.progress(led, CATALOG, TODAY)["items"]}
+        self.assertEqual(items["sixt-one"]["left"], ["balance", "status"])
+        apply(led, [says("inventory:hertz-gold", "not_used", True)])
+        self.assertNotIn("hertz-gold", pg.progress(led, CATALOG, TODAY)["next"].get("programs", []))  # no account there: not offered again
+        self.assertNotIn("hertz-gold", self.next(led)["next"].get("programs", []))
+
+    def test_a_rental_paid_with_a_card_leads_to_its_company(self):
+        led = ledger(card("gold", "amex-gold"))
+        led["cards"][0]["finance_link"] = {"account_id": "a1"}
+        rent = {"date": "2026-06-07", "amount": 80, "currency": "USD", "direction": "debit", "kind": "purchase", "account_id": "a1", "description": "EUROPCAR LISBOA 1234"}
+        self.assertEqual([x["program"] for x in lk.companies(led, CATALOG, [rent])], ["europcar-privilege"])
+        self.assertEqual(lk.companies(led, CATALOG, [{**rent, "description": "HERTZIAN RADIO SHOP"}]), [])
+        apply(led, [{"op": "add_account", "id": "e", "person": "me", "program": "europcar-privilege", "nickname": "E", "unit": "points"}])
+        self.assertEqual(lk.companies(led, CATALOG, [rent]), [])
+
+    def test_a_program_with_only_a_tier_is_read_for_its_status(self):
+        led = ledger([{"op": "add_inventory", "id": "e", "kind": "program", "label": "Europcar", "person": "me"},
+                      {"op": "add_account", "id": "e", "person": "me", "program": "europcar-privilege", "nickname": "E", "unit": "points"}])
+        self.assertEqual(pg.progress(led, CATALOG, TODAY)["items"][0]["left"], ["status"])
+        apply(led, [says("account:e", "status_tier", "Elite")])
+        self.assertEqual(pg.progress(led, CATALOG, TODAY)["items"][0]["left"], [])
 
 
 if __name__ == "__main__":

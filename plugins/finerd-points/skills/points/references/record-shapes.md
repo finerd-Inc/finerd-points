@@ -51,7 +51,8 @@
   the person or the issuer says was used; 0 when they say none), and with a year as the period:
   `actual_visits`, `confirmed_guest_visits` or `inferred_guest_visits` (lounges), `used` true (phone cover, benefit id
   `phone-protection`), `missed_purchase` (one plain sentence about a purchase that could have used the credit).
-  Subject `account:<id>`: `status_since` (the day a status was reached, when the program shows it), `status_basis` (one
+  Subject `account:<id>`: `status_since` (the day a status was reached, when the program shows it), `status_reached_by` (the day of an email or page that proves it was
+  reached by then), `status_renewed_by` (the same for qualifying again), `status_basis` (one
   plain sentence on how: nights, spending, a match, a card), `redeemed_value_<year>` (cash back redeemed; for a card without a program account the subject is `card:<id>`), `milestone_<year>_<nights>` (what the program
   shows was received or chosen at that step, as `2026-05-02 | 2K Next Stay Award`, or `Choose by 2027-02-24 | the options`),
   `earned_<year>_<source>` (points by source when

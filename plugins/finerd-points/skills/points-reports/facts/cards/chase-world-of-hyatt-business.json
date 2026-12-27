@@ -53,6 +53,7 @@
       "id": "discoverist-status",
       "name": "Discoverist status",
       "kind": "status",
+      "gives": {"what": "status", "program": "world-of-hyatt", "tier": "Discoverist"},
       "amount": null,
       "period": "ongoing",
       "annual_max": null,

@@ -46,6 +46,10 @@ each other, and nothing else of yours open. Close your other tabs before you ask
 the person says they are done. They never have to work out which tab matters, and they never clean up after you. If a tab
 of yours got out of reach all the same, say so at once, in one sentence, with what is safe to close.
 
+**«Done» never depends on the old tab.** A sign-in lives in the browser, not in the tab. When the person says they are in, look at
+your list of tabs; for every site whose tab is gone or no longer answers, open the site in a new tab yourself and read there. Do not ask them to
+sign in again before a new tab has shown that they are signed out. While they sign in, read no other site in the same group of tabs.
+
 ## Credentials
 Never type, read or copy passwords, codes, recovery codes, password-manager content, cookies,
 tokens or headers. Never fetch a one-time code from email. No screenshots while the person signs

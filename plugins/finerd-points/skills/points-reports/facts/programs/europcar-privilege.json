@@ -1,0 +1,27 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "europcar-privilege",
+  "name": "Europcar Privilege",
+  "unit": "points",
+  "kind": "other",
+  "expiry": null,
+  "hosts": [
+    "www.europcar.com"
+  ],
+  "reads": [
+    "status"
+  ],
+  "charged_as": [
+    "europcar"
+  ],
+  "checked_on": "2026-12-27",
+  "sources": {
+    "P1": {
+      "title": "Europcar Privilege levels",
+      "url": "https://www.europcar.com/en-lu/p/business/privilege",
+      "publisher": "Europcar",
+      "kind": "program",
+      "checked_on": "2026-12-27"
+    }
+  }
+}

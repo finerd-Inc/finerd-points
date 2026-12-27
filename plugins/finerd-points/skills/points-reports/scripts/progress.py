@@ -152,11 +152,11 @@ def _status(led, item_id, catalog, obs):
     a member without a tier is recorded as «Member»."""
     program = next((a["program"] for a in led.get("accounts", []) if a["id"] == item_id), None)
     rule = ((catalog or {}).get("status") or {}).get("programs", {}).get(program)
-    if not rule:
+    if not rule and "status" not in ((catalog or {}).get("programs", {}).get(program) or {}).get("reads", ()):
         return None
     fields = [re.compile(r"^(status_tier|status|elite_status|tier)$")]
     fields += [re.compile("^" + re.escape(f).replace(r"\{year\}", r"\d{4}").replace(r"\{cycle\}", r"[\d_-]+") + "$")
-               for m in rule["metrics"].values() for f in m["fields"]]
+               for m in (rule or {"metrics": {}})["metrics"].values() for f in m["fields"]]
     seen = [o for o in obs if o["subject"] == f"account:{item_id}" and any(rx.match(o["field"]) for rx in fields)]
     if not seen:
         return {"state": "not_read"}
@@ -258,6 +258,10 @@ HOW = {"cards": "every card behind the sign-in joins the inventory (`add_invento
 # What the report still lacks and where it is found, in this order; each way is described in `references/finding-answers.md`.
 FIND = {"who_pays": "whether somebody else pays with a card too: the cardholder column of the bank's file, its statement, the card list on the site, its emails",
         "propose": "bought points, fees and trips found in the transactions: run `points_flow.py propose` and record what it prepares; tell the person in one sentence, do not ask",
+        "joined": "a company the person pays that has tiers, and no account of theirs is known: the email first, at every address, then the company's site; an account is added with "
+                  "`add_account` and read like any other",
+        "reached": "since when a status is held, and how it came: the program's page and history, then every mailbox for the message about reaching, keeping or matching it, also "
+                   "forwarded ones and ones that came through a group address",
         "closed": "a yearly fee that did not come: the bank's card list and the card's statements, then emails about closing the account or a fee given back; closed is `card:<id>` `closed` true",
         "hidden_card": "a card no sign-in has shown: the program names it in its history; it is behind another sign-in at its bank",
         "lounge": "lounge visits: Priority Pass visit history, then the visit emails, then who travelled along",
@@ -340,9 +344,10 @@ def _sign_ins(todo, whose, host):
     return sorted(out.values(), key=lambda s: s["bank"])
 
 
-def _unlisted(led, catalog, obs):
-    """Programs the person's own cards earn in and nobody listed: [(card, program id)]."""
-    have = {(a["program"], a["person"]) for a in led.get("accounts", [])}
+def _unlisted(led, catalog, obs, known=()):
+    """Programs the person's own cards earn in, or that a card or a tier they hold gives a status in, and nobody listed:
+    [(what brings it, program id, how)]. known: every account ever added, also one that turned out not to exist."""
+    have = {(a["program"], a["person"]) for a in [*led.get("accounts", []), *known]}
     out, seen = [], set()
     for c in led.get("cards", []):
         fact = (catalog or {}).get("cards", {}).get(c.get("catalog_ref") or "") or {}
@@ -350,7 +355,20 @@ def _unlisted(led, catalog, obs):
             key = (program, c["person"])
             if key not in have | seen and not c.get("closed_on") and "rewards_program" not in _skipped(led, c["id"], obs):
                 seen.add(key)
-                out.append((c, program))
+                out.append((c, program, "earns"))
+        for g in [b["gives"] for b in fact.get("benefits", []) if (b.get("gives") or {}).get("what") == "status"]:
+            key = (g["program"], c["person"])
+            if key not in have | seen and not c.get("closed_on"):
+                seen.add(key)
+                out.append((c, g["program"], f"can give {g['tier']} at"))
+    rules = ((catalog or {}).get("status") or {}).get("programs", {})
+    for a in led.get("accounts", []):
+        now = fl.current(led, f"account:{a['id']}", "status_tier", obs)
+        tier = next((t for t in rules.get(a["program"], {}).get("tiers", []) if now and fl.plain_tier(t["name"]) == fl.plain_tier(now["value"])), {})
+        for program, gives in (tier.get("matches") or {}).items():
+            if (program, a["person"]) not in have | seen:
+                seen.add((program, a["person"]))
+                out.append((a, program, f"{tier['name']} can be matched to {gives} at"))
     return out
 
 
@@ -366,11 +384,12 @@ def _names(xs):
     return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
 
 
-def progress(led, catalog=None, today=None, archive_known=True):
+def progress(led, catalog=None, today=None, archive_known=True, known=None):
     """{history_from, items: [{id, label, kind, parts, left}], left, next}. archive_known: False when the card
-    archives beside the ledger cannot be seen (a chat that holds only ledger.json)."""
+    archives beside the ledger cannot be seen (a chat that holds only ledger.json). known: every account of the ledger, when `led` leaves out the unused ones."""
     if catalog is None:
         catalog = _catalog()
+    known = known or led.get("accounts", [])
     led = fl.read_here(fl.without_unused(led))
     hf = led["_meta"]["setup"].get("history_from")
     if not fl.is_date(hf):
@@ -381,7 +400,7 @@ def progress(led, catalog=None, today=None, archive_known=True):
     accounts = {a["id"]: a for a in led.get("accounts", [])}
     owner = next((p["id"] for p in led.get("people", []) if p.get("role") == "owner"), None)
     people = {p["id"]: p.get("name") or p["id"] for p in led.get("people", [])}
-    unlisted = _unlisted(led, catalog, obs)
+    unlisted = _unlisted(led, catalog, obs, known)
     items = []
     for it in led.get("inventory", []):
         if it["kind"] == "bank":  # known from its email only: open until its page has shown which cards there are
@@ -398,6 +417,9 @@ def progress(led, catalog=None, today=None, archive_known=True):
             status = _status(led, it["id"], catalog, obs)
             if status:
                 parts["status"] = status
+            reads = ((catalog or {}).get("programs", {}).get((accounts.get(it["id"]) or {}).get("program")) or {}).get("reads")
+            if reads:  # a rental company: a tier and perhaps points or free days, no history worth the person's time
+                parts = {k: v for k, v in parts.items() if k in reads}
         else:
             card = cards.get(it["id"])
             if card is None or not _card_needs_credits(card, catalog):
@@ -429,11 +451,15 @@ def progress(led, catalog=None, today=None, archive_known=True):
                     "when nothing is connected, or nothing was found, ask `ask_instead`.",
                     ask_instead="Which loyalty programs and which credit cards do you have? List them all, also the ones you rarely use.")
     elif unlisted:
-        names = [f"{c['nickname']} earns {_program(p, catalog)}" for c, p in unlisted]
-        nxt = _step("inventory", f"Not on the person's list, but their cards earn there: {'; '.join(p for _, p in unlisted)}. Add each to "
+        names = [f"{c['nickname']} {how} {_program(p, catalog)}" for c, p, how in unlisted]
+        tiers = any(how != "earns" for *_, how in unlisted)
+        nxt = _step("inventory", f"Not on the person's list, but their cards or tiers lead there: {'; '.join(p for _, p, _ in unlisted)}. Add each to "
                     f"the inventory with `add_account` now, without asking, and say it in one sentence ({_names(names)}). Where the site or the "
-                    f"person says that no such account exists, record `inventory:<card id>` `skip` [\"rewards_program\"] (`record-shapes.md`).",
-                    programs=[p for _, p in unlisted])
+                    f"person says that no such account exists, record `inventory:<card id>` `skip` [\"rewards_program\"] (`record-shapes.md`)."
+                    + (" A card or a tier only offers a status elsewhere: it counts when the other company's own site or email shows it. The card's own benefits page shows whether it was ever enrolled: "
+                       "«Enroll» there means the person did not take it. Then look in the email for that company; "
+                       "its site joins the one round of sign-ins. Not enrolled and no mail, or no account there: add it all the same and record `inventory:<program id>` `not_used` true." if tiers else ""),
+                    programs=[p for _, p, _ in unlisted])
     elif todo:
         i = todo[0]
         visit = [i] + [x for x in todo[1:] if i["login"] and x["login"] == i["login"]]
@@ -448,9 +474,10 @@ def progress(led, catalog=None, today=None, archive_known=True):
         names = [s["site"] for s in signs]
         nxt = _step("read", f"Read {i['label']} ({', '.join(PART_WORDS[k] for k in i['left'])}) with the `collect` skill: open "
                     + (f"https://{host}" if host else "the site (its address from the person)") + " in the person's own browser "
-                    f"when you can reach it. Ask for all sign-ins at once: open every site of `sign_ins` in its own tab, see which are signed in "
-                    f"already, and send `say` once, naming only the others. A site that is signed in is read and saved now, without asking or "
-                    f"waiting; banks first, they sign people out within minutes. Close each tab when its site is saved. Name the source account's `inventory` as {i['id']!r} so this read counts."
+                    f"when you can reach it. What an earlier finerd points folder or export of the person has from this site's own pages, no older than 30 days, is taken over "
+                    f"with its day instead of asking for a sign-in. Ask for all other sign-ins at once: open every site of `sign_ins` in its own tab, see which are signed in "
+                    f"already, read and save those without asking, then send `say` once, naming only the others. After «done», open a site again in a new tab when its "
+                    f"old one is out of reach; banks first, they sign people out within minutes. Close each tab when its site is saved. Name the source account's `inventory` as {i['id']!r} so this read counts."
                     + "".join(f" {PART_WORDS[k].capitalize()}: {HOW[k]}." for k in HOW if any(k in x["left"] for x in visit))
                     + (f" Behind the same sign-in, read in the same visit: {'; '.join(x['id'] + ' (' + ', '.join(x['left']) + ')' for x in visit[1:])}."
                        if visit[1:] else "")

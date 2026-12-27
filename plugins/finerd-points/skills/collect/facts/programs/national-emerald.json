@@ -1,0 +1,29 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "national-emerald",
+  "name": "National Emerald Club",
+  "unit": "points",
+  "kind": "other",
+  "expiry": null,
+  "hosts": [
+    "www.nationalcar.com"
+  ],
+  "reads": [
+    "awards",
+    "status"
+  ],
+  "charged_as": [
+    "national car",
+    "national rent"
+  ],
+  "checked_on": "2026-12-27",
+  "sources": {
+    "P1": {
+      "title": "Emerald Club tiers",
+      "url": "https://www.nationalcar.com/en/emerald-club/benefits.html",
+      "publisher": "National",
+      "kind": "program",
+      "checked_on": "2026-12-27"
+    }
+  }
+}

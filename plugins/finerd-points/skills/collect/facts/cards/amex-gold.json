@@ -193,6 +193,7 @@
       "id": "hertz-five-star",
       "name": "Hertz Five Star status",
       "kind": "status",
+      "gives": {"what": "status", "program": "hertz-gold", "tier": "Five Star"},
       "amount": null,
       "period": "ongoing",
       "annual_max": null,

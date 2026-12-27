@@ -117,12 +117,13 @@ def _program_facts(led, a, rule):
     import status_goals as sg
     subj, obs = f"account:{a['id']}", fl.active_observations(led)
     now = {f: fl.current(led, subj, f, obs) for f in dict.fromkeys(o["field"] for o in obs if o["subject"] == subj)}
+    DAYS = sg.SINCE_FIELDS + sg.BY_FIELDS + sg.AGAIN_FIELDS
     counted = [re.compile("^" + re.escape(f).replace(r"\{year\}", r"\d{4}").replace(r"\{cycle\}", r"[\d_-]+") + "$")
                for m in (rule or {}).get("metrics", {}).values() if not m["money"] for f in m["fields"]]
     wanted = {"balance"}
     for f, o in now.items():
         dated = rd.DATED.match(f)
-        if f in sg.NAME_FIELDS + sg.UNTIL_FIELDS or rd.WHOLE.search(f) or any(rx.match(f) for rx in counted) or re.match(r"Choose by \d{4}-\d\d-\d\d", str(o["value"])):
+        if f in DAYS or f in sg.NAME_FIELDS + sg.UNTIL_FIELDS or rd.WHOLE.search(f) or any(rx.match(f) for rx in counted) or re.match(r"Choose by \d{4}-\d\d-\d\d", str(o["value"])):
             wanted.add(f)
         elif dated:
             stem = dated[1]

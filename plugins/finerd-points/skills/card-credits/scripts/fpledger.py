@@ -617,6 +617,11 @@ def current(led, subject, field, obs=None):
             "confidence": best.get("confidence"), "observation": best["id"], "conflicts": conflicts}
 
 
+def plain_tier(tier):
+    """A tier's name for comparing: pages write «President’s Circle» with either apostrophe or none."""
+    return re.sub(r"['’]", "", str(tier)).strip().lower()
+
+
 def without_unused(led):
     """The ledger as every read of it should see it: without the programs and cards the person never used
     (`inventory:<id>` `not_used`). One that holds a balance, a history or a trip stays: then it was used."""
