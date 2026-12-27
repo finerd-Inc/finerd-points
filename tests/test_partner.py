@@ -230,6 +230,27 @@ class TwoPeople(Folder):
         self.assertTrue(any("history, awards (skipped)" in x for x in partner.read(out)["not_read"]), partner.read(out)["not_read"])
         self.assertIn("history, awards (skipped)", json.loads(said.getvalue())["skipped"][0])
 
+    def test_the_file_says_how_far_a_history_was_read_and_which_points_left(self):
+        """A real file held a bank's balance only; nobody could tell whether its history had been read."""
+        led = self.bea()
+        rows = [{"date": d, "amount": n, "description": t, "status": "posted", "evidence": {"text": f"{d} {t} {n}", "where": "Activity", "method": "text"}}
+                for d, n, t in (("2026-03-02", 900, "Stay at HOTEL ZEBRA LISBON"), ("2026-04-02", -30000, "Award booking Sample Bay"), ("2026-06-03", -8000, "Award booking SECRET INN"),
+                                ("2026-06-04", -5000, "Points transferred to Sample Air"))]
+        plan(led, activity_read(rows=rows))
+        doc = self.file(led)
+        self.assertEqual([(h["state"], h["from"], h["to"]) for h in doc["histories"]], [("read", "2025-01-01", "2026-12-09")])
+        self.assertEqual([(x["date"], x["points"], x["kind"]) for x in doc["points_out"]], [("2026-04-02", 30000, "booking"), ("2026-06-03", 8000, "booking"), ("2026-06-04", 5000, "transfer")])
+        self.assertFalse([w for w in ("ZEBRA", "SECRET", "Sample Air", "900") if w in partner.page(doc)])
+        _, summary = self.add(ledger(HYATT, [FOUND]), doc)
+        self.assertEqual(summary["known_here_not_in_the_file"], ["8,000 world-of-hyatt points spent on 2026-06-03"])
+
+    def test_a_file_of_the_first_version_is_still_read(self):
+        doc = self.file(self.bea())
+        old = {k: v for k, v in doc.items() if k not in partner.LATER}
+        self.assertEqual(partner.check(old), old)
+        self.assertTrue(self.add(ledger(HYATT, [FOUND]), old)[1]["history_not_stated"])
+        self.assertNotIn("history_not_stated", partner.merge(ledger(HYATT, [FOUND]), doc, today=TODAY)[1])
+
     def test_a_person_collected_here_or_the_own_file_is_refused(self):
         hers = self.bea()
         doc = self.file(hers)
