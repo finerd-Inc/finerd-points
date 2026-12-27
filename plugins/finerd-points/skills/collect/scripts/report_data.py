@@ -422,7 +422,9 @@ def _used_before(led, cid, b, year):
 
 def _awards(led, catalog, names, today, year, trip_rows):
     """The free night or companion award a card gives every year after the first. The night with the lowest cost
-    is taken as the one it paid for, so the card is never credited with more than it surely gave."""
+    is taken as the one it paid for, so the card is never credited with more than it surely gave. Only trips of the card's own person count,
+    and a stay paid with points and a free night together only where no stay was paid with free nights alone: each of its nights is worth the same."""
+    owner = names.owner
     out, taken = [], set()
     for c in led["cards"]:
         cf = catalog["cards"].get(c.get("catalog_ref") or "")
@@ -435,16 +437,19 @@ def _awards(led, catalog, names, today, year, trip_rows):
             if cert["trigger"] != "card_anniversary":
                 continue
             program = names.key(cf["rewards_program"])
-            fit = [t for t in trip_rows if t["program"] == program and t["certificates"] and not t["points"] and not t["off"]
-                   and t["year"] == year and t["cash"] is not None and t["id"] not in taken]
-            best = min(fit, key=lambda t: (max(0, t["cash"]) / t["certificates"], t["sort"]), default=None)
+            who = names.player.get(c.get("person")) if c.get("person") != owner else None
+            count = lambda t: t["nights"] if t["points"] else t["certificates"]  # noqa: E731
+            fit = [t for t in trip_rows if t["program"] == program and t["person"] == who and t["certificates"] and (not t["points"] or (t["nights"] or 0) > t["certificates"])
+                   and not t["off"] and t["year"] == year and t["cash"] is not None and t["id"] not in taken]
+            fit = [t for t in fit if not t["points"]] or fit
+            best = min(fit, key=lambda t: (max(0, t["cash"]) / count(t), t["sort"]), default=None)
             if best and best["certificates"] == 1:
                 taken.add(best["id"])
             ends = min(fees) + dt.timedelta(days=365)
             out.append({"card": c["id"], "year": year, "name": cert["name"], "award": program,
                         "category": "Loyalty awards", "worth": cert.get("typical_points"),
-                        "used": round(max(0, best["cash"]) / best["certificates"], 2) if best else 0, "taken": bool(best),
-                        "trip": best["key"] if best else None, "nights": best["certificates"] if best else 0,
+                        "used": round(max(0, best["cash"]) / count(best), 2) if best else 0, "taken": bool(best),
+                        "trip": best["key"] if best else None, "nights": count(best) if best else 0,
                         "face": 0, "open": 0, "lost": 0, "unsure": 0, "until": None if best else ends.isoformat(),
                         "period": "Every year", "inTrips": True,
                         "note": f"Matched to {best['name']}" + (", the lowest cost per eligible night." if len(fit) > 1 else ".")
