@@ -12,6 +12,7 @@ Ask Claude or ChatGPT on your computer (macOS) to do it, with this link:
 |---|---|
 | Your points report | `Install https://github.com/finerd-Inc/finerd-points and make my points report` |
 | A file with your points for your partner's report | `Install https://github.com/finerd-Inc/finerd-points and make a points file for my partner, in US dollars` (the currency of your partner's report) |
+| The newest version, with the data you already have | `Update the finerd points plugin from https://github.com/finerd-Inc/finerd-points and go on` |
 
 Use an app that can run commands on your computer: the Code tab of the Claude desktop app, Claude Code, or the ChatGPT desktop app with
 a folder open. A chat in a browser or on a phone cannot install it. The app asks you to approve the installation; later you sign in to your
@@ -24,7 +25,13 @@ Two commands add this repository as a plugin source and install the plugin for y
 - Claude: `claude plugin marketplace add finerd-Inc/finerd-points` and `claude plugin install finerd-points@finerd`
 - ChatGPT and Codex: `codex plugin marketplace add finerd-Inc/finerd-points` and `codex plugin add finerd-points@finerd`
 
-The conversation that installed the plugin can go on without a restart: `claude plugin list --json` (or the output of `codex plugin add`)
+**Updating** an installed copy takes the same way, and what is saved in the ledger folder stays:
+
+- Claude: `claude plugin marketplace update finerd` and `claude plugin update finerd-points@finerd`
+- ChatGPT and Codex: `codex plugin marketplace upgrade finerd` and `codex plugin add finerd-points@finerd`
+- A plain copy: `git pull` in it
+
+The conversation that installed or updated the plugin can go on without a restart: `claude plugin list --json` (or the output of `codex plugin add`)
 shows the plugin's folder, and the skills are plain text files in it. `${CLAUDE_SKILL_DIR}` in them means the folder of that `SKILL.md`.
 
 **Without installing:** the skills also run from a plain copy, for example when the ChatGPT app's sandbox does not let a chat install
