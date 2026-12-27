@@ -293,14 +293,18 @@ class Page:
         rows = [r for r in rows if r["value"] > 0]
         if not rows:
             return ""
-        total = sum(r["value"] for r in rows)
 
         def by(k):
             out = {}
             for r in rows:
                 out[r[k]] = out.get(r[k], 0) + r["value"]
             return out
-        minor = [k for k, v in by("s").items() if v < total * .03]  # small ones become «Other»; no source is dropped
+        # A minor program gets no row of its own and is left out whole, so that every number here is the sum of the lines one sees.
+        total = sum(r["value"] for r in rows)
+        size = by("p")
+        rows = [r for r in rows if size[r["p"]] >= total * .01]
+        total = sum(r["value"] for r in rows)
+        minor = [k for k, v in by("s").items() if v < total * .03]  # small ones become «Other»
         merged = {}
         for r in rows:
             s = "other" if r["s"] in minor and (len(minor) > 1 or r["value"] < total * .01) else r["s"]
@@ -308,11 +312,10 @@ class Page:
             old["points"] += r["points"]
             old["value"] += r["value"]
         rows = list(merged.values())
-        S, P = by("s"), by("p")  # labels carry the full totals, also of what is too thin to draw
-        ps = {k for k, v in P.items() if v >= total * .01}
-        rows = [r for r in rows if r["p"] in ps]
-        S, P = {k: v for k, v in S.items() if any(r["s"] == k for r in rows)}, {k: v for k, v in P.items() if k in ps}
-        top = {(k, n): max(r["value"] for r in rows if r[k] == n) for k, book in (("s", S), ("p", P)) for n in book}
+        size = by("s")
+        rows = [r for r in rows if size[r["s"]] >= total * .01]  # a minor source gets no row either, also not as «Other»
+        total = sum(r["value"] for r in rows)
+        S, P = by("s"), by("p")  # every line between two rows is drawn, however small: on both sides the lines add up to the label
         left, right = sorted(S, key=lambda k: -S[k]), sorted(P, key=lambda k: -P[k])
 
         def settle(names, others, mine, theirs):  # nodes that share a band stand near each other
@@ -350,9 +353,7 @@ class Page:
                             y += r["value"] * scale
             paths = ""
             for r in rows:
-                if r["value"] < total * .02 and r["value"] not in (top[("s", r["s"])], top[("p", r["p"])]):
-                    continue
-                k, a, b = max(.45, r["value"] * scale / 2), ends[("s", r["s"], r["p"])], ends[("p", r["s"], r["p"])]
+                k, a, b = max(.6, r["value"] * scale / 2), ends[("s", r["s"], r["p"])], ends[("p", r["s"], r["p"])]
                 look = self.program(r["p"])
                 paths += (f'<path data-s="{escape(r["s"])}" data-p="{escape(r["p"])}" fill="{look["color"]}" d="M0 {a - k:.1f} C46 {a - k:.1f} 54 {b - k:.1f} 100 {b - k:.1f} '
                           f'V{b + k:.1f} C54 {b + k:.1f} 46 {a + k:.1f} 0 {a + k:.1f} Z"><title>{escape(source(r["s"]))} to {escape(look["name"])}: {num(r["points"])}, {cash(r["value"])}</title></path>')

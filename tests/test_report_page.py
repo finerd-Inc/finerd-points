@@ -439,20 +439,53 @@ class SmallRows(unittest.TestCase):
         got = {r[1]: r[3] for r in pf.flow(led, TODAY)["rows"]}
         self.assertEqual(got, {"stays": 500, "signup_bonus": 60000})
 
-    def test_labels_keep_what_is_too_small_to_draw(self):
-        led = household()
-        history(led, "hyatt-site", "hyatt", [("2026-04-01", 100000, "Stay at Lakeside Inn", None)])
-        put(led, [{"op": "add_inventory", "id": "hilton1", "kind": "program", "label": "Hilton Honors", "person": "me"},
-                  {"op": "add_account", "id": "hilton1", "person": "me", "program": "hilton-honors", "nickname": "Hilton", "unit": "points"}])
-        history(led, "hilton-site", "hilton1", [("2026-04-02", 1000, "Stay at Harbour Hotel", None)])
-        data = rd.build(led, CATALOG, TODAY)
-        page = report_page.Page(data)
-        view = 0
-        full = sum(page.worth(p, n, view) for y, s, p, n in data["flow"])
-        text = visible(page.flow(2026, view))
-        self.assertEqual(len(data["flow"]), 2)
-        self.assertNotIn("Hilton", text)
-        self.assertIn(f"{full:,.0f}", text)
+    def small_flows(self):
+        """Large, small and tiny amounts, from several sources into several programs, over two years."""
+        led = Flow.programs(self, ("hilton1", "hilton-honors"), ("ihg", "ihg-one-rewards"), ("united", "united-mileageplus"), ("blue", "trueblue"))
+        history(led, "hyatt-site", "hyatt", [("2026-04-01", 100000, "Stay at Lakeside Inn", None), ("2026-04-03", 900, "Milestone reward", None), ("2025-05-01", 40000, "Stay at Lakeside Inn", None)])
+        history(led, "hilton-site", "hilton1", [("2026-04-02", 90000, "Points purchase", None), ("2026-05-02", 4000, "Stay at Harbour Hotel", None), ("2025-05-03", 700, "Stay at Harbour Hotel", None)])
+        history(led, "ihg-site", "ihg", [("2026-04-02", 700, "Stay at Garden Inn", None), ("2025-04-02", 50000, "Card purchases", None)])
+        history(led, "united-site", "united", [("2026-04-02", 150, "Shopping partner", None)])
+        history(led, "blue-site", "blue", [("2026-06-02", 90, "Shopping partner", None)])
+        return report_page.Page(rd.build(led, CATALOG, TODAY))
+
+    def test_two_rows_always_have_their_line_and_the_lines_add_up(self):
+        """A bonus of 1% stood in the totals of both sides and had no line between them."""
+        page, dollars = self.small_flows(), lambda text: int(text.replace("$", "").replace(",", ""))
+        for period in page.periods():
+            for view in range(len(page.d["valuations"])):
+                drawn = page.flow(period, view)
+                total = dollars(re.search(r"Where your (\$[\d,]+) worth", drawn)[1])
+                for chart in drawn.split('class="flowChart ')[1:]:
+                    bands = [(s, p, dollars(v)) for s, p, v in re.findall(r'<path data-s="([^"]+)" data-p="([^"]+)".*?(\$[\d,]+)</title>', chart)]
+                    labels = [(k, v, dollars(c)) for k, v, c in re.findall(r'data-k="(.)" data-v="([^"]+)".*?(\$[\d,]+)</strong>', chart)]
+                    self.assertEqual(len({b[:2] for b in bands}), len(bands))
+                    for k, name, amount in labels:
+                        own = [b[2] for b in bands if b["sp".index(k)] == name]
+                        self.assertTrue(own, (period, view, name))
+                        self.assertLessEqual(abs(sum(own) - amount), len(own), (period, view, name))  # each is rounded to a dollar
+                    for k in "sp":
+                        side = [a for x, _, a in labels if x == k]
+                        self.assertLessEqual(abs(sum(side) - total), len(side), (period, view, k))
+                    self.assertEqual({(k, b[i]) for b in bands for i, k in enumerate("sp")}, {x[:2] for x in labels})
+
+    def test_a_minor_program_or_source_gets_no_row(self):
+        page = self.small_flows()
+        for period in page.periods():
+            for view in range(len(page.d["valuations"])):
+                drawn = page.flow(period, view)
+                raw = {}
+                for y, s, p, n in page.d["flow"]:
+                    if not period or y == period:
+                        raw[p] = raw.get(p, 0) + (page.worth(p, n, view) or 0)
+                shown = set(re.findall(r'data-k="p" data-v="([^"]+)"', drawn))
+                self.assertEqual(shown, {p for p, v in raw.items() if v >= sum(raw.values()) * .01})
+                whole = int(re.search(r"Where your \$([\d,]+) worth", drawn)[1].replace(",", ""))
+                for amount in re.findall(r'data-k="." data-v="[^"]+".*?\$([\d,]+)</strong>', drawn):
+                    self.assertGreaterEqual(int(amount.replace(",", "")) + 1, whole * .0099)  # no tiny row on either side, also no «Other»
+        text = visible(page.flow(2026, 0))
+        self.assertNotIn("IHG", text)
+        self.assertRegex(page.flow(2026, 0), r'<path data-s="stays" data-p="hilton-honors"')  # both have a row, so the line of a few dollars is there
 
 
 class Fees(unittest.TestCase):
