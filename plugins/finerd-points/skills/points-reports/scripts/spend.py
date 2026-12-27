@@ -71,7 +71,9 @@ def summarize(led, catalog, accounts, txns, year, until=None):
             spend += sign * t["amount"]
             if any(r.search(text) for r in rx):
                 excluded += sign * t["amount"]
-        cov = cr.coverage_state(acc, max(ys, dt.date.fromisoformat(since)) if since else ys, ye)
+        first = max(ys, dt.date.fromisoformat(since)) if since else ys
+        # A year still running counts as covered up to a week back, as a program's history does: a report made the day after the cards were read is not partial.
+        cov = cr.coverage_state(acc, first, max(first, ye - dt.timedelta(days=7)) if ye.year == year and (ye.month, ye.day) != (12, 31) else ye)
         out[seg]["spend"] += spend
         out[seg]["excluded"] += excluded
         out["by_card"].append({"card": card["id"], "segment": seg, "spend": round(spend, 2),

@@ -38,6 +38,8 @@ common result is too good by that amount, thousands of dollars a year when they 
    - `no_longer_in_the_file`: named to the person; nothing is deleted.
    - `known_here_not_in_the_file`: trips, bought points and programs of the partner that this ledger already shows and the file lacks. The file is then incomplete: name them,
      and ask for a newer file before the result is called complete.
+   - `history_not_stated`: a file of an older version: it does not say whether the points history was read. Do not conclude that it was not; ask for the file to be made again
+     with the current plugin, which takes no new sign-in when the history is already in their ledger.
    - `not_read_there`: what the partner's side did not read or skipped.
    - `price_unknown`: points bought without a price on either side. The report names them.
 3. `ledger.py preview`, then `ledger.py apply`, then build the report. A trip that stands in both accounts comes as one question (`twice:…`).
