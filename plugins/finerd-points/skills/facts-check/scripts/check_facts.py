@@ -113,9 +113,12 @@ def check_card(path, d, programs, errs):
         if every is not None and (not isinstance(every, int) or b.get("period") != "one_time" or b.get("amount") is None):
             errs.append(f"{where}: every_years is a whole number, for a one_time credit with an amount")
         gives = b.get("gives")
-        if gives is not None and (not isinstance(gives, dict) or gives.get("what") not in {"lounge", "phone"} or
+        if b.get("kind") == "status" and isinstance(gives, dict) and gives.get("what") == "status":
+            if programs is not None and (not gives.get("tier") or gives.get("program") not in programs):
+                errs.append(f"{where}: gives a status needs a program of the catalog and its tier")
+        elif gives is not None and (not isinstance(gives, dict) or gives.get("what") not in {"lounge", "phone"} or
                                   (gives.get("passes") is not None and (not isinstance(gives["passes"], int) or b.get("period") != "quarter"))):
-            errs.append(f"{where}: gives must be {{what: lounge|phone}}, with passes (a whole number) only for a quarterly benefit")
+            errs.append(f"{where}: gives must be {{what: lounge|phone}}, or for a status {{what: status, program, tier}}, with passes (a whole number) only for a quarterly benefit")
         req = b.get("requires")
         if req is not None and (not isinstance(req, dict) or req.get("kind") not in
                                 {"spend_threshold", "activation", "membership", "other"} or not req.get("note")):
@@ -157,6 +160,10 @@ def check_program(path, d, errs):
         errs.append(f"{w}: id must equal the file name")
     if d.get("unit") not in {"points", "miles", "cash"}:
         errs.append(f"{w}: unit must be points, miles or cash")
+    if d.get("reads") is not None and (not d["reads"] or set(d["reads"]) - {"balance", "history", "awards", "status"}):
+        errs.append(f"{w}: reads lists what the program's site is read for: balance, history, awards, status")
+    if any(not isinstance(x, str) or x != x.lower() or len(x) < 4 for x in d.get("charged_as") or []):
+        errs.append(f"{w}: charged_as lists lowercase words a card charge of this company starts with")
     if d.get("kind") not in {"hotel", "airline", "bank", "other"}:
         errs.append(f"{w}: kind must be hotel, airline, bank or other")
     sources = d.get("sources") or {}
@@ -228,6 +235,9 @@ def check_status(path, d, errs):
         for t in p.get("tiers") or []:
             if not t.get("benefits") or any(not isinstance(b, str) or not b.strip() for b in t["benefits"]):
                 errs.append(f"{w}: {pid}/{t.get('name')} needs benefits, what the tier gives in short lines")
+            for other, tier in (t.get("matches") or {}).items():
+                if tier not in {x.get("name") for x in (d["programs"].get(other) or {}).get("tiers", [])}:
+                    errs.append(f"{w}: {pid}/{t.get('name')} matches an unknown tier of {other}")
             for alt in t.get("any_of") or [{}]:
                 if not alt or set(alt) - set(p.get("metrics") or {}) or any(v <= 0 for v in alt.values()):
                     errs.append(f"{w}: {pid}/{t.get('name')} has a target without a known metric")

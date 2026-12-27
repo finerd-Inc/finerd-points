@@ -296,6 +296,7 @@
       "id": "gold-elite-status",
       "name": "Gold Elite status",
       "kind": "status",
+      "gives": {"what": "status", "program": "ihg-one-rewards", "tier": "Gold Elite"},
       "amount": null,
       "period": "ongoing",
       "annual_max": null,

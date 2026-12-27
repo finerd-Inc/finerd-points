@@ -621,6 +621,24 @@ def short_histories(led):
 
 # ---------------------------------------------------------------- cards
 
+def companies(led, catalog, txns):
+    """Companies with tiers the person pays or gets points from, where no account of theirs is known:
+    [{program, person, seen}]. seen: one charge or row that shows it."""
+    have = {(a["program"], a["person"]) for a in led["accounts"]}
+    owner = {(c.get("finance_link") or {}).get("account_id"): c["person"] for c in led["cards"]}
+    whose = {a["id"]: a["person"] for a in led["accounts"]}
+    rows = [(t["date"], _name(t), owner.get(t["account_id"])) for t in txns if t["kind"] == "purchase" and t.get("paid_by") != "other"]
+    rows += [(r["date"], r.get("description") or "", whose.get(r.get("account"))) for r in led.get("records", []) if r.get("state") != "removed"]
+    out = {}
+    for p, fact in catalog.get("programs", {}).items():
+        words = fact.get("charged_as")
+        rx = words and re.compile(r"\b(" + "|".join(map(re.escape, words)) + r")\b", I)
+        for day, text, person in sorted(rows, key=lambda x: str(x[0]), reverse=True) if rx else ():
+            if person and (p, person) not in have and (p, person) not in out and rx.search(text):
+                out[p, person] = {"program": p, "person": person, "seen": day}
+    return list(out.values())
+
+
 def hidden_cards(led, today):
     """A co-branded card pays its points into the program once a month, a few days after its statement closes. A day of
     the month that comes back month after month, while fewer cards of that program were held than such days, means a card

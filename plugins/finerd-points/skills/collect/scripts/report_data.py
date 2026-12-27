@@ -760,6 +760,14 @@ def _fee_not_seen(led, c, today, txns, away):
     return due if seen and _date(seen) >= due + dt.timedelta(days=14) else None
 
 
+def _tiers_without_a_day(status, led, names):
+    """Tiers on record, and not since when: a search in the program's history and the email answers it."""
+    mine = {a["id"]: a for a in fl.read_here(led)["accounts"]}
+    return [{"kind": "reached", "id": f"reached:{g['account']}:{re.sub(r'[^a-z0-9]+', '-', g['tier'].lower()).strip('-')}", "find": "reached", "ask": None,
+             "text": f"{g['name']}, {g['tier']}: the day this status was reached is not on record."}
+            for g in status["wins"] + status["held"] if g["account"] in mine and not (g["since"] or g["reached_by"])]
+
+
 def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, accounts, notes, more=(), today=None, txns=()):
     """What the report still lacks, most useful first. `find` is the way to the answer and comes first; `ask` is the
     question for the person, only where nobody and nothing else can know it. `id` stays the same, so a search that found
@@ -950,6 +958,8 @@ def not_on_the_cards_page(led, catalog, names, txns, today, years):
             out[-1].update(ask=f"{stay}: no card and no program of yours paid for this stay. Who paid for it?", worth=200 * (b.get("nights") or 1),
                            options=["My partner's points", "My points, in an account you have not seen", "Friends or work"],
                            why="The stay is proven, but the report counts it only when it is known whose points it took.")
+    for x in lk.companies(led, catalog, txns):
+        add("joined", [x["program"], x["person"]], f"{names.of(names.program(x['program']), x['person'])}: paid or seen in {x['seen'][:7]}, and it is not known whether there is an account with a status.")
     for h in lk.hidden_cards(led, today):
         add("hidden_card", [h["account"], h["from"]], f"{names.of(names.program(h['program']), h['person'])} got {h['points']:,} points about the {h['day']}th of the month, "
             f"from {h['from']} to {h['to']}, from a card that is not in this report.", program=h["program"])
@@ -1030,7 +1040,7 @@ def build(led, catalog, today, accounts=None, txns=None):
         "flow": [[y, s, p, n] for (y, s, p), n in sorted(rows.items())], "status": status, "deadlines": dates, "schedule": schedule,
         "incomplete": [p for p in names.player.values() if p in {names.player[x["id"]] for x in lk.not_connected(led)}],
         "missing": missing(led, names, trip_rows, flow, bought, not_recorded, records, result_years, accounts, notes,
-                           not_on_the_cards_page(led, catalog, names, txns, today, result_years), today, txns)}
+                           not_on_the_cards_page(led, catalog, names, txns, today, result_years) + _tiers_without_a_day(status, led, names), today, txns)}
 
 
 def results(d, year, rate=None, business=True):

@@ -168,6 +168,24 @@ Search the point histories of every person in the ledger for those nights, then 
 transfers to the program just before. Found: record the trip with `add_redemption`; the entry disappears by itself. Not found: `looked`,
 and the report asks.
 
+## `reached`: since when a status is held
+For every tier on record, in this order; stop when the day is found:
+1. The program's own page («member since», «status earned on») and its history: the stay, flight or bonus that crossed the line, or a row
+   that names the tier. This gives the exact day: `status_since`.
+2. The email, at every address: `subject:(status OR tier OR elite OR requalified OR "<the tier>")` with the program's senders, then the same with its
+   display name (`from:"<program>"`), because mail forwarded or sent through a group shows the group's address. Then «status match» with the names of
+   both programs, and the welcome of the bank card that gives the tier. An offer to buy or win a status is no proof, and the tier in the
+   message must be the one on record. The day of the message, in the person's time zone, is `status_reached_by`: the status was there by
+   then, perhaps earlier. «You did it again», «requalified» is `status_renewed_by`; look for the first message too.
+3. No such message: any older mail of the program that shows the tier next to the name. Its day is `status_reached_by` too.
+Record what the source says about the way as `status_basis`, one plain sentence that starts with a capital letter: «It was matched from Bilt Platinum.» The
+end of a status is `status_valid_until`, only from the program. Nothing found: `looked`.
+
+## `joined`: a company with tiers, and no account on record
+A card charge or a row in another program names a company that has tiers (rental cars). Search the email for its account or status mail, then
+open its site with the other sign-ins. There is an account: `add_inventory` and `add_account`, then read its tier, until when it is valid, and its points or free
+days. None: `looked`. Never record a status because a card, a tier elsewhere or a rental makes it likely.
+
 ## `credit`: credits not known to be used
 1. The issuer's benefits page: used and left per period.
 2. The card's own transactions over the whole period: a credit that never posted is 0.

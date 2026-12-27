@@ -599,13 +599,14 @@ class Page:
                 gives = "".join(f"<li>{escape(b)}</li>" for b in g.get("benefits") or [])
                 body += f"<h4>What it gives you</h4><ul>{gives}</ul>" if gives else "<h4>What it gives you</h4><p>The plugin has no list for this program yet.</p>"
                 done = [x["text"] for x in g["lines"] if x["value"] >= x["target"]]
-                how = f"You met this year’s requirement: {', '.join(done)}." if won else ""
+                how = f"You met this year’s requirement: {', '.join(done)}." if won and done else ""
                 if g.get("basis"):
-                    how += (" " if how else "") + f"Noted with the status: “{g['basis'].rstrip('.')}.”"
-                since = f"You have had it since {when(g['since'])}." if g.get("since") else "The day you reached it is not on record." + (f" Your account already showed it on {day(g['seen'], True)}, the first day on record." if g.get("seen") else "")
+                    how += (" " if how else "") + f"{g['basis'].rstrip('.')}."
+                since = f"You have had it since {when(g['since'])}." if g.get("since") else f"You had reached it by {when(g['reached_by'])}." if g.get("reached_by") else "The day you reached it is not on record." + (f" Your account already showed it on {day(g['seen'], True)}, the first day on record." if g.get("seen") else "")
+                since += f" You qualified again by {when(g['renewed_by'])}." if g.get("renewed_by") else ""
                 body += f"<h4>How and when you reached it</h4><p>{escape(how or 'How you got it is not on record.')}</p><p>{escape(since)}</p>"
                 body += f"<h4>How long it lasts</h4><p>{'Valid through ' + escape(when(g['until'])) + '.' if g.get('until') else 'No end date on record.'}</p>"
-            if g["lines"] and not won:
+            if g["lines"] and not (won and all(x["value"] >= x["target"] for x in g["lines"]) or won and g.get("until")):
                 body += f"<h4>To keep {escape(tier)}</h4>" if tier else ""
                 for x in g["lines"]:
                     state = "Done" if x["value"] >= x["target"] else escape(x["left"]) + " left"

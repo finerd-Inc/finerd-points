@@ -261,7 +261,7 @@ class WayToTheReport(unittest.TestCase):
         led = ledger(gold)
         p = pg.progress(led, CATALOG)
         self.assertEqual([(i["id"], i["left"]) for i in p["items"]], [("gold", ["credits", "transactions"]), ("local", ["transactions"])])
-        self.assertEqual(p["next"]["programs"], ["amex-membership-rewards"])  # its points are not on the list
+        self.assertEqual(p["next"]["programs"], ["amex-membership-rewards", "hertz-gold"])  # its points and its status are not on the list
         apply(led, [{"op": "observe", "subject": "benefit:gold/dining-credit/2026-12", "field": "used_amount",
                      "value": 10, "source": {"kind": "issuer_page"}, "as_of": "2026-12-09",
                      "confidence": "confirmed"}])

@@ -149,7 +149,9 @@ without a metal's name.
 
 A benefit can say `every_years` (a `one_time` credit that comes back, such as Global Entry every 4 years) and `gives`:
 `{"what": "phone"}` for phone cover, `{"what": "lounge"}` for lounge entry, with `passes` when a fixed number comes every
-quarter. The coupon book shows these; only counted passes are part of the face value. In `status.json`, `milestones`
+quarter. A status that comes with a card is `{"what": "status", "program": "hertz-gold", "tier": "Five Star"}`, and a tier in `status.json` can
+name the tiers other programs match it to (`matches`): both only tell where to look. A program file can say what its site is read for (`reads`,
+when there is no history worth reading) and how a card charge of the company starts (`charged_as`). The coupon book shows the first two; only counted passes are part of the face value. In `status.json`, `milestones`
 holds a program's rewards on the way to and past its tiers, per year: `gives` is automatic, `choose` is a choice.
 
 ## Point values (`valuations.json`) and status tiers (`status.json`)

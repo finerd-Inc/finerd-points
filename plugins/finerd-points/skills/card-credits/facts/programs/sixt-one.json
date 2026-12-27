@@ -1,0 +1,28 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "sixt-one",
+  "name": "SIXT ONE",
+  "unit": "points",
+  "kind": "other",
+  "expiry": null,
+  "hosts": [
+    "www.sixt.com"
+  ],
+  "reads": [
+    "balance",
+    "status"
+  ],
+  "charged_as": [
+    "sixt"
+  ],
+  "checked_on": "2026-12-27",
+  "sources": {
+    "P1": {
+      "title": "SIXT ONE tiers",
+      "url": "https://www.sixt.com/help-center/articles/how-do-the-sixt-one-tiers-from-silver-to-diamond-work/",
+      "publisher": "SIXT",
+      "kind": "program",
+      "checked_on": "2026-12-27"
+    }
+  }
+}

@@ -596,7 +596,10 @@
       "Free upgrades from 24 hours before the flight, when seats are free",
       "No checked bag fees on standard bags, and free preferred seats",
       "SkyTeam Elite, and Hertz Five Star"
-     ]
+     ],
+     "matches": {
+      "hertz-gold": "Five Star"
+     }
     },
     {
      "name": "Gold Medallion",
@@ -624,7 +627,10 @@
       "Delta Comfort soon after you buy the ticket, other upgrades from 120 hours before the flight, when seats are free",
       "One Choice Benefit a year, such as four regional upgrade certificates",
       "SkyTeam Elite Plus, and Hertz President’s Circle"
-     ]
+     ],
+     "matches": {
+      "hertz-gold": "President's Circle"
+     }
     },
     {
      "name": "Diamond Medallion",
@@ -638,7 +644,10 @@
       "First in line for free upgrades",
       "Three Choice Benefits a year, such as global upgrade certificates or a Sky Club membership",
       "SkyTeam Elite Plus, and Hertz President’s Circle"
-     ]
+     ],
+     "matches": {
+      "hertz-gold": "President's Circle"
+     }
     }
    ],
    "sources": {
@@ -1340,7 +1349,10 @@
       "Hertz Five Star",
       "Extra nights carry over to next year",
       "Points do not expire"
-     ]
+     ],
+     "matches": {
+      "hertz-gold": "Five Star"
+     }
     },
     {
      "name": "Platinum Elite",
@@ -1376,7 +1388,10 @@
       "A room upgrade when one is free",
       "Hertz President’s Circle",
       "A phone line for Diamond members"
-     ]
+     ],
+     "matches": {
+      "hertz-gold": "President's Circle"
+     }
     }
    ],
    "sources": {
@@ -1535,7 +1550,11 @@
       "10% off BLADE flights booked in the Bilt app",
       "Status match to Hertz Five Star and SIXT ONE Gold",
       "Extra points on a new lease or renewal in Bilt buildings"
-     ]
+     ],
+     "matches": {
+      "hertz-gold": "Five Star",
+      "sixt-one": "Gold"
+     }
     },
     {
      "name": "Gold",
@@ -1552,7 +1571,11 @@
       "Upgrades, breakfast and a $100 credit at Home Away From Home hotels",
       "BLADE lounges, also when you are not flying",
       "Status match to Hertz Five Star and SIXT ONE Gold"
-     ]
+     ],
+     "matches": {
+      "hertz-gold": "Five Star",
+      "sixt-one": "Gold"
+     }
     },
     {
      "name": "Platinum",
@@ -1570,7 +1593,11 @@
       "Flying Blue Gold for 12 months once you move 10,000 points there",
       "Status match to Hertz President’s Circle and SIXT ONE Platinum",
       "Upgrades, breakfast and a $100 credit at Home Away From Home hotels"
-     ]
+     ],
+     "matches": {
+      "hertz-gold": "President's Circle",
+      "sixt-one": "Platinum"
+     }
     }
    ],
    "sources": {
@@ -1794,6 +1821,76 @@
    "unverified": false,
    "note": null,
    "page": "https://www.sixt.com/help-center/articles/how-do-the-sixt-one-tiers-from-silver-to-diamond-work/"
+  },
+  "europcar-privilege": {
+   "name": "Europcar",
+   "metrics": {
+    "points": {
+     "label": "points",
+     "fields": [
+      "status_points",
+      "status_points_{year}"
+     ],
+     "money": false
+    }
+   },
+   "period_ends": null,
+   "tiers": [
+    {
+     "name": "Traveller",
+     "any_of": [
+      {
+       "points": 1000
+      }
+     ],
+     "benefits": [
+      "10% off all year",
+      "10% extra points on rentals",
+      "Up to 15% off at Accor hotels"
+     ]
+    },
+    {
+     "name": "Adventurer",
+     "any_of": [
+      {
+       "points": 3000
+      }
+     ],
+     "benefits": [
+      "10% off all year",
+      "20% extra points on rentals",
+      "An additional driver for free",
+      "Up to 15% off at Accor hotels"
+     ]
+    },
+    {
+     "name": "Navigator",
+     "any_of": [
+      {
+       "points": 10000
+      }
+     ],
+     "benefits": [
+      "10% off all year",
+      "30% extra points on rentals",
+      "Priority service at stations",
+      "An additional driver for free",
+      "Up to 15% off at Accor hotels"
+     ]
+    }
+   ],
+   "sources": {
+    "S1": {
+     "title": "Europcar Privilege For You",
+     "url": "https://www.europcar.com/en-lu/p/business/privilege",
+     "publisher": "Europcar",
+     "kind": "program",
+     "checked_on": "2026-12-27"
+    }
+   },
+   "unverified": false,
+   "note": null,
+   "page": "https://www.europcar.com/en-lu/p/business/privilege"
   }
  }
 }

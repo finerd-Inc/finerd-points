@@ -24,9 +24,13 @@ build the report. The person signs in and answers; they never have to ask what i
   what `say` asks. Never end with «what would you like to do next?» or with a list of things they could ask you.
 - **Save without asking.** Asking for the report is the approval to save what you read in the person's own ledger
   (`references/writes.md`, 4). Check each preview yourself, apply it, and say in one sentence what was saved.
+- **Saved data before a sign-in.** Never ask for a sign-in to read again what is saved. First look for this program in the
+  ledger and in any earlier finerd points folder or export of the person on this computer. A balance, status, award or date read from the
+  program's own page there, no more than 30 days ago, is taken over with its own day and source (`as_of`, `name`), and the
+  report shows that day. Ask only for what is missing or older, and say which.
 - **One round of sign-ins.** `next.sign_ins` lists every site still to be read. Open them all, each in its own tab, and
-  look which are signed in already. Name the others in ONE message, never one sign-in at a time, and read the open ones
-  meanwhile. When the person is in, read the banks first: they sign people out within minutes.
+  look which are signed in already. Read those first, then name the others in ONE message, never one sign-in at a time.
+  When the person is in, open any site whose tab is out of reach in a new one (`references/reading-rules.md`, «Tabs»); read the banks first: they sign people out within minutes.
 - **One question at the end.** Whether a program, bank or card is missing is asked once, together with the finished report.
 - After a break, in a new conversation or in another app: `open` first, then straight on with `next`. The ledger knows
   where you stopped; do not ask the person.

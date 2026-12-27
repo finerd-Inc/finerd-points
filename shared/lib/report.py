@@ -238,7 +238,7 @@ def inputs(led, txn_paths=None):
 
 def build(led, today, txn_paths=None, days=45, year=None, facts_dir=None):
     year = year or today.year
-    led = rd.lk.one_booking(fl.without_unused(led))
+    known, led = led["accounts"], rd.lk.one_booking(fl.without_unused(led))
     catalog = ff.load_catalog(facts_dir)
     view, accounts, txns = inputs(led, txn_paths)
     page = rd.build(view, catalog, today, accounts, txns)
@@ -255,7 +255,7 @@ def build(led, today, txn_paths=None, days=45, year=None, facts_dir=None):
         "balances": table, "credits": cr, "deadlines": {"items": items, "days": days,
                                                         "unknown": unknown_deadlines(led, catalog, table)},
         "year_in_review": y, "collection": collection_state(led), "refresh_note": REFRESH_NOTE,
-        "progress": pg.finish(pg.progress(led, catalog, today), view, page), "page": page,
+        "progress": pg.finish(pg.progress(led, catalog, today, known=known), view, page), "page": page,
     }
 
 

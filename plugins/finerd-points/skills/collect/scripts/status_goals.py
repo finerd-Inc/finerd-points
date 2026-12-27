@@ -13,6 +13,8 @@ NAME_FIELDS = ("status_tier", "status", "elite_status", "tier")
 UNTIL_FIELDS = ("status_valid_until", "status_expiry", "status_through_month")
 SINCE_FIELDS = ("status_since", "status_reached_on")
 BASIS_FIELDS = ("status_basis",)
+BY_FIELDS = ("status_reached_by",)      # reached on that day or before it: an email or a page of that day shows it
+AGAIN_FIELDS = ("status_renewed_by",)   # qualified again, on that day or before it
 DEADLINE_FIELDS = ("qualification_deadline", "collection_year_end")
 BASE = re.compile(r"\b(member|basic|base|blue|classic|cl[aá]sica|burgundy|trueblue|none|no status)\b", re.I)
 NEAR = .85      # this far along is worth showing whatever the pace
@@ -75,15 +77,37 @@ def _path(tier, values):
     return best[0], best[2]
 
 
-def _reached(led, subj, obs):
+def lasts(until, year):
+    """Does a tier valid until this day (or month) hold through the whole of that year?"""
+    return bool(until and re.fullmatch(r"\d{4}-\d\d(-\d\d)?", until) and (until if len(until) == 10 else until + "-31") >= f"{year}-12-31")
+
+
+def with_cards(led, catalog, person, today):
+    """{(program, tier): card id}: the tiers that come with the cards this person holds."""
+    out = {}
+    for c in led["cards"]:
+        if c.get("person") != person or c.get("closed_on"):
+            continue
+        for b in (catalog["cards"].get(c.get("catalog_ref") or "") or {}).get("benefits", []):
+            g = b.get("gives") or {}
+            if g.get("what") == "status" and ff._active(b, today):
+                out.setdefault((g["program"], fl.plain_tier(g["tier"])), c["id"])
+    return out
+
+
+def _reached(led, subj, obs, card=None):
     """When and how a tier was reached, as far as the ledger says: a recorded date or way, what was noted with the
-    status, and the first day it was seen. Nothing is concluded from these."""
-    get = lambda fields: next((o for f in fields for o in [fl.current(led, subj, f, obs)] if o), None)  # noqa: E731
-    now, since, basis = get(NAME_FIELDS), get(SINCE_FIELDS), get(BASIS_FIELDS)
+    status, the card it comes with, and the first day it was seen. What was recorded for an earlier tier does not count."""
+    now = next((o for f in NAME_FIELDS for o in [fl.current(led, subj, f, obs)] if o), None)
+    other = max((o["as_of"] for o in obs if now and o["subject"] == subj and o["field"] in NAME_FIELDS and
+                 fl.plain_tier(o["value"]) != fl.plain_tier(now["value"]) and o["as_of"] < now["as_of"]), default="")
+    get = lambda fields: next((o for f in fields for o in [fl.current(led, subj, f, obs)] if o and o["as_of"] > other), None)  # noqa: E731
+    since, by, again, basis = get(SINCE_FIELDS), get(BY_FIELDS), get(AGAIN_FIELDS), get(BASIS_FIELDS)
     seen = sorted(o["as_of"] for o in obs if now and o["subject"] == subj and o["field"] in NAME_FIELDS and
-                  str(o["value"]).lower() == str(now["value"]).lower())
-    return {"since": str(since["value"]) if since else None, "seen": seen[0] if seen else None,
-            "basis": str(basis["value"]) if basis else (now or {}).get("note")}
+                  fl.plain_tier(o["value"]) == fl.plain_tier(now["value"]))
+    return {"since": str(since["value"]) if since else None, "seen": seen[0] if seen else None, "account": subj[8:],
+            "reached_by": str(by["value"]) if by else None, "renewed_by": str(again["value"]) if again else None,
+            "basis": str(basis["value"]) if basis else f"It comes with {card}" if card else (now or {}).get("note")}
 
 
 def _gives(rule, tier):
@@ -125,15 +149,17 @@ def compute(led, catalog, today, spend_in=None, label=None, renewals=None, cards
         subj = f"account:{a['id']}"
         now = next((o["value"] for f in NAME_FIELDS for o in [fl.current(led, subj, f, obs)] if o), None)
         until = next((str(o["value"]) for f in UNTIL_FIELDS for o in [fl.current(led, subj, f, obs)] if o), None)
+        came = with_cards(led, catalog, a["person"], today).get((a["program"], fl.plain_tier(now)))
+        card = cards.get(came) if came else None
         if not rule:
             if now and isinstance(now, str) and not BASE.search(now):
                 held.append({"program": a["program"], "name": label(a["program"].replace("-", " ").title(), a["person"]), "tier": now,
-                             "until": until, "lines": [], "or": [], "notes": [], **_reached(led, subj, obs)})
+                             "until": until, "lines": [], "or": [], "notes": [], **_reached(led, subj, obs, card)})
             continue
         name = label(rule["name"], a["person"])
         start, end = _period(rule, a["id"], led, obs, today)
         values = _values(rule, a["id"], led, obs, today, end)
-        rank = next((i for i, t in enumerate(rule["tiers"]) if now and t["name"].lower() == str(now).lower()), None)
+        rank = next((i for i, t in enumerate(rule["tiers"]) if now and fl.plain_tier(t["name"]) == fl.plain_tier(now)), None)
         if rank is None and now is None and values:  # no tier recorded, but the numbers say it
             rank = max((i for i, t in enumerate(rule["tiers"]) if _path(t, values)[0] >= 1), default=None)
         by = f" · by {day_words(end.isoformat())}" if end else ""
@@ -145,10 +171,11 @@ def compute(led, catalog, today, spend_in=None, label=None, renewals=None, cards
             entry = {**base, "tier": tier["name"], "until": until, "lines": _lines(path, values, rule),
                      "or": [" and ".join(f"{amount(values.get(k, 0), rule['metrics'][k])} of {words(t, rule['metrics'][k])}"
                                          for k, t in p.items()) for p in tier["any_of"] if p is not path],
-                     "share": round(share, 4), "notes": [], **_reached(led, subj, obs), **_gives(rule, tier)}
-            (wins if values and share >= 1 else held).append(entry)
+                     "share": round(share, 4), "notes": [], **_reached(led, subj, obs, card), **_gives(rule, tier)}
+            # numbers secure next year only where the program counts by a fixed year; elsewhere only its own end date does
+            (wins if values and share >= 1 and rule.get("period_ends") or lasts(until, today.year + 1) else held).append(entry)
         elif now and isinstance(now, str) and not BASE.search(now):
-            held.append({**base, "tier": now, "until": until, "lines": [], "or": [], "notes": [], "page": rule.get("page"), **_reached(led, subj, obs)})
+            held.append({**base, "tier": now, "until": until, "lines": [], "or": [], "notes": [], "page": rule.get("page"), **_reached(led, subj, obs, card)})
         goals = []
         ahead = rule["tiers"][(-1 if rank is None else rank) + 1:]
         if ahead and values:

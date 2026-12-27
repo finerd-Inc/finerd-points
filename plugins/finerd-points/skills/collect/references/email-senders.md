@@ -16,6 +16,9 @@ view without it.
   recipients and date, no subject and no snippet; checked 26 December 2026) and a query such as
   `from:(hyatt.com) after:2024/12/26`. Never call `get_thread`, open a message, an attachment or a link, or search
   by free text.
+- **Mail that came through a group or a forward** carries the group's address, and only the display name still says
+  «World of Hyatt via …». A search by domain misses it, so add one search per row by the name:
+  `from:"World of Hyatt" -from:hyatt.com`. It counts as the program's mail for finding an account; the site then proves it.
 - **Use** the sender's address, its display name and the date, only when the sender is not the person. A bank often
   writes the card in the display name («World of Hyatt Business Credit Card»). The person's own addresses that a bank
   writes to can mean several sign-ins there: say so. Mail addressed to another person of the household is
@@ -32,7 +35,8 @@ view without it.
 **2. Reading a program email** that the person asks you to read (`balances`, `expirations`), or the booking email of an
 award trip already in a program's history (`collect`; search the program's senders around the booking date), the receipt of a points
 purchase in it, a bank's approval mail for a card whose opening day no page shows, the booking email of a hotel or flight that a card
-charge shows (search the seller's name around the charge's date), a guest's stay on a free night the person gave away, or a lounge visit: only these
+charge shows (search the seller's name around the charge's date), a guest's stay on a free night the person gave away, a lounge visit, or the message about a status the person
+holds (reached, kept, matched, changed; `finding-answers.md`, `reached`): only these
 fields — program, member nickname (never the member number), balance with its date, expiry date and
 rule, certificate type and expiry, status tier and progress, redemption points, fees, dates, cabin and route or
 property, points bought and their price, the day a card was approved; for a paid trip also its price and number of travellers
@@ -50,13 +54,13 @@ property, points bought and their price, the day a card was approved; for a paid
 | Hilton Honors | hilton.com, h1.hilton.com |
 | IHG One Rewards | ihg.com, mc.ihg.com |
 | Marriott Bonvoy | marriott.com, email-marriott.com |
-| Accor ALL | accor.com, all.accor.com |
+| Accor ALL | accor.com, all.accor.com, mail.all.com |
 | Atmos Rewards / Alaska | alaskaair.com, atmosrewards.com |
 | American AAdvantage | aa.com, info.email.aa.com |
 | Delta SkyMiles | delta.com, t.delta.com |
 | United MileagePlus | united.com |
 | Air Canada Aeroplan | aircanada.com, aeroplan.com |
-| Flying Blue | flyingblue.com, service-flyingblue.com, airfrance.fr, klm.com, infos-klm.com |
+| Flying Blue | flyingblue.com, service-flyingblue.com, info-flyingblue.com, airfrance.fr, klm.com, infos-klm.com |
 | Qatar Airways Privilege Club | qatarairways.com |
 | British Airways Club | britishairways.com, ba.com |
 | Iberia Club | iberia.com |
@@ -66,7 +70,9 @@ property, points bought and their price, the day a card was approved; for a paid
 | Singapore Airlines KrisFlyer | singaporeair.com |
 | Wyndham Rewards | wyndhamhotels.com |
 | Hertz Gold Plus Rewards | hertz.com |
-| National Emerald Club | nationalcar.com |
+| National Emerald Club | nationalcar.com, emeraldclub.com |
+| SIXT ONE | sixt.com |
+| Europcar Privilege | europcar.com |
 | Wells Fargo | wellsfargo.com |
 | AwardWallet | awardwallet.com |
 | Priority Pass | prioritypass.com |
