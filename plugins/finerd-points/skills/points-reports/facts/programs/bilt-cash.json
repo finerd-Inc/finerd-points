@@ -1,0 +1,28 @@
+{
+  "schema": "finerd-points/program@1",
+  "id": "bilt-cash",
+  "name": "Bilt Cash",
+  "unit": "cash",
+  "kind": "other",
+  "expiry": {
+    "rule": "fixed",
+    "months": 12,
+    "note": "Each month's Bilt Cash can be used for 12 months from when it was earned; the wallet shows what is left of every month, and the oldest is used first.",
+    "sources": [
+      "P1"
+    ]
+  },
+  "hosts": [
+    "www.bilt.com"
+  ],
+  "checked_on": "2026-12-27",
+  "sources": {
+    "P1": {
+      "title": "Rewards, Credits: Your Bilt Cash balance",
+      "url": "https://www.bilt.com/rewards/home",
+      "publisher": "Bilt",
+      "kind": "program",
+      "checked_on": "2026-12-27"
+    }
+  }
+}

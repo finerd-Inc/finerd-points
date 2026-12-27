@@ -280,6 +280,63 @@ class Flow(unittest.TestCase):
         self.assertEqual(sum(r[3] for r in rows), 61200)     # a transfer is not income
         self.assertIn(1200, [r[3] for r in rows if r[1] == "stays"])
 
+    def programs(self, *ids):
+        led = household()
+        put(led, [op for i, program in ids for op in ({"op": "add_inventory", "id": i, "kind": "program", "label": i, "person": "me"},
+                                                      {"op": "add_account", "id": i, "person": "me", "program": program, "nickname": i, "unit": "points"})])
+        return led
+
+    def test_a_transfer_bonus_is_found_when_the_bank_writes_the_airline(self):
+        """The bank writes the airline («AIR FRANCE»), the program writes the bank or nothing at all."""
+        led = self.programs(("mr", "amex-membership-rewards"), ("fb", "flying-blue"), ("ba", "british-airways-club"), ("hh", "hilton-honors"), ("bilt", "bilt-rewards"), ("all", "accor"))
+        history(led, "amex-site", "mr", [("2026-02-10", -20000, "AIR FRANCE (card ending 9999)", None), ("2026-02-10", -20000, "AIR FRANCE (card ending 9999)", None),
+                                         ("2026-03-11", -640, "AIR FRANCE TICKETS (card ending 9999)", None), ("2026-04-12", -10000, "HILTON HOTELS (card ending 9999)", None)])
+        history(led, "fb-site", "fb", [("2026-02-10", 24000, "MEMBERSHIP REWARDS PROMO", None), ("2026-02-10", 24000, "MEMBERSHIP REWARDS PROMO", None)])
+        history(led, "hh-site", "hh", [("2026-04-12", 25000, "MEMBERSHIP REX", None)])
+        history(led, "bilt-site", "bilt", [("2026-03-20", -8000, "British Airways Avios · Transferred Bilt Points", None), ("2026-01-05", -3000, "Accor Live Limitless · Transferred Bilt Points", None),
+                                           ("2026-07-05", -6000, "Accor Live Limitless · Transferred Bilt Points", None), ("2026-08-08", -4000, "World of Hyatt · Transferred Bilt Points", None)])
+        history(led, "ba-site", "ba", [("2026-03-20", 6000, "Collection · Bilt Rewards", None), ("2026-03-20", 8000, "Collection", None)])
+        history(led, "all-site", "all", [("2026-01-05", 2000, "Earn Bilt Rewards", None), ("2026-07-05", 10000, "Earn Bilt Rewards", None)])
+        history(led, "hyatt-site", "hyatt", [("2026-08-08", 4000, "Reward Bonus", None)])
+        rows = pf.flow(led, TODAY)["rows"]
+        self.assertEqual({r[2]: r[3] for r in rows if r[1] == "transfer_bonus"}, {"fb": 8000, "ba": 6000, "hh": 5000, "all": 6000})
+        self.assertEqual([r for r in rows if r[2] in ("fb", "ba", "hh", "all", "hyatt") and r[1] != "transfer_bonus"], [])  # what was only moved is no income
+
+    def test_the_points_of_a_co_branded_card_are_told_by_its_spending(self):
+        """A hotel writes «Reward Bonus» for every card: only the spending of a card proves whose points they are."""
+        led = household()
+        history(led, "hyatt-site", "hyatt", [("2026-03-14", 1501, "Reward Bonus", None), ("2026-04-14", 30000, "Reward Bonus", None), ("2026-04-14", 1900, "Reward Bonus", None), ("2026-05-14", 420, "Reward Bonus", None),
+                                             ("2026-04-28", 650, "Reward Bonus", None)])
+        spend = [("hy", "2026-02-25", 1500.5, "debit", "purchase", "Paper"), ("hy", "2026-03-28", 2000.0, "debit", "purchase", "Desk"), ("hy", "2026-04-02", 100.0, "credit", "refund", "Desk")]
+        accounts, txns = transactions(led, spend)
+        earns = {"hy": "world-of-hyatt", "gold": "amex-membership-rewards"}
+        got = lambda seg: {r[1]: r[3] for r in pf.flow(led, TODAY, segments={"hy": seg}, txns=txns, earns=earns)["rows"]}  # noqa: E731
+        self.assertEqual(got("business"), {"business_spend": 1501 + 1900 + 420, "business_signup_bonus": 30000, "partners": 650})  # the same day of the month belongs to the card, another day does not
+        self.assertEqual(got("personal")["personal_spend"], 1501 + 1900 + 420)
+        self.assertEqual({r[1] for r in pf.flow(led, TODAY)["rows"]}, {"partners"})  # nothing proves it: the row keeps its own words
+
+    def test_a_banks_card_ending_is_told_by_the_shops(self):
+        led = self.programs(("mr", "amex-membership-rewards"))
+        put(led, [{"op": "add_card", "id": "biz", "person": "me", "nickname": "Biz", "segment": "business"}])
+        history(led, "amex-site", "mr", [(f"2026-03-0{d}", 100 * d, f"{shop} (card ending 8888)", None) for d, shop in ((1, "Paper Mill"), (2, "Print House"), (3, "Sample Hosting"))]
+                + [("2026-03-05", 40, "BUSINESS LUNCH CAFE (card ending 7777)", None), ("2026-03-06", 50, "GROCER (card ending 7777)", None), ("2026-03-07", 60, "BAKERY (card ending 7777)", None)])
+        spend = [("biz", "2026-03-01", 100, "debit", "purchase", "PAPER MILL"), ("biz", "2026-03-02", 200, "debit", "purchase", "PRINT HOUSE LTD"), ("biz", "2026-03-04", 300, "debit", "purchase", "SAMPLE HOSTING"),
+                 ("gold", "2026-03-05", 40, "debit", "purchase", "BUSINESS LUNCH"), ("gold", "2026-03-06", 50, "debit", "purchase", "GROCER"), ("gold", "2026-03-07", 60, "debit", "purchase", "BAKERY")]
+        _, txns = transactions(led, spend)
+        rows = pf.flow(led, TODAY, segments={"biz": "business", "gold": "personal"}, txns=txns, earns={"biz": "amex-membership-rewards", "gold": "amex-membership-rewards"})["rows"]
+        self.assertEqual({r[1]: r[3] for r in rows}, {"business_spend": 600, "personal_spend": 150})  # a shop with «business» in its name is no business card
+
+    def test_money_in_a_wallet_is_a_source_of_its_own(self):
+        led = self.programs(("cash", "bilt-cash"))
+        history(led, "wallet", "cash", [("2026-01-09", 70, "Card Bilt Cash Welcome Bonus", None), ("2026-01-09", 40, "Card Annual Bilt Cash", None),
+                                        ("2026-03-01", 11.5, "Shop · Earn Bilt Cash", None), ("2026-03-02", -1.5, "Shop · Bilt Cash Reversal", None), ("2026-04-01", 50, "Earn $50 Bilt Cash", None),
+                                        ("2026-05-02", -25, "Bilt Cash Redemption: Point Accelerator", None), ("2026-06-03", -30, "Bilt Cash Redemption: Hotels", None),
+                                        ("2026-06-04", 30, "Refund Hotels Bilt Cash Redemption", None), ("2026-07-06", -90, "Bilt Cash Redemption: Hotels", None)])
+        self.assertEqual({r[1]: r[3] for r in pf.flow(led, TODAY)["rows"]}, {"signup_bonus": 70, "annual_grant": 40, "personal_spend": 10, "milestones": 50})
+        self.assertIn(90, [t["points"] for t in pf.missing_trips(led, TODAY)])
+        put(led, [{"op": "add_redemption", "id": "w", "person": "me", "program": "bilt-rewards", "booked_on": "2026-07-06", "points": 0, "fees": 0, "wallet_credit": 90, "fallback": 90, "normalized": 90, "status": "booked", "description": "Inn"}])
+        self.assertEqual([t for t in pf.missing_trips(led, TODAY) if t["points"] in (25, 90)], [])  # on record with its wallet money; an accelerator is no trip
+
     def test_a_second_persons_purchase_is_found_and_offered(self):
         led = household()
         history(led, "hilton-site", "hilton2", [("2026-09-02", 100000, "Purchased points", "purchase")], person="p2")

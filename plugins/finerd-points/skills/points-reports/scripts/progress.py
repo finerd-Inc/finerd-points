@@ -345,11 +345,12 @@ def _unlisted(led, catalog, obs):
     have = {(a["program"], a["person"]) for a in led.get("accounts", [])}
     out, seen = [], set()
     for c in led.get("cards", []):
-        program = ((catalog or {}).get("cards", {}).get(c.get("catalog_ref") or "") or {}).get("rewards_program")
-        key = (program, c["person"])
-        if program and key not in have | seen and not c.get("closed_on") and "rewards_program" not in _skipped(led, c["id"], obs):
-            seen.add(key)
-            out.append((c, program))
+        fact = (catalog or {}).get("cards", {}).get(c.get("catalog_ref") or "") or {}
+        for program in filter(None, [fact.get("rewards_program"), *fact.get("also_earns", [])]):
+            key = (program, c["person"])
+            if key not in have | seen and not c.get("closed_on") and "rewards_program" not in _skipped(led, c["id"], obs):
+                seen.add(key)
+                out.append((c, program))
     return out
 
 

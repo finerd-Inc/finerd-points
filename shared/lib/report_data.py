@@ -964,7 +964,8 @@ def build(led, catalog, today, accounts=None, txns=None):
     views, rates = valuations(names)
     trip_rows = trips(led, names, today)
     segments = {c["id"]: sp.card_segment(c, catalog) for c in led["cards"]}
-    flow = pf.flow(led, today, {names.owner}, tuple(p for p in names.accounts if names.key(p) in names.cash), segments)
+    flow = pf.flow(led, today, {names.owner}, tuple(p for p in names.accounts if names.key(p) in names.cash), segments, txns,
+                   {c["id"]: (catalog["cards"].get(c.get("catalog_ref") or "") or {}).get("rewards_program") for c in led["cards"]})
     first = str(led["_meta"]["setup"].get("history_from") or "")[:4]  # a statement may reach a few days into the year before
     covered = {int(t["date"][:4]) for t in txns if t["kind"] == "purchase" and t["date"][:4] >= first}
     result_years = sorted(y for y in covered | {t["year"] for t in trip_rows} if y <= today.year) or [today.year]

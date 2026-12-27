@@ -42,6 +42,9 @@
   such as Bilt Cash), `paid_with` (own words, when points alone do not say it), `for_guest`, `price_source`
   (person | looked_up | estimate), `price_note`, `purpose` (hotel: rest | base | sleep | long_stay), `cabin`, `hours`, `overnight` (flight), `priced_cabin` (the cabin `fallback` is the price of), `booked_approx` (true when only the month is known). In
   `description`, put details after « · »: `LIS–YUL · Economy · 1 pax`.
+- A wallet that holds money, not points (Bilt Cash), is a program account of its own, unit «Bilt Cash»: its balance, every row of its activity with cents (`Shop · Earn Bilt Cash`,
+  redemptions and reversals as negative), and what is left of each month's money: `cash_remaining_2026_07` with `cash_expiration_2026_07`. Its rows often stand between the points
+  on the same page: read both at once. The rows must add up to the balance.
 - Optional card fields: `segment` (personal | business), `rewards` (points | cashback), `held_from` (when `opened_on`
   is unknown), `closed_on`. Closed on a day nobody knows: observe `card:<id>` `closed` true.
 - What the report page reads from observations, subject `benefit:<card id>/<benefit id>/<period>`: `used_amount` (what

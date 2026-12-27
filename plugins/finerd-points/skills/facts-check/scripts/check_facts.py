@@ -52,6 +52,7 @@ def check_card(path, d, programs, errs):
     rp = d.get("rewards_program")
     if rp is not None and programs is not None and rp not in programs:
         errs.append(f"{w}: rewards_program {rp!r} has no programs/{rp}.json")
+    errs += [f"{w}: also_earns {x!r} has no programs/{x}.json" for x in d.get("also_earns") or [] if programs is not None and x not in programs]
     sources = d.get("sources") or {}
     for sid, s in sources.items():
         for k in ("title", "url", "publisher", "kind", "checked_on"):

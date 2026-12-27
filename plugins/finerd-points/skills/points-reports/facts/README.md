@@ -37,6 +37,7 @@ copies match).
   "segment": "personal",                  // personal | business
   "currency": "USD",
   "rewards_program": "amex-membership-rewards", // programs/<id>.json
+  "also_earns": ["bilt-cash"],            // optional: a second currency the card earns, an account of its own
   "rule_version": "2026-11-02",           // bump when anything below changes
   "checked_on": "2026-11-02",
   "terms_from": null,                     // optional: the catalog vouches for terms only from this date;
