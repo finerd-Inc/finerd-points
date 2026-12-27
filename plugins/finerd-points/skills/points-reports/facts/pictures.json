@@ -197,6 +197,10 @@
    "from": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/sapphire-preferredcard2026.png",
    "sha256": "b49820a1f34a7b1296ab052ae01129fac741c5e920659f898bf3a5ae836ebb70"
   },
+  "chase-united-business": {
+   "from": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/united_biz_new_card.png",
+   "sha256": "3f97f15ca1082ed88030bbc66db909467d65599b02d146eb0bc834301f1e3f69"
+  },
   "chase-world-of-hyatt": {
    "from": "https://creditcards.chase.com/content/dam/jpmc-marketplace/card-art/world_of_hyatt_card.png",
    "sha256": "799e3222a6a01bf50c649ed243101dfe4dae4b17c247600ea64f7cd1c8703e03"

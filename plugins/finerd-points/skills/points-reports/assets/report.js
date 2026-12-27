@@ -186,7 +186,7 @@ function flip(b) { var on = b.getAttribute('aria-expanded') !== 'true'; b.setAtt
 document.addEventListener('click', function (e) {
   var b, on, row;
   if ((b = up(e.target, '.flowSide button'))) { picked = picked === b ? null : b; light(up(b, '.flowChart'), picked); }
-  else if ((b = up(e.target, '#overlap button[data-card]'))) credits(b.dataset.card, b.dataset.group, b.parentNode.classList.contains('matrixCell') ? b.parentNode.className.replace('matrixCell', '').trim() : null);
+  else if ((b = up(e.target, '#overlap button[data-card]'))) credits(b.dataset.card, b.dataset.group, b.parentNode.classList.contains('matrixCell') ? b.parentNode.className.replace(/matrixCell|theirs|first/g, '').trim() : null);
   else if ((b = up(e.target, '[data-info]'))) { $('#detailsBody').className = ''; open(D.infos[b.dataset.info].title, D.infos[b.dataset.info].html); }
   else if ((b = up(e.target, '[data-back]'))) {
     row = up(b, '[data-trip]');

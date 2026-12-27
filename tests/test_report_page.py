@@ -189,6 +189,47 @@ class Page(unittest.TestCase):
             text = (ROOT / "shared" / "assets" / name).read_text(encoding="utf-8")
             self.assertNotRegex(text, r"color-mix|:has\(|hasOwn|replaceAll|groupBy|structuredClone|\?\.|\?\?|=>", name)
 
+    def test_a_fixed_column_covers_the_margin_beside_it(self):
+        """The coupon book scrolls to the edge of its panel, and its first column stops at the inner margin: without
+        a cover the cards that scrolled away showed again to the left of the column."""
+        css = (ROOT / "shared" / "assets" / "report.css").read_text(encoding="utf-8")
+        fixed = [r for r in re.findall(r"[^{}]*{[^{}]*}", css) if "position:sticky;left:0" in r]
+        self.assertEqual(len(fixed), 1)  # a new table with a fixed column needs the same look
+        self.assertIn("padding:0 var(--pad)", css.split(".mxScroll{")[1].split("}")[0])
+        self.assertIn("box-shadow:calc(-1*var(--pad) - 1px) 0 var(--solid)", fixed[0])
+
+    def with_a_partner(self):
+        def change(led):
+            put(led, [
+                {"op": "add_card", "id": "sams", "person": "p2", "nickname": "Sam's Aspire", "catalog_ref": "amex-hilton-aspire", "held_from": "2025-01-01"},
+                {"op": "add_card", "id": "sams-gold", "person": "p2", "nickname": "Sam's Gold", "catalog_ref": "amex-gold", "held_from": "2025-01-01"},
+                {"op": "add_cost", "id": "fee-sams", "date": "2026-04-01", "kind": "annual_fee", "amount": 550, "currency": "USD", "card": "sams"},
+                {"op": "add_cost", "id": "fee-sams-gold", "date": "2026-04-01", "kind": "annual_fee", "amount": 10, "currency": "USD", "card": "sams-gold"},
+                {"op": "add_cost", "id": "pts-sam", "date": "2026-04-02", "kind": "points_purchase", "amount": 70, "currency": "USD", "program": "hilton-honors", "person": "p2"},
+                {"op": "add_redemption", "id": "sam1", "person": "p2", "program": "hilton-honors", "booked_on": "2026-05-10", "points": 90000, "certificates": 1, "nights": 3, "fees": 0,
+                 "fallback": 600, "normalized": 600, "status": "booked", "description": "Bay Resort", "kind": "hotel", "ends_on": "2026-06-03", "price_source": "looked_up"}])
+        return page_data(change=change)
+
+    def test_what_belongs_to_another_player_has_the_same_mark_everywhere(self):
+        """Only the card without a picture said whose it was; the partner's other cards looked like one's own."""
+        page = report_page.Page(self.with_a_partner(), {"cards": {"sams": "data:image/png;base64,AAAA"}})
+        mark = '<abbr class="who" title="Player 2">P2</abbr>'
+        book = page.cards(2026, 0)
+        heads = re.findall(r'<th scope="col"([^>]*)>(.*?)</th>', book)[1:]
+        self.assertEqual([("theirs" in c, mark in h) for c, h in heads], [(False, False)] * 2 + [(True, True)] * 2)  # their cards stand together, with a picture or without
+        self.assertEqual(["first" in c for c, _ in heads], [False, False, True, False])
+        self.assertIn(f"Bay Resort {mark}", page.trips(2026))
+        self.assertIn(mark, page.results(2026))
+        self.assertEqual(report_page.whose("Hilton Honors · Player 2"), f"Hilton Honors {mark}")
+        self.assertEqual(report_page.whose("<b> · Player 12"), '&lt;b&gt; <abbr class="who" title="Player 12">P12</abbr>')
+        self.assertNotIn('class="who"', report_page.Page(page_data()).cards(2026, 0))
+        self.assertIn("/matrixCell|theirs|first/g", (ROOT / "shared" / "assets" / "report.js").read_text(encoding="utf-8"))  # the mark is no state of a cell
+
+    def test_a_partners_free_night_is_found_in_their_own_stay(self):
+        night = {r["card"]: r for r in self.with_a_partner()["records"] if r.get("award") and r["year"] == 2026}
+        self.assertEqual((night["sams"]["taken"], night["sams"]["used"], night["sams"]["nights"]), (True, 200, 3))  # one of three nights of a stay paid mostly with points
+        self.assertEqual((night["hy"]["taken"], night["hy"]["used"], night["hy"]["nights"]), (True, 180, 1))  # a stay paid with the night alone comes first
+
     def test_an_empty_ledger_makes_a_page(self):
         led = fl.new_ledger("Robin Example", storage="folder")
         self.assertIn("Financial results", visible(report_page.render(rd.build(led, CATALOG, TODAY))))

@@ -1,0 +1,314 @@
+{
+  "schema": "finerd-points/card@1",
+  "id": "chase-united-business",
+  "name": "United Business Card",
+  "issuer": "Chase",
+  "country": "US",
+  "segment": "business",
+  "currency": "USD",
+  "rewards_program": "united-mileageplus",
+  "rule_version": "2026-12-27",
+  "checked_on": "2026-12-27",
+  "annual_fee": [
+    {
+      "amount": 150,
+      "effective_from": null,
+      "effective_to": null,
+      "note": "The date since when the fee is $150 was not found.",
+      "sources": [
+        "U1"
+      ]
+    }
+  ],
+  "benefits": [
+    {
+      "id": "united-travel-credit",
+      "name": "United travel credit",
+      "kind": "wallet_credit",
+      "amount": 125,
+      "period": "calendar_year",
+      "annual_max": 125,
+      "carryover": false,
+      "enrollment": "not_required",
+      "enrollment_how": "Pay with the card.",
+      "qualifying": "United flight purchases with the card.",
+      "evidence": "program_account",
+      "match": null,
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": null,
+      "note": "Paid as United TravelBank cash after the fifth purchase.",
+      "sources": [
+        "U1"
+      ],
+      "requires": {
+        "kind": "spend_threshold",
+        "note": "5 United flight purchases of $100 or more in the calendar year"
+      }
+    },
+    {
+      "id": "united-hotels-credit",
+      "name": "United Hotels credit",
+      "kind": "statement_credit",
+      "amount": 100,
+      "period": "card_year",
+      "annual_max": 100,
+      "carryover": false,
+      "enrollment": "not_required",
+      "enrollment_how": "Pay with the card.",
+      "qualifying": "Prepaid hotel stays bought directly through United Hotels.",
+      "evidence": "statement_credit",
+      "match": {
+        "keywords": [
+          "UNITED HOTELS"
+        ],
+        "verified": false
+      },
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": null,
+      "note": "$50 back on each of the first two stays of the anniversary year.",
+      "sources": [
+        "U1"
+      ]
+    },
+    {
+      "id": "rideshare-credit",
+      "name": "Rideshare credit",
+      "kind": "statement_credit",
+      "amount": 8,
+      "period": "month",
+      "annual_max": 100,
+      "carryover": false,
+      "enrollment": "required",
+      "enrollment_how": "Opt in every year.",
+      "qualifying": "Rideshare purchases.",
+      "evidence": "statement_credit",
+      "match": {
+        "keywords": [
+          "RIDESHARE"
+        ],
+        "verified": false
+      },
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": null,
+      "note": "$8 a month from January to November and $12 in December.",
+      "sources": [
+        "U1"
+      ]
+    },
+    {
+      "id": "instacart-credit",
+      "name": "Instacart credit",
+      "kind": "statement_credit",
+      "amount": 10,
+      "period": "month",
+      "annual_max": 120,
+      "carryover": false,
+      "enrollment": "unknown",
+      "enrollment_how": "Not stated on the card's page.",
+      "qualifying": "Purchases made directly through Instacart.",
+      "evidence": "statement_credit",
+      "match": {
+        "keywords": [
+          "INSTACART"
+        ],
+        "verified": false
+      },
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": "2027-12-31",
+      "note": "Ends on 2027-12-31.",
+      "sources": [
+        "U1"
+      ]
+    },
+    {
+      "id": "jsx-credit",
+      "name": "JSX credit",
+      "kind": "statement_credit",
+      "amount": 100,
+      "period": "card_year",
+      "annual_max": 100,
+      "carryover": false,
+      "enrollment": "not_required",
+      "enrollment_how": "Pay with the card.",
+      "qualifying": "Flights booked directly with JSX.",
+      "evidence": "statement_credit",
+      "match": {
+        "keywords": [
+          "JSX"
+        ],
+        "verified": false
+      },
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": null,
+      "note": null,
+      "sources": [
+        "U1"
+      ]
+    },
+    {
+      "id": "avis-budget-credit",
+      "name": "Avis and Budget credit",
+      "kind": "wallet_credit",
+      "amount": 50,
+      "period": "card_year",
+      "annual_max": 50,
+      "carryover": false,
+      "enrollment": "not_required",
+      "enrollment_how": "Pay with the card.",
+      "qualifying": "Avis or Budget rentals booked through United's own car rental site.",
+      "evidence": "program_account",
+      "match": null,
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": null,
+      "note": "$25 in United TravelBank cash for each of the first two rentals of the anniversary year.",
+      "sources": [
+        "U1"
+      ]
+    },
+    {
+      "id": "farelock-credit",
+      "name": "FareLock credit",
+      "kind": "statement_credit",
+      "amount": 25,
+      "period": "card_year",
+      "annual_max": 25,
+      "carryover": false,
+      "enrollment": "not_required",
+      "enrollment_how": "Pay with the card.",
+      "qualifying": "FareLock on a flight operated by United or United Express.",
+      "evidence": "statement_credit",
+      "match": {
+        "keywords": [
+          "FARELOCK"
+        ],
+        "verified": false
+      },
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": null,
+      "note": null,
+      "sources": [
+        "U1"
+      ]
+    },
+    {
+      "id": "united-club-passes",
+      "name": "United Club one-time passes",
+      "kind": "other",
+      "amount": null,
+      "period": "card_year",
+      "annual_max": null,
+      "carryover": false,
+      "enrollment": "not_required",
+      "enrollment_how": "Put into the MileagePlus account after opening and every 12 months.",
+      "qualifying": "One person and one visit for each pass.",
+      "evidence": "program_account",
+      "match": null,
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": null,
+      "note": "The passes may take 4 weeks to arrive.",
+      "sources": [
+        "U1"
+      ]
+    },
+    {
+      "id": "inflight-club-rebate",
+      "name": "Inflight and Club drinks rebate (25%)",
+      "kind": "percentage_credit",
+      "amount": null,
+      "period": "per_booking",
+      "annual_max": null,
+      "carryover": false,
+      "enrollment": "not_required",
+      "enrollment_how": "Pay with the card.",
+      "qualifying": "United inflight and United Club premium drink purchases.",
+      "evidence": "statement_credit",
+      "match": {
+        "keywords": [
+          "UNITED"
+        ],
+        "verified": false
+      },
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": null,
+      "note": null,
+      "sources": [
+        "U1"
+      ]
+    },
+    {
+      "id": "first-checked-bag",
+      "name": "First checked bag",
+      "kind": "other",
+      "amount": null,
+      "period": "per_booking",
+      "annual_max": null,
+      "carryover": false,
+      "enrollment": "not_required",
+      "enrollment_how": "Buy the ticket with the card.",
+      "qualifying": "The main cardholder and one companion.",
+      "evidence": "none",
+      "match": null,
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": null,
+      "note": null,
+      "sources": [
+        "U1"
+      ]
+    },
+    {
+      "id": "better-together-bonus",
+      "name": "Better-together anniversary bonus",
+      "kind": "other",
+      "amount": null,
+      "period": "card_year",
+      "annual_max": null,
+      "carryover": false,
+      "enrollment": "not_required",
+      "enrollment_how": "Automatic.",
+      "qualifying": "For people who also have a personal United card.",
+      "evidence": "program_account",
+      "match": null,
+      "shared_group": null,
+      "effective_from": null,
+      "effective_to": null,
+      "note": "5,000 miles a year. Paid as miles.",
+      "sources": [
+        "U1"
+      ]
+    }
+  ],
+  "certificates": [],
+  "thresholds": [
+    {
+      "id": "25k-economy-plus",
+      "spend": 25000,
+      "period": "calendar_year",
+      "unlocks": "2 Economy Plus seat upgrades within the continental US.",
+      "sources": [
+        "U1"
+      ]
+    }
+  ],
+  "disagreements": [],
+  "upcoming_changes": [],
+  "sources": {
+    "U1": {
+      "title": "United Business Card and its offer details",
+      "url": "https://creditcards.chase.com/business-credit-cards/united/united-business-card",
+      "publisher": "Chase",
+      "kind": "issuer",
+      "published": null,
+      "checked_on": "2026-12-27"
+    }
+  }
+}

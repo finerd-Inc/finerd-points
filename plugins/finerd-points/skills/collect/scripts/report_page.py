@@ -68,6 +68,17 @@ def mix(color, share, base):
     return "#" + "".join(f"{round(x * share + y * (1 - share)):02x}" for x, y in zip(a, b))
 
 
+OF = r"(?: ·|,) (Player \d+)\b"
+
+
+def whose(text, person=None):
+    """Text for the page, with one small mark for what belongs to another player: «Hilton Honors · Player 2» → Hilton Honors P2.
+    person: when the text itself does not say it. The mark reads «Player 2» aloud and on hover, and is the same in every section."""
+    mark = lambda n: f' <abbr class="who" title="Player {n}">P{n}</abbr>'  # noqa: E731
+    said = re.sub(OF, lambda m: mark(m[1].split()[-1]), escape(text))
+    return said + (mark(person.split()[-1]) if person and "class=\"who\"" not in said else "")
+
+
 class Page:
     def __init__(self, d, pictures=None):
         """pictures: {"programs": {id: data address}, "cards": {card id: …}, "wordmarks": {id: …}}; what is absent is a tile."""
@@ -157,7 +168,7 @@ class Page:
             total = line(name, lambda y: R[y][key])
             if not any(R[y][key] for y in years):
                 return total
-            body = "".join(line(escape(x[label]), lambda z, y=y, x=x: x["amount"] if z == y else 0, "child")
+            body = "".join(line(whose(x[label]), lambda z, y=y, x=x: x["amount"] if z == y else 0, "child")
                            for y in years for x in d["money"][str(y)][rows])
             return f'<details class="fin"><summary>{line(name, lambda y: R[y][key], "parent")}</summary>{body}</details>'
 
@@ -171,7 +182,7 @@ class Page:
             for c in cards:
                 cells = "".join(f'<span>{self.cur(s["amount"]) + ("*" if s["partial"] else "") if s else "—"}</span>'
                                 for y in years for s in [spent.get((y, c["id"]))])
-                out += f'<div class="line child"><span>{escape(c["name"])}</span>{cells}</div>'
+                out += f'<div class="line child"><span>{whose(c["name"])}</span>{cells}</div>'
             return out
 
         left = sorted({n for y in years for n in d["money"][str(y)]["excluded"]})
@@ -399,7 +410,9 @@ class Page:
         face = lambda rows: sum(self.face(r, view) for r in rows)  # noqa: E731
         cards = [{**c, "fee": sum(d["fees"].get(str(y), {}).get(c["id"], 0) for y in years), "rows": [r for r in records if r["card"] == c["id"]]}
                  for c in d["cards"]]
-        on = sorted((c for c in cards if c["fee"] or used(c["rows"]) or face(c["rows"])), key=lambda c: (-c["fee"], c["name"]))
+        on = sorted((c for c in cards if c["fee"] or used(c["rows"]) or face(c["rows"])), key=lambda c: (c["person"] or "", -c["fee"], c["name"]))  # each player's cards stand together
+        first = {c["id"] for c, before in zip(on, [{"person": None}, *on]) if c["person"] != before["person"]}
+        cls = lambda c: " ".join(filter(None, ["theirs" if c["person"] else "", "first" if c["id"] in first else ""]))  # noqa: E731
         idle = [c["name"] for c in cards if c["id"] not in {x["id"] for x in on}]
         records = [r for r in records if not r.get("also") or r["card"] in {c["id"] for c in on}]
         groups = {}
@@ -427,7 +440,7 @@ class Page:
             for c in on:
                 own = [r for r in rows if r["card"] == c["id"]]
                 if not own:
-                    body += "<td></td>"
+                    body += f'<td class="{cls(c)}"></td>' if c["person"] else "<td></td>"
                     continue
                 s = self.state(own)
                 states.add(s)
@@ -439,7 +452,7 @@ class Page:
                     text = pair(used(own), f"{len(own)} awards" if len(own) > 1 else "Free night" if "night" in own[0]["name"].lower() else "Award", c["id"], name)
                 else:
                     text = pair(used(own), self.cur(face(own)), c["id"], name)
-                body += f'<td class="matrixCell {s}">{button(text, c["id"], name, " · ".join(filter(None, [c["name"], name, STATES[s][0]])))}</td>'
+                body += f'<td class="matrixCell {s}{c["person"] and " " + cls(c) or ""}">{button(text, c["id"], name, " · ".join(filter(None, [c["name"], name, STATES[s][0]])))}</td>'
             body += "</tr>"
         legend = "".join(f'<span class="{s}">{STATES[s][0]}</span>' for s in ("redeemed", "open", "partial", "expired", "check") if s in states)
         legend += f"<span>? {STATES['unknown'][0]}</span>" if "unknown" in states else ""
@@ -451,15 +464,17 @@ class Page:
         next_years = "–".join(sorted({renew[c["id"]][:4] for c in on if c["id"] in renew}))
 
         def row(name, sub, tot, f):
-            return f'<tr><th scope="row">{name}<small>{sub}</small></th><td class="mxTotal">{tot}</td>{"".join(f"<td>{f(c)}</td>" for c in on)}</tr>'
+            cells = "".join((f'<td class="{cls(c)}">' if c["person"] else "<td>") + f(c) + "</td>" for c in on)
+            return f'<tr><th scope="row">{name}<small>{sub}</small></th><td class="mxTotal">{tot}</td>{cells}</tr>'
         heads = ""
         for c in on:
             color = self.card_color(c["id"])
             look = f'background:linear-gradient(135deg,{mix(color, .62, "#0b0e0e")},{mix(color, .26, "#0b0e0e")})'
             pic, _ = self.pictures.get(("cards", c["id"]), (None, None))
             face_of = (f'<span class="cardFace logo {pic}"></span>' if pic
-                       else f'<span class="cardFace" style="{look}">{escape(c["name"])}</span>')
-            heads += f'<th scope="col">{button(face_of, c["id"], "", c["name"] + " · all credits", "cardCoverage")}</th>'
+                       else f'<span class="cardFace" style="{look}">{escape(re.sub(OF, "", c["name"]))}</span>')
+            side = f' class="{cls(c)}"' if c["person"] else ""
+            heads += f'<th scope="col"{side}>{button(face_of + whose("", c["person"]), c["id"], "", c["name"] + " · all credits", "cardCoverage")}</th>'
         table = (f'<table style="--cards:{len(on)}"><thead><tr><th scope="col">Per card</th><th class="mxTotal" scope="col">Total</th>{heads}</tr></thead><tbody class="financial">'
                  + row("Net fee", "After credits &amp; benefits" if records else "No credits on record", f'{used_cell(won, minus=total)}<small>{f"<span data-covered={total}>{won / total * 100:.1f}</span>% covered" if total and won else ""}</small>',
                        lambda c: used_cell(used(c["rows"]), c["id"], minus=c["fee"]))
@@ -467,7 +482,7 @@ class Page:
                        lambda c: f'<b>{self.cur(c["fee"])}</b><small>{day(renew[c["id"]]) if c["id"] in renew else ""}</small>')
                  + row("Credits &amp; benefits used", "Face value", pair(won, self.cur(face(records))), lambda c: pair(used(c["rows"]), self.cur(face(c["rows"])), c["id"])) * bool(records)  # a year with fees only says nothing about credits
                  + f'</tbody><tbody id="creditRows">{body}</tbody></table>') if on else '<p class="note">No annual fees or card credits on record.</p>'
-        note = f'<p class="note" id="cardNote">No fees or credits{f" in {period}" if period else ""}: {escape(", ".join(idle))}.</p>' if idle else ""
+        note = f'<p class="note" id="cardNote">No fees or credits{f" in {period}" if period else ""}: {", ".join(map(whose, idle))}.</p>' if idle else ""
         return (f'<h2>Coupon book: card fees and <span class="nb">credits{why}</span></h2><div class="mxLegend">{legend}</div>'
                 f'<div class="mxScroll" role="region" aria-label="Fees and credits by card" tabindex="0">{table}</div>{note}')
 
@@ -543,7 +558,7 @@ class Page:
             drawn = " drawn" if ("programs", t["program"]) in self.pictures else ""  # a square logo leaves more room than a name
             avoided = "" if t["off"] else f'<span data-out="cash">{self.cur(t["cash"])}</span><small class="mine" hidden>your price</small>'
             return (f'<tbody class="rhItem{" earlier" if dim else ""}"{" data-excluded" if t["off"] else " data-trip=" + t["key"]}><tr class="bookLine{drawn}"><td><button type="button" class="bookToggle" aria-expanded="false">'
-                    f'{self.tile(t["program"], text=look["label"])}<span class="rhName">{escape(title)}<span class="tripLabel">{escape(label)}</span></span></button></td><td class="rhPaid">{escape(t["paid"])}</td>'
+                    f'{self.tile(t["program"], text=look["label"])}<span class="rhName">{whose(title, t["person"])}<span class="tripLabel">{escape(label)}</span></span></button></td><td class="rhPaid">{escape(t["paid"])}</td>'
                     f'<td class="rhVal">{avoided}</td></tr><tr class="bookDetail" hidden><td colspan="3"><div class="rhBody"><small>{escape(head)}</small>{inside}</div></td></tr></tbody>')
 
         def block(name, rows, total=True, dim=False):
@@ -605,7 +620,7 @@ class Page:
             return len(self.infos) - 1
 
         def goal(g):
-            return (f'<button type="button" class="goalBtn" data-info="{info(g)}" aria-haspopup="dialog"><span class="goalTitle">{self.tile(g["program"])}<span>{escape(g["title"])}<small>{escape(g["sub"])}</small></span></span>'
+            return (f'<button type="button" class="goalBtn" data-info="{info(g)}" aria-haspopup="dialog"><span class="goalTitle">{self.tile(g["program"])}<span>{whose(g["title"])}<small>{whose(g["sub"])}</small></span></span>'
                     f'<strong>{escape(g["togo"])}</strong><span class="goalMeta">{escape(g["meta"])}</span><span class="goalRail">{bar(g["share"])}</span>'
                     f'<span class="goalAction">{escape(" ".join(filter(None, [g["action"], *(n for n in g["notes"] if n.endswith("nights."))])))}</span></button>')
 
@@ -619,15 +634,15 @@ class Page:
                 mark = ('<i class="medal"></i>' if metal in ("gold", "bronze") else "") + f'<i class="wordmark {word}"></i>'
             else:
                 logo = ("programs", g["program"]) in self.pictures  # without one the name alone is enough
-                mark = (self.tile(g["program"]) if logo else "") + ("" if logo and look.get("named") else f"<span>{escape(g['name'])}</span>")
+                mark = (self.tile(g["program"]) if logo else "") + ("" if logo and look.get("named") else f"<span>{escape(re.sub(OF, '', g['name']))}</span>")
             return (f'<button type="button" class="win{metal and " " + metal}" data-info="{info(g, True)}" aria-haspopup="dialog" aria-label="{escape(g["name"])} {escape(g["tier"])}"{style}>'
-                    f'{mark}<b>{escape(g["tier"])}</b></button>')
+                    f'{mark}<b>{whose(g["tier"], next(iter(re.findall(OF, g["name"])), None))}</b></button>')
 
         def held(g):
-            return f'<button type="button" class="tierBtn" data-info="{info(g)}" aria-haspopup="dialog">{self.tile(g["program"])}<span>{escape(g["name"])}<b>{escape(g["tier"])}</b></span></button>'
+            return f'<button type="button" class="tierBtn" data-info="{info(g)}" aria-haspopup="dialog">{self.tile(g["program"])}<span>{whose(g["name"])}<b>{escape(g["tier"])}</b></span></button>'
 
         def further(g):
-            return (f'<div class="stItem"><div class="stLine"><strong>{self.tile(g["program"])}{escape(g["name"])}</strong><span>{escape(g["title"])}</span></div><div class="stBar">{bar(g["share"])}</div>'
+            return (f'<div class="stItem"><div class="stLine"><strong>{self.tile(g["program"])}{whose(g["name"])}</strong><span>{whose(g["title"])}</span></div><div class="stBar">{bar(g["share"])}</div>'
                     + "".join(f'<div class="stNote">{escape(x["text"])}</div>' for x in g["lines"]) + (f'<div class="stNote">Or {escape(", or ".join(g["or"]))}</div>' if g["or"] else "")
                     + (f'<div class="stNote">By {day(g["by"], True)}</div>' if g["by"] else "") + "</div>")
 
@@ -647,7 +662,7 @@ class Page:
                 return escape(lead + "; ".join(filter(None, [r["gives"], r["choose"]])) + ".")
             rows = "".join(f'<tr><td>{r["at"]}</td><td>{reward(r)}</td></tr>' for r in m["rows"])
             paths = f'<p class="note">{escape(" ".join(m["notes"]))} Spending on two cards does not add up.</p>' if m["notes"] else ""
-            out += (f'<details class="steps"><summary>{escape(m["title"])} · {m["year"]}</summary>{paths}'
+            out += (f'<details class="steps"><summary>{whose(m["title"])} · {m["year"]}</summary>{paths}'
                     f'<table><thead><tr><th>{escape(m["unit"].capitalize())}</th><th>Received or chosen</th></tr></thead><tbody>{rows}</tbody></table></details>')
         return f'<h2>Status chase</h2><div id="statusProgress">{out}</div>'
 
@@ -660,11 +675,11 @@ class Page:
 
         def words(x):
             return f"{x['action']} {x['what']}"
-        rows = "".join(f'<tr data-date="{x["date"]}"><td><b>{day(x["date"])}</b> <span>{x["date"][:4]}</span></td><td>{escape(x["program"])}</td>'
+        rows = "".join(f'<tr data-date="{x["date"]}"><td><b>{day(x["date"])}</b> <span>{x["date"][:4]}</span></td><td>{whose(x["program"])}</td>'
                        f'<td>{escape(words(x))}</td><td><span class="chip"></span></td></tr>' for x in d["deadlines"])
         plan = d["schedule"]
         table = "".join(f'<tr><td>{day(x["date"], True)}</td><td>{self.cur(x["amount"])}</td></tr>' for x in plan)
-        extra = (f'<details><summary>{escape(plan[0]["account"])} · expiration schedule for {self.cur(sum(x["amount"] for x in plan))}</summary>'
+        extra = (f'<details><summary>{whose(plan[0]["account"])} · expiration schedule for {self.cur(sum(x["amount"] for x in plan))}</summary>'
                  f"<table><thead><tr><th>Date</th><th>Amount</th></tr></thead><tbody>{table}</tbody></table></details>") if plan else ""
         return ('<h2>Deadlines</h2><div class="filter"><div class="segments"><button type="button" data-soon="0">All</button><button type="button" data-soon="1">Next 90 days</button></div>'
                 '<span id="shown" aria-live="polite"></span></div><table id="dates"><thead><tr><th>Date</th><th>Program</th><th>What to do</th><th>Time left</th></tr></thead>'
