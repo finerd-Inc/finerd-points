@@ -43,7 +43,7 @@
   (person | looked_up | estimate), `price_note`, `purpose` (hotel: rest | base | sleep | long_stay), `cabin`, `hours`, `overnight` (flight), `priced_cabin` (the cabin `fallback` is the price of), `booked_approx` (true when only the month is known). In
   `description`, put details after « · »: `LIS–YUL · Economy · 1 pax`.
 - Optional card fields: `segment` (personal | business), `rewards` (points | cashback), `held_from` (when `opened_on`
-  is unknown), `closed_on`.
+  is unknown), `closed_on`. Closed on a day nobody knows: observe `card:<id>` `closed` true.
 - What the report page reads from observations, subject `benefit:<card id>/<benefit id>/<period>`: `used_amount` (what
   the person or the issuer says was used; 0 when they say none), and with a year as the period:
   `actual_visits`, `confirmed_guest_visits` or `inferred_guest_visits` (lounges), `used` true (phone cover, benefit id

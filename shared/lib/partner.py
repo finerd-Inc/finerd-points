@@ -41,7 +41,7 @@ SECTIONS = {
                ("account", "ref", "type")),
     "trips": ("Trips paid with points or awards", {"ref": ID, "program": ID, **TRIP}, ("ref", "program", "booked_on", "points", "fees", "status")),
     "bought_points": ("Points bought", {"ref": ID, "program": ID, "date": DATE, "points": INT, "amount": NUM, **MONEY, "for_partner": BOOL}, ("ref", "date")),
-    "cards": ("Cards", {"ref": ID, "name": TEXT, **CARD}, ("ref", "name")),
+    "cards": ("Cards", {"ref": ID, "name": TEXT, **CARD, "closed": BOOL}, ("ref", "name")),
     "annual_fees": ("Annual fees of these cards", {"ref": ID, "card": ID, "date": DATE, "amount": NUM, **MONEY}, ("ref", "card", "date", "amount", "currency")),
     "benefits": ("Card benefits used", {"card": ID, "benefit": ID, "name": TEXT, "period": TEXT, "what": ID, "value": ANY, "of": NUM, "until": DATE},
                  ("card", "benefit", "period", "what", "value")),
@@ -244,7 +244,8 @@ def _cards(doc, led, catalog, accounts, txns, today, start, names, me, plain, ro
             continue  # a card that has nothing to do with points
         since = None if c.get("opened_on") or c.get("held_from") else lk.held_since(led, c, txns)
         doc["cards"].append(row("cards", {**c, "ref": ref, "name": cf.get("name") or plain(names._short(c["nickname"]), "A card"),
-                                          "held_from": c.get("held_from") or (since[0].isoformat() if since else None)}))
+                                          "held_from": c.get("held_from") or (since[0].isoformat() if since else None),
+                                          "closed": True if (fl.current(led, f"card:{c['id']}", "closed") or {}).get("value") is True else None}))
         doc["annual_fees"] += [row("annual_fees", foreign({**x, "ref": _ref(led, x["id"]), "card": ref, "fx_source": plain(x.get("fx_source"), "")})) for x in fees]
         doc["benefits"] += [row("benefits", {**r, "card": ref}) for r in used]
 
@@ -424,6 +425,8 @@ def merge(led, doc, person="p2", name=None, today=None, txns=()):
             complete("cards", old, {k: v for k, v in fields.items() if k != "nickname"})
         else:
             new("add_card", ids[r["ref"]], {"person": person, **fields})
+        if r.get("closed"):
+            say(f"card:{ids[r['ref']]}", "closed", True)
     gone += [c["nickname"] for c in pool]
     listed = {ids[r["ref"]]: r.get("catalog_ref") for r in doc["cards"] if r["ref"] in ids}
     for r in doc["annual_fees"]:

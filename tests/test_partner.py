@@ -251,6 +251,27 @@ class TwoPeople(Folder):
         self.assertTrue(self.add(ledger(HYATT, [FOUND]), old)[1]["history_not_stated"])
         self.assertNotIn("history_not_stated", partner.merge(ledger(HYATT, [FOUND]), doc, today=TODAY)[1])
 
+    def test_a_closed_card_travels_with_the_file(self):
+        bea, adam = self.bea(), ledger(HYATT, [FOUND])
+        self.assertNotIn("closed", self.file(bea)["cards"][0])
+        apply(bea, [says("card:gold", "closed", True)])
+        doc = self.file(bea)
+        self.assertEqual((doc["cards"][0]["closed"], doc["cards"][0].get("closed_on")), (True, None))  # the day is not known, so none is written
+        self.add(adam, doc)
+        page = report.build(adam, TODAY, cs.local_inputs(adam, self.root / "none.json", []))["page"]
+        theirs = [r for r in page["records"] if r["card"].startswith("p2-")]
+        self.assertTrue(next(c for c in page["cards"] if c["id"].startswith("p2-"))["closed"])
+        self.assertEqual((sum(r["open"] for r in theirs), sum(r["used"] for r in theirs)), (0, 50))
+        self.assertFalse([m for m in page["missing"] if m["kind"] == "closed"])
+
+    def test_a_partners_fee_that_did_not_come_asks_whether_the_card_is_closed(self):
+        adam, bea = ledger(HYATT, [FOUND]), self.bea()
+        doc = {**self.file(bea), "annual_fees": [{"ref": "rfee", "card": self.file(bea)["cards"][0]["ref"], "date": "2025-11-01", "amount": 325, "currency": "USD"}]}
+        self.add(adam, doc)
+        asked = [m for m in report.build(adam, TODAY, cs.local_inputs(adam, self.root / "none.json", []))["page"]["missing"] if m["kind"] == "closed"]
+        self.assertEqual(len(asked), 1)
+        self.assertIn("Is this Player 2's card closed?", asked[0]["ask"])
+
     def test_a_person_collected_here_or_the_own_file_is_refused(self):
         hers = self.bea()
         doc = self.file(hers)

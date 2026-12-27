@@ -258,6 +258,7 @@ HOW = {"cards": "every card behind the sign-in joins the inventory (`add_invento
 # What the report still lacks and where it is found, in this order; each way is described in `references/finding-answers.md`.
 FIND = {"who_pays": "whether somebody else pays with a card too: the cardholder column of the bank's file, its statement, the card list on the site, its emails",
         "propose": "bought points, fees and trips found in the transactions: run `points_flow.py propose` and record what it prepares; tell the person in one sentence, do not ask",
+        "closed": "a yearly fee that did not come: the bank's card list and the card's statements, then emails about closing the account or a fee given back; closed is `card:<id>` `closed` true",
         "hidden_card": "a card no sign-in has shown: the program names it in its history; it is behind another sign-in at its bank",
         "lounge": "lounge visits: Priority Pass visit history, then the visit emails, then who travelled along",
         "trip": "points spent without a trip: the booking email of that day, then the program's bookings page",
