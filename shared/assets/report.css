@@ -107,12 +107,10 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;margin:0}
 .pwQty{grid-column:3;color:var(--ink2);font-size:var(--t3)}
 .pwCpp{grid-column:4;color:var(--ink2)}
 .pwVal{grid-column:5}
-.pwName small{display:block;color:var(--ink2)}
 .split{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .split :is(th,td){padding:8px 0;text-align:right;border-bottom:1px solid var(--line2);font-weight:400}
-.split :is(th,td):first-child{text-align:left}
-.split th,.split small{color:var(--ink2)}
-.split small{display:block}
+.split :is(th,td):nth-child(-n+2){text-align:left}
+.split th{color:var(--ink2)}
 :is(.pwQty,.pwCpp,.pwVal),.pwCols span:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
 .pwCols span:nth-child(2){grid-column:3}.pwCols span:nth-child(3){grid-column:4}.pwCols span:nth-child(4){grid-column:5}
 #wallet>.note{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);font-size:var(--t3)}
@@ -272,7 +270,6 @@ button.win{border:0;width:100%}
 #overlap .mxTotal{position:sticky;left:var(--name);z-index:2;width:var(--total);background:var(--solid);box-shadow:-1px 0 var(--solid)}
 #cardNote{margin-top:14px;line-height:1.6}
 #overlap tbody th{font-size:var(--t3);font-weight:400;padding-right:8px}
-#overlap th small{display:block;color:var(--ink2);font-weight:400;font-size:var(--t3)}
 #overlap :is(td,.mxTotal) small{display:block;color:var(--ink2);font-weight:400;font-size:var(--t3)}
 #overlap :is(th,td)>button{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:42px;padding:3px;border:0;border-radius:8px;background:none;font:inherit}
 #overlap button b{font-weight:400}
