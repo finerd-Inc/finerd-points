@@ -194,13 +194,15 @@ def changed_prices(led, text):
             new["price_source"] = "person"
         if "fallback" in new and r.get("price_note"):
             new["price_note"] = None  # it explained the old price
+        if "fallback" in new and r.get("price_from"):
+            new["price_from"] = None
         ops += [{"op": "amend", "target": "redemptions", "id": r["id"], "field": f, "value": v, "reason": "The person changed it on the report page."}
                 for f, v in new.items()]
     return {"operations": ops, "not_found": unknown}
 
 
 def trips(led, names, today):
-    out, report, guess = [], led["_meta"]["setup"]["report_currency"], lk.assumed(led)
+    out, report, guess, prof = [], led["_meta"]["setup"]["report_currency"], lk.assumed(led), lk.profile(led)
     for r in led["redemptions"]:
         start, end = _date(r.get("starts_on")), _date(r.get("ends_on"))
         kind = r.get("kind")
@@ -227,8 +229,8 @@ def trips(led, names, today):
             "program": names.key(r["program"]), "points": r["points"], "certificates": r.get("certificates") or 0,
             "wallet": bool(r.get("wallet_credit")), "fallback": _amt(r, "fallback", report), "normalized": _amt(r, "normalized", report),
             "fees": _amt(r, "fees", report), "cost": _amt(r, "purchased_points_cost", report), "cash": cash, "ahead": ahead, "off": off,
-            "when": when + (" · Booking date unavailable" if r.get("booked_approx") else ""),
-            "price": r.get("price_source"), "priceNote": names.clean(r.get("price_note") or ""),
+            "when": when, "bookedApprox": bool(r.get("booked_approx")), "starts": r.get("starts_on"), "cabin": r.get("cabin"),
+            "price": r.get("price_source"), "priceNote": names.clean(lk.plain_note(r.get("price_note"))), "priceFrom": r.get("price_from"), "priceWhy": lk.reason(led, r, prof),
             "assumed": guess[r["id"]][0].replace("_", " ") if r["id"] in guess and r.get("fallback") is not None else None,
             "assumedFrom": guess[r["id"]][1] if r["id"] in guess else None,
             "person": names.player.get(r["person"]) if r["person"] != names.owner else None})

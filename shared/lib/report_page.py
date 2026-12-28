@@ -31,7 +31,7 @@ STATES = {
     "unknown": ("Could not be checked", "“?”: it could not be checked if you used this."),
     "": ("", "No color: nothing is on record as used, expired or still open.")}
 SUA = "SUA is a suite upgrade award: a certificate that turns a standard room into a suite, on top of the points for the night."
-PRICES = {"person": "You gave the prices.", "looked_up": "The prices were looked up.", "estimate": "The prices are estimates."}
+PRICES = {"person": "You gave the prices.", "estimate": "The prices are estimates."}
 
 
 def whole(n):
@@ -98,6 +98,57 @@ class Page:
         why = ("this is the cabin you take on every flight like this one, and you spend on comfort with your own money too, so the fallback price is that of"
                if t.get("assumedFrom") == "points" else "no flight like this one paid with money was found, so the fallback price is that of")
         return f'<strong>Assumption:</strong> {why} {escape(t["assumed"])}. ' if t.get("assumed") else ""
+
+    def price_text(self, t):
+        """Where the prices of a trip came from, for which dates, and what decided the fallback price, in whole sentences."""
+        if t["price"] == "person":
+            return PRICES["person"]
+        f, why, out = t.get("priceFrom"), t.get("priceWhy") or {}, []
+
+        def dates(a, b):
+            a, b = dt.date.fromisoformat(a), dt.date.fromisoformat(b or a)
+            if a == b:
+                return f"{a:%b} {a.day}, {a.year}"
+            return f"{a:%b} {a.day}{'' if a.year == b.year else f', {a.year}'} to {'' if a.month == b.month and a.year == b.year else f'{b:%b} '}{b.day}, {b.year}"
+
+        def seen(x):
+            """«for Jan 13 to 14, 2027», and what the site showed."""
+            when = "" if not x.get("from") else " for your dates" if x["from"] == t["starts"] else f" for {dates(x['from'], x.get('to'))}"
+            sign = {"USD": "$", "EUR": "€", "GBP": "£"}.get(x.get("currency"), f"{x.get('currency')} ")
+            n = x.get("fx_rate") or 0
+            rate = f", at {self.symbol}{f'{n:.2f}' if round(n, 2) == n else f'{n:g}'} for {sign}1" if n else ""
+            return when, f" It was {sign}{x['amount']:,.0f} {'a night' if t['kind'] == 'hotel' else 'a person'}{rate}." if x.get("amount") is not None else ""
+        if t["price"] != "looked_up":
+            out.append(PRICES["estimate"])
+        if f:
+            when, shown = seen(f)
+            what = f"half of the cheapest {(t.get('cabin') or '').replace('_', ' ')} return ticket".replace("  ", " ") + (f" with {f['of']}" if f.get("of") else "") if t["kind"] == "flight" else f"that of {f['of']}" if f.get("of") else ""
+            out.append(f"The normalized price is {what + ', ' if what else ''}from {f['site']}{', looked up on ' + dates(f['seen_on'], None) + (',' if when else '') if f.get('seen_on') else ''}{when}.{shown}")
+            if f.get("why"):
+                out.append(f["why"].rstrip(".") + ".")
+            elif f.get("from") and t["starts"] and f["from"] > t["starts"]:
+                years, rest = divmod((dt.date.fromisoformat(f["from"]) - dt.date.fromisoformat(t["starts"])).days, 364)
+                out.append("Prices for past dates are not shown, so " + (f"it is the same weekday {'a year' if years == 1 else f'{years} years'} later." if not rest else "later dates were checked."))
+        elif t["priceNote"]:
+            out.append(t["priceNote"])
+        if t.get("assumed"):
+            return escape(" ".join(out)) + " " + self.assumed(t)
+        if why.get("basis"):
+            cabin = why["cabin"].replace("_", " ")
+            out.append({"said": f"The fallback price is for {cabin}, which you said you would have bought.", "paid": f"The fallback price is for {cabin}, which you pay for on {why['on']}."}.get(
+                why["basis"], f"The fallback price is for {cabin}."))
+        elif why.get("same"):
+            paid = ", and ".join(f"{x['name']}, {self.cur(x['night'])} a night" + (f" in {dt.date.fromisoformat(x['on']):%b %Y}" if x.get("on") else "") for x in why["stays"])
+            out.append("The fallback price is the same" + (f", because you have paid this much for {why['for']}: {paid}." if paid else "."))
+        elif why:
+            other = (f or {}).get("instead")
+            start = f"You have not paid {self.cur(why['night'])} a night for {why['for']}, so the fallback price is lower" if why["for"] and not why["stays"] else "The fallback price is lower"
+            if other:
+                when, shown = seen(other)
+                out.append(f"{start}: {other['of']}{' in ' + other['place'] if other.get('place') else ''}, {self.cur(why['lower'])} a night{when}.{shown}")
+            else:
+                out.append(f"{start}: {self.cur(why['lower'])} a night.")
+        return escape(" ".join(out))
 
     def cur(self, n):
         return cash(n, self.symbol)
@@ -546,8 +597,8 @@ class Page:
             net = None if t["normalized"] is None else t["normalized"] - (t["fees"] or 0)
             title, *rest = t["name"].split(" · ")
             look = self.program(t["program"])
-            label = "".join(f" · {x}" for x in rest) + (f" · {plural(t['nights'], 'night')}" if t["nights"] else "")
-            head = " · ".join(filter(None, [f"Booked {t['month']}", t["when"], t["person"], "For a guest" if t["guest"] else "", look["name"], f"Paid with {t['paidWith']}" if t["paidWith"] != "—" else ""]))
+            label = "".join(f" · {x}" for x in rest) + (f" · {plural(t['nights'], 'night')}" if t["nights"] and not any(re.fullmatch(r"\d+ nights?", x) for x in rest) else "")
+            head = " · ".join(filter(None, [f"Booking date not on record, counted in {t['month']}" if t.get("bookedApprox") else f"Booked {t['month']}", t["when"], t["person"], "For a guest" if t["guest"] else "", look["name"], f"Paid with {t['paidWith']}" if t["paidWith"] != "—" else ""]))
             if t["off"]:
                 inside = '<p class="note">Cancelled, so it does not count.</p>'
             else:
@@ -556,7 +607,7 @@ class Page:
                 worth = f'<span data-out="value">{self.cur(None if net is None else net - (t["cost"] or 0))}</span>'
                 inside = ('<div class="rhFields">' + field(t, "fallback", "Cash fallback price") + field(t, "normalized", "Normalized cash price") + field(t, "fees", "Fees &amp; copay")
                           + f'</div><p class="note">The fallback price is what you would really have paid in cash. Cash avoided is that price minus fees. The normalized price is the fair price of the same room or seat, for the value of your points. '
-                          f'{PRICES.get(t["price"], "Prices are estimates.")} {escape(t["priceNote"])} {self.assumed(t)}<span class="tryIt">Your own number is better than a guess, so you can change any of these.</span></p>'
+                          f'<span class="tryIt">Your own number is better than an estimate, so you can change any of these.</span></p><p class="note">{self.price_text(t)}</p>'
                           + (f'<p class="note">{SUA}</p>' if "SUA" in t["paid"] else "")
                           + f'<div class="rhResults">{metric("Points value", points)}{metric("Cents per point", cpp)}{metric("Value redeemed", worth)}</div>'
                           '<button type="button" class="back" data-back hidden>Undo my changes to this trip</button>')

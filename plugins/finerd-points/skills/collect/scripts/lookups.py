@@ -434,6 +434,60 @@ def assumed(led):
     return out
 
 
+PRICE_FROM = {"site", "seen_on", "from", "to", "of", "amount", "currency", "fx_rate", "why", "instead"}
+FOR = {"sleep": "a night on the way", "base": "a hotel on a city or road trip", "rest": "a hotel that was a part of the trip", "long_stay": "a long stay"}
+
+
+def check_price_from(v, inner=False):
+    """Where a price was seen, as parts, so that the report can say it in whole sentences."""
+    if not isinstance(v, dict) or set(v) - (PRICE_FROM - {"instead"} | {"place"} if inner else PRICE_FROM):
+        return f"price_from holds only {', '.join(sorted(PRICE_FROM))}, and instead also place"
+    if not inner and not v.get("site") or inner and not v.get("of"):
+        return "price_from needs site, and instead needs of (the hotel, or «the middle price of …»)"
+    for k in ("seen_on", "from", "to"):
+        if v.get(k) is not None and not fl.is_date(v[k]):
+            return f"price_from {k} is a date, YYYY-MM-DD"
+    if v.get("seen_on") and v.get("from") and v["from"] < v["seen_on"]:
+        return f"price_from is for {v['from']}, a past date on {v['seen_on']}: no site showed that price, so check the dates that were searched"
+    if v.get("amount") is not None and (not isinstance(v["amount"], (int, float)) or not v.get("currency")):
+        return "price_from amount is the number the site showed for one night or ticket, with its currency"
+    if v.get("fx_rate") is not None and not isinstance(v["fx_rate"], (int, float)):
+        return "price_from fx_rate is a number"
+    return check_price_from(v["instead"], True) if v.get("instead") is not None else None
+
+
+def plain_note(note):
+    """A free note as whole sentences. Notes from before 0.5.7 carry the reason in front, and hotels that were not used."""
+    s = re.sub(r"The price of the same (hotel|seat): [^.]*?(\(\d+ paid stays?\))?\.(?=\s|$)", "", str(note or ""))
+    s = re.sub(r"\bIn [a-z ]+ it was [\d,]+\.", "", s)
+    s = re.sub(r"; cheaper: [^.;]+", "", s).strip(" ;")
+    site = re.match(r"(Google (?:Hotels|Flights)), (?:the )?same (weekdays?(?: and season)? next year|dates?)(?=$|[.;:,])", s)
+    if site:
+        s = f"The price is from {site[1]}, for {'your dates' if site[2].startswith('date') else 'the same weekday a year later'}" + s[site.end():]
+    return s + "." if s and s[-1] not in ".!?" else s
+
+
+def reason(led, r, prof=None):
+    """What decided a trip's price without points, for the report to say: {same, for, stays} for a hotel (the paid stays that
+    cost as much, the nearest first), {cabin, basis, on} for a flight."""
+    prof = prof or profile(led)
+    if r.get("fallback") is None or r.get("price_source") == "person" or r.get("wallet_credit"):
+        return None
+    if r.get("kind") == "flight" and r.get("cabin") and flight_kind(r):
+        cabin, basis = cabin_without_points(led, r, prof)
+        return {"cabin": r.get("priced_cabin") or r["cabin"], "basis": basis, "on": WORDS[flight_kind(r)]} if (r.get("priced_cabin") or r["cabin"]) == min(cabin, r["cabin"], key=CABINS.index) else None
+    if r.get("kind") != "hotel" or r.get("normalized") is None:
+        return None
+    nights = max(r.get("nights") or 1, r.get("certificates") or 0)
+    night, report = r["normalized"] * (r.get("fx_rate") or 1) / nights, led["_meta"]["setup"]["report_currency"]
+    level, _ = _nearest(prof["hotels"], purpose(r), NEAREST)
+    paid = [(_money(b, report) / b["nights"] / (b.get("rooms") or 1), b) for b in bookings(led) if level and b["status"] in ("taken", "ahead") and b["kind"] == "hotel" and
+            purpose(b) == level and not b.get("for_guest") and b.get("nights") and _money(b, report) is not None]
+    as_much = sorted((x for x in paid if round(x[0]) >= round(night)), key=lambda x: x[0])
+    return {"same": abs(r["fallback"] - r["normalized"]) < 1, "for": FOR.get(level), "night": round(night, 2), "lower": round(r["fallback"] * (r.get("fx_rate") or 1) / nights, 2),
+            "stays": [{"name": b.get("name"), "night": round(n, 2), "on": b.get("starts_on")} for n, b in as_much[:2]]}
+
+
 def lower_price(r):
     """The price of the cheaper cabin this trip was once given, for a question that shows both."""
     seen = [r.get("fallback")] + [a.get(k) for a in reversed(r.get("amendments") or []) if a["field"] == "fallback" for k in ("new", "old")]
@@ -476,8 +530,6 @@ def prices(led, today):
             found, level = _nearest(prof["hotels"], want, NEAREST)
             t.update(purpose=want, level_from=found, level=level)
             fits = bool(level) and fair_night is not None and fair_night <= level["night_most"]
-            why = level and (f"The price of the same hotel: you have paid up to {level['night_most']:,} a night for {WORDS[found]} "
-                             f"({level['stays']} paid stay{'s' * (level['stays'] != 1)})")
         else:
             want = flight_kind(r)
             if not want or not r.get("cabin"):
@@ -486,16 +538,11 @@ def prices(led, today):
             cabin, basis = cabin_without_points(led, r, prof)
             fits = CABINS.index(r["cabin"]) <= CABINS.index(cabin)
             t.update(flight=want, cabin=r["cabin"] if fits else cabin, basis=basis)
-            why = "The price of the same seat: " + {"said": "you said you would have bought it", "paid": f"{cabin.replace('_', ' ')} is what you pay for on {WORDS[want]}",
-                                                    "points": f"it is the cabin you take on {WORDS[want]}", "none": "it is no better than what you pay for"}[basis]
         if fair is None:
             out.append({**t, "do": "normalized"})
         elif fits:
-            before = f" {r['price_note']}" if r.get("price_note") else ""
-            if r.get("fallback") is not None and r.get("priced_cabin"):  # priced in a cheaper cabin so far: that price stays readable
-                before = f" In {r['priced_cabin'].replace('_', ' ')} it was {r['fallback']:,.0f}.{before}"
             ops += [{"op": "amend", "target": "redemptions", "id": r["id"], "field": f, "value": v, "reason": REASON.get(t.get("basis"), "From the trips the person paid for with money")}
-                    for f, v in (("fallback", fair), *([("priced_cabin", r["cabin"])] if r["kind"] == "flight" else []), ("price_note", f"{why}." + before))]
+                    for f, v in (("fallback", fair), *([("priced_cabin", r["cabin"])] if r["kind"] == "flight" else []))]
             out.append({**t, "do": "same"})
         else:
             out.append({**t, "do": "look_up"})
