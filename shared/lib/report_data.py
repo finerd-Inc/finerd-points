@@ -610,6 +610,34 @@ def balances(led, names, today, rates, catalog=None):
     return {"rows": list(rows.values()), "unread": unread, "unpriced": unpriced, "cash": cash}
 
 
+def not_in_flow(led, names, years, rows, catalog):
+    """[year, program, person] of every program whose points history nobody read, so that the chart cannot say what came in: named, never
+    left out silently. An account counts as read for a year when its history reaches into that year or its sources are on record; a
+    program that a card earned in, without an account here, was not read at all."""
+    import progress as pg
+    start = str(led["_meta"]["setup"].get("history_from") or f"{min(years)}-01-01")
+    links, have, out = pg._links(led)[0], {(y, aid) for y, _, aid, _ in rows}, set()
+    reached = {}
+    for a in led["accounts"]:
+        said = ((fl.current(led, f"file:{a['person']}", "taken") or {}).get("value") or {}) if a["person"] in fl.by_file(led) else None
+        h = pg._history(links.get(a["id"], []), start) if said is None else (said.get("histories") or {}).get(a["id"]) or {}
+        reached[a["id"]] = "0" if h.get("state") == "read" else str(h.get("from") or "9")[:4]
+
+    def counts(program):
+        return names.key(program) not in names.cash and "reads" not in ((catalog or {}).get("programs", {}).get(program) or {})
+    for y in years:
+        for a in led["accounts"]:
+            if counts(a["program"]) and (y, a["id"]) not in have and reached[a["id"]] > str(y):
+                out.add((y, names.key(a["program"]), names.player.get(a["person"]) if a["person"] != names.owner else None))
+        known = {(a["program"], a["person"]) for a in led["accounts"]}
+        for c in led["cards"]:
+            program = ((catalog or {}).get("cards", {}).get(c.get("catalog_ref") or "") or {}).get("rewards_program")
+            who = c.get("person") or names.owner
+            if program and counts(program) and (program, who) not in known and str(c.get("opened_on") or "0")[:4] <= str(y) <= str(c.get("closed_on") or "9")[:4]:
+                out.add((y, names.key(program), names.player.get(who) if who != names.owner else None))
+    return [list(x) for x in sorted(out, key=str)]
+
+
 def deadlines(led, names, today):
     """Everything with a date that is still unused: awards and passes, whole balances, and choices to make."""
     out, schedule = [], []
@@ -1000,7 +1028,7 @@ def build(led, catalog, today, accounts=None, txns=None):
     trip_rows = trips(led, names, today)
     segments = {c["id"]: sp.card_segment(c, catalog) for c in led["cards"]}
     earns = {c["id"]: (catalog["cards"].get(c.get("catalog_ref") or "") or {}).get("rewards_program") for c in led["cards"]}
-    flow = pf.flow(led, today, {names.owner}, tuple(p for p in names.accounts if names.key(p) in names.cash), segments, txns, earns)
+    flow = pf.flow(led, today, None, tuple(p for p in names.accounts if names.key(p) in names.cash), segments, txns, earns)
     first = str(led["_meta"]["setup"].get("history_from") or "")[:4]  # a statement may reach a few days into the year before
     covered = {int(t["date"][:4]) for t in txns if t["kind"] == "purchase" and t["date"][:4] >= first}
     result_years = sorted(y for y in covered | {t["year"] for t in trip_rows} if y <= today.year) or [today.year]
@@ -1018,6 +1046,10 @@ def build(led, catalog, today, accounts=None, txns=None):
         key = (y, source, prog_of[aid])
         rows[key] = rows.get(key, 0) + points
 
+    theirs = {a["id"] for a in led["accounts"] if a["person"] in fl.by_file(led)}  # their history is not here to look into
+    asked = {**flow, **{k: [x for x in flow[k] if x["account"] not in theirs] for k in ("unsorted", "without")}}
+    unseen = not_in_flow(led, names, years, flow["rows"], catalog)
+
     def spend_in(card, start, end):
         link = (card.get("finance_link") or {}).get("account_id")
         if link not in accounts:
@@ -1031,7 +1063,7 @@ def build(led, catalog, today, accounts=None, txns=None):
     bought = pf.purchases(led, txns, today)
     not_recorded = pf.missing_trips(led, today)
     status = sg.compute(led, catalog, today, spend_in, names.of, renewals(led, today), names.cards)
-    used = {names.key(g["program"]) for group in status.values() for g in group} | {r["program"] for r in held["rows"] + held["unread"]} | {k[2] for k in rows} | {t["program"] for t in trip_rows} | \
+    used = {names.key(g["program"]) for group in status.values() for g in group} | {r["program"] for r in held["rows"] + held["unread"]} | {k[2] for k in rows} | {x[1] for x in unseen} | {t["program"] for t in trip_rows} | \
         {r["award"] for r in records if r.get("award")} | {d["key"] for d in dates}
     book = {}
     for i, p in enumerate(sorted(used)):
@@ -1062,9 +1094,9 @@ def build(led, catalog, today, accounts=None, txns=None):
                    "closed": _shut(c, today), "segment": segments[c["id"]], "picture": c.get("catalog_ref") or c["id"]} for c in led["cards"]],
         "renewals": renewals(led, today), "records": records, "trips": trip_rows, "balances": held,
         "sources": {k: {"name": n, "color": c} for k, (n, c) in pf.SOURCES.items()},
-        "flow": [[y, s, p, n] for (y, s, p), n in sorted(rows.items())], "status": status, "deadlines": dates, "schedule": schedule,
+        "flow": [[y, s, p, n] for (y, s, p), n in sorted(rows.items())], "flowMissing": unseen, "status": status, "deadlines": dates, "schedule": schedule,
         "incomplete": [p for p in names.player.values() if p in {names.player[x["id"]] for x in lk.not_connected(led)}],
-        "missing": missing(led, names, trip_rows, flow, bought, not_recorded, records, result_years, accounts, notes,
+        "missing": missing(led, names, trip_rows, asked, bought, not_recorded, records, result_years, accounts, notes,
                            not_on_the_cards_page(led, catalog, names, txns, today, result_years) + _tiers_without_a_day(status, led, names), today, txns, earns)}
 
 

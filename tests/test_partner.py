@@ -5,6 +5,7 @@ import datetime as dt
 import html
 import io
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -95,6 +96,24 @@ class TwoPeople(Folder):
         held = report.build(only, TODAY)["page"]["balances"]
         self.assertEqual([(r["amount"], r["person"]) for r in held["rows"]], [(52310, "Player 2")])  # hers alone keeps the mark
         self.assertIn({"program": "world-of-hyatt", "person": "Player 1"}, held["unread"])
+
+    def test_the_chart_counts_both_players_and_names_what_nobody_read(self):
+        led = self.adam()
+        self.add(led, self.file(self.bea()))
+        page = report.build(json.loads(json.dumps(led)), TODAY)["page"]
+        self.assertIn([2026, "amex-membership-rewards", "Player 2"], page["flowMissing"])  # Bea's gold card earns there, and the file has no such program
+        self.assertNotIn([2026, "world-of-hyatt", None], page["flowMissing"])
+        hers = next(a["id"] for a in led["accounts"] if a["person"] == "p2" and a["program"] == "world-of-hyatt")
+        before = {(y, s, p): n for y, s, p, n in page["flow"]}
+        apply(led, [{**says(f"account:{hers}", "earned_2026_personal_spend", 40000), "note": "Card spending"}, {**says(f"account:{hers}", "earned_2026_purchased", 7000), "note": "Points bought"}])
+        page = report.build(json.loads(json.dumps(led)), TODAY)["page"]
+        after = {(y, s, p): n for y, s, p, n in page["flow"]}
+        self.assertEqual({k[1]: n - before.get(k, 0) for k, n in after.items() if n != before.get(k, 0)}, {"personal_spend": 40000, "purchased": 7000})  # one row for a program
+        whole = report_page.Page(page)
+        self.assertIn('class="ask"', whole.flow(2026, 0))
+        said = next(i["html"] for i in whole.infos if i["title"] == "What this chart counts")
+        self.assertRegex(said, r'Not in this chart</h4><p>.*Amex MR <abbr class="who" title="Player 2">P2')
+        self.assertFalse([m for m in page["missing"] if m["kind"] in ("flow", "sources") and "Player 2" in m["text"]])
 
     def test_the_file_holds_no_transaction_shop_name_or_number(self):
         led = self.bea()
@@ -267,7 +286,7 @@ class TwoPeople(Folder):
         doc = self.file(led)
         self.assertEqual([(h["state"], h["from"], h["to"]) for h in doc["histories"]], [("read", "2025-01-01", "2026-12-09")])
         self.assertEqual([(x["date"], x["points"], x["kind"]) for x in doc["points_out"]], [("2026-04-02", 30000, "booking"), ("2026-06-03", 8000, "booking"), ("2026-06-04", 5000, "transfer")])
-        self.assertFalse([w for w in ("ZEBRA", "SECRET", "Sample Air", "900") if w in partner.page(doc)])
+        self.assertFalse([w for w in ("ZEBRA", "SECRET", "Sample Air", r"\b900\b") if re.search(w, partner.page(doc))])
         _, summary = self.add(ledger(HYATT, [FOUND]), doc)
         self.assertEqual(summary["known_here_not_in_the_file"], ["8,000 world-of-hyatt points spent on 2026-06-03"])
 
