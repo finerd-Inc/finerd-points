@@ -17,7 +17,7 @@ person books), `prices`, `hidden_cards`, `gifts`, `phone_bills`, `held_since`.
 ## `paid`: trips paid with money
 They show what this person buys when it is their own money, so all of them count, also the ones without any points. Finish them
 before you price anything: the step stays open until `charges` is empty, even when every trip has a price already.
-1. `stays` are ready to record: judge only the purpose. `points_flow.py propose` records low-cost airlines (Ryanair, Wizz Air, Vueling,
+1. `stays` come from the hotel histories: judge the purpose, and find the price of the room where it is empty (`bill` below). `points_flow.py propose` records low-cost airlines (Ryanair, Wizz Air, Vueling,
    easyJet and others): they sell economy, so the charge itself is the answer.
    Those on a business card (`business` true in `charges`) or a shared one (`shared` true) stay in the list: they may be somebody else's.
 2. The rest of `charges`, the largest airline and travel portal charges first. For each, in this order:
@@ -44,14 +44,20 @@ before you price anything: the step stays open until `charges` is empty, even wh
 ```json
 {"op":"observe","subject":"paid_trip:lisbon-2026-03","field":"booking","value":{"kind":"hotel","status":"taken",
  "name":"Hotel Example","place":"Lisbon","starts_on":"2026-03-03","ends_on":"2026-03-05","nights":2,"rooms":1,
- "price":310,"currency":"USD","stars":4,"purpose":"base","charges":["2026-02-11 310.00"]},
+ "price":310,"currency":"USD","stars":4,"purpose":"base","price_from":"booking","charges":["2026-02-11 310.00"]},
  "source":{"kind":"email","name":"Booking email"},"as_of":"2026-12-26","confidence":"confirmed"}
 ```
 - `status`: `taken`, `ahead`, `cancelled`, `no_payment` (see `older`), `not_found`, `other_account`, `not_a_trip` (dinner, spa, parking, a refund). `for_guest` true: booked for somebody
   else; it says nothing about the person's own taste. No names of other travellers and no booking numbers.
 - The payment lines of the confirmation: money from a wallet (Bilt Cash, Uber Cash, a travel bank) is a trip paid with rewards as well.
   Add it with `add_redemption`: that program, `points` 0, `wallet_credit` and `fallback` the amount taken off. A card's hotel credit is a used credit, not a trip.
-- `price` is the whole stay or ticket with taxes, before credits. A stay that was refunded is `cancelled`.
+- `price` is the whole stay or ticket with taxes, before credits. For a hotel it is the **room and its taxes only**, and `price_from` says what shows it: `bill`
+  (the hotel's bill: the program's past stays or the email), `booking` (the nightly rate in the confirmation, plus the taxes and service charge it names), `prepaid`
+  (paid before the first night). What the card paid at the hotel also holds dinners, parking and a spa, and sometimes a second room for somebody else: record
+  the stay without a price then, with its `charges`. It is not used for comparison, and `next` asks for the bill (`bill`).
+- An amount in another currency needs `fx_rate`, `fx_on` (the day of the rate) and `fx_source`: the ECB rate of the day the price was paid or seen, never the
+  rate of another charge.
+- A stay that was refunded is `cancelled`.
 - A flight has `route` (airport codes: `BCN–DOH–SYD`), `starts_on`, `cabin` (economy, extra_legroom, premium_economy, business, first), `hours`, `overnight`, `travellers`.
 - `charges`: every charge it covers, `date amount` as `charges` prints them. They then leave the list.
 
@@ -61,20 +67,30 @@ before you price anything: the step stays open until `charges` is empty, even wh
 |---|---|
 | `rest` | The hotel is part of the trip: a resort, a spa, a view, several nights to enjoy it |
 | `base` | A city or a road trip: a good place to come back to |
-| `sleep` | One night on the way: an airport, an early flight, a stopover |
+| `sleep` | One night on the way: an airport, an early flight, a stopover. One night alone proves nothing: look at the days before and after, and record in `purpose_why` where they came from and where they went on to. A sight, a view or a beach is `rest`, a city or a stop of a road trip is `base` |
 | `long_stay` | Weeks in one place, a rented flat |
+
+Not clear from the place, the route and the rest of the trip: leave the purpose of a paid stay out. It then stays out of the comparison.
 
 ## `price`: what the person would have paid without points
 First the fair price (`normalized`), then `fallback`. Both for the same number of people, rooms and nights, taxes included.
-- **Fair price of a hotel:** the same hotel and room, the same dates. Dates that are past: 52 weeks later, so that weekdays and season
-  match, and look whether a fair, a match or a holiday lifts one of the two years.
+- **Fair price of a hotel:** the same hotel and room, the same dates. Dates that are past: never one single later date, a fair or a match may have made it. Start 52
+  weeks later, open the date picker of the hotel in Google Hotels: it shows the price of every night of a month. Save them all as `around` in
+  `price_from` and take the typical day: `python3 scripts/lookups.py --typical '{"around":{"2027-03-10":180,…},"wanted":"2027-03-10","nights":1}'` gives the day
+  and its price; days far above the rest are left out. `from`, `to` and `amount` are of that day. The same days a year apart can both be busy
+  (a yearly fair): look for the price really asked at the time first, in the booking email.
 - **Fair price of a flight:** half of the cheapest return ticket in the same cabin with no more stops and about the same travel
-  time. A single ticket is often priced far above half a return, and nobody pays that who has a choice. Results marked with two cabins
+  time. Dates that are past: seven departures around the same date a year later, a week and two weeks before and after and the days next to it, with the same length of stay; `around` and `--typical` as for a hotel. A single ticket is often priced far above half a return, and nobody pays that who has a choice. Results marked with two cabins
   are not the same cabin.
 - **Without points:** `points_flow.py propose` fills it in wherever the trip is at the level the person pays for. For the others
   `price.level` says what to look for:
-  - a hotel: the middle price of the hotels near the same place with those stars and that guest score, for the same nights. Use the person's level,
-    never their old amount: 300 a night buys something else in another city or month;
+  - a hotel (`do` is `local`): the kind of hotel the person pays for, at the prices of that place. **An amount never travels:** the same good hotel for one night costs ten
+    times more in one city than in another. `level` has the stars (four for a night on the way, else what their own stays show) and the `rank`: where
+    their choice stood among the local hotels. Read the hotels of that class near the place for the same nights as the typical day, guest score 4 or more, first page, and save
+    one night of each as `price_from.local`: `{"place":"downtown Porto","stars":[4],"prices":[95,110,128,…]}`, all you find, in the same currency; with fewer than five nothing is concluded and the hotel keeps its own price. The script then
+    takes the hotel's own price when it is at that level or below, else the local price at that level. A stay whose hotel was the reason to go (`rest`) keeps its own price;
+  - for each paid stay save `stars`, and `local_rank`: the share of the hotels of that class there, on the same dates, that cost less (0 to 1). With three or more the
+    rank of the person's choices is used, with fewer the middle, and the report says so;
   - a flight: the cabin named in `price.cabin`, priced as above. Record it as `priced_cabin`; the price of the seat they flew stays in `normalized`.
     The script finds the cabin, so fill in `hours` and `overnight` of every flight, paid or on points. How long a flight is and whether it takes the night
     decide what people pay for, so it looks only at flights as demanding as this one (`price.basis`): `said`, their own answer; `paid`, flights they
@@ -82,15 +98,24 @@ First the fair price (`normalized`), then `fallback`. Both for the same number o
     flight of this kind and also spend on comfort with their own money (better seats, four and five-star hotels); `none`, neither: the best cabin they
     ever paid for, else economy. The report calls the last two an assumption and asks about one real flight of each kind. A new
     flight or an answer can change the cabin; then the trip comes back here to be priced again.
-- What a paid trip cost is no limit to what they would pay, and one cheap night does not make a taste. With few paid trips the report calls the price an estimate.
+- What a paid trip cost is no limit to what they would pay and no budget for another place, and one cheap night does not make a taste. With few paid trips the report calls the price an estimate.
 - Google Hotels and Google Flights show both without a sign-in. Read the currency on the page; it can differ from the one you asked for.
 - Record `price_source` (`looked_up` for the real dates, else `estimate`) and `price_from`, the facts behind the price; the report writes the sentences itself,
-  also what decided the fallback price. `{"site":"Google Hotels","seen_on":"2026-11-02","from":"2027-03-10","to":"2027-03-12","amount":180,"currency":"EUR","fx_rate":1.1}`:
+  also what decided the fallback price. `{"site":"Google Hotels","seen_on":"2026-11-02","from":"2027-03-10","to":"2027-03-12","amount":180,"currency":"EUR","fx_rate":1.1,"fx_on":"2026-10-30","fx_source":"ECB"}`:
   `amount` is what the site showed for one night or one person. `of`: the airline, or the hotel when it is not the one they stayed in, with `why` as one full
-  sentence. `instead`: only when `fallback` is lower, what it is the price of (`of`: a hotel, or «the middle price of a four-star hotel»), its `place` (the city),
-  and its dates and amount. A hotel you only looked at is not recorded. One rate for all prices of a day: the ECB rate of that day.
+  sentence. `instead`: only when a lower `fallback` does not come from `local`, what it is the price of (`of`: a hotel, or «the middle price of a four-star hotel»), its `place` (the city),
+  and its dates and amount. A hotel you only looked at is not recorded. The rate is the ECB's of the day the price was seen, or the last one before it.
   Never take a price from an earlier report.
 - Only a price the person names themself is `person`. Do not ask for it; they can change every price on the report page.
+
+## `bill`: the price of the room
+1. The program's past stays: open the hotel's bill there. Add the lines of the room and its taxes; leave out restaurant, parking, spa and minibar. Ask before you download it.
+2. The booking email («Reservation details», «confirmation»): the nightly rate times the nights, plus the taxes and service charge it names.
+3. Two charges of about the same size on one day can be two rooms: the booking emails say how many, and for whom.
+Record the booking again with `price` and `price_from`. Nothing found: `looked`; the stay stays without a price.
+
+## `one_date`: a price from one later date
+Read the days around it as under `price`, save `around`, take the typical day, and price the trip again with `normalized` and `price_from`.
 
 ## `others`: somebody else's points and cards
 Two people who travel together often pay for each other. What the person's own data shows about the other one belongs in the report, although it is only a part:

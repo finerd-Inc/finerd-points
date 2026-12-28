@@ -17,7 +17,7 @@ TODAY = dt.date(2026, 12, 9)
 
 
 def paid(ident, **b):
-    b = {"kind": "hotel", "status": "taken", "name": f"Hotel {ident}", "nights": 1, "rooms": 1, "currency": "USD", **b}
+    b = {"kind": "hotel", "status": "taken", "name": f"Hotel {ident}", "nights": 1, "rooms": 1, "currency": "USD", **({"purpose_why": "An early flight the next morning"} if b.get("purpose") == "sleep" else {}), **b}
     return {"op": "observe", "subject": f"paid_trip:{ident}", "field": "booking", "value": b, "source": {"kind": "email", "name": "Booking email"},
             "as_of": "2026-12-01", "confidence": "confirmed"}
 
@@ -44,20 +44,58 @@ class Prices(unittest.TestCase):
 
     def test_the_level_depends_on_the_purpose(self):
         hotels = lk.profile(ledger(HOTELS))["hotels"]
-        self.assertEqual((hotels["sleep"]["night_most"], hotels["rest"]["night_most"]), (180, 400))
+        self.assertFalse([k for h in hotels.values() for k in h if "night" in k])  # no amount of money is a level
         self.assertEqual((hotels["sleep"]["stars"], hotels["rest"]["stars"]), (4, 5))
 
-    def test_a_hotel_at_their_level_is_worth_its_own_price_and_another_is_looked_up(self):
-        led = ledger(HOTELS, [trip("spa", purpose="rest", nights=2, normalized=700), trip("airport", purpose="sleep", nights=1, normalized=390)])
+    def night(self, ident, own, prices, **more):
+        return trip(ident, nights=1, normalized=own, price_source="estimate", price_from={"site": "Google Hotels", "local": {"place": ident, "stars": [4], "prices": prices}}, **more)
+
+    def priced(self, led):
         out = lk.prices(led, TODAY)
-        self.assertEqual({t["trip"]: t["do"] for t in out["trips"]}, {"spa": "same", "airport": "look_up"})
-        self.assertEqual(next(t for t in out["trips"] if t["trip"] == "airport")["level"]["stars"], 4)
         apply(led, out["operations"])
-        self.assertEqual({r["id"]: r.get("fallback") for r in led["redemptions"]}, {"spa": 700, "airport": None})
+        return {t["trip"]: t["do"] for t in out["trips"]}, {r["id"]: r.get("fallback") for r in led["redemptions"]}
+
+    def test_the_level_is_local_in_a_cheap_and_in_an_expensive_city(self):
+        cheap, dear = [20, 25, 30, 35, 40], [200, 250, 300, 350, 400]  # the same class of hotel, ten times the price
+        led = ledger(HOTELS, [self.night(i, own, prices, purpose="sleep") for i, own, prices in
+                              (("cheap-good", 28, cheap), ("cheap-grand", 90, cheap), ("dear-good", 280, dear), ("dear-grand", 900, dear))])
+        self.assertEqual(self.priced(led), ({"cheap-good": "same", "cheap-grand": "level", "dear-good": "same", "dear-grand": "level"},
+                                            {"cheap-good": 28, "cheap-grand": 30, "dear-good": 280, "dear-grand": 300}))
+
+    def test_where_their_choices_stood_is_carried_over_and_not_what_they_paid(self):
+        prices, city = [100, 200, 300, 400, 500], dict(purpose="base", stars=5)
+        paid_for = [paid(f"c{i}", price=p, local_rank=r, **city) for i, (p, r) in enumerate(((60, .7), (700, .75), (90, .8)))]
+        led = ledger(paid_for, [self.night("grand", 900, prices, purpose="base")])
+        self.assertEqual(self.priced(led)[1], {"grand": 400})
+        page = report.build(copy.deepcopy(led), TODAY)["page"]
+        self.assertIn("because this was a city or a road trip: the price that is higher than at 75% of 5 four-star hotels in grand on those dates. That is where the hotels you pay for "
+                      "on such trips stand.", report_page.Page(page).price_text(page["trips"][0]))
+        led = ledger(paid_for[:2], [self.night("grand", 900, prices, purpose="base")])  # two stays show no level yet
+        self.assertEqual(self.priced(led)[1], {"grand": 300})
+        self.assertEqual(lk.reason(led, led["redemptions"][0])["from"], "usual")
+        led = ledger(paid_for, [self.night("near", 410, [100, 200, 300, 330, 350, 400, 420, 500], purpose="base"), self.night("alone", 900, [100, 200], purpose="base")])
+        self.assertEqual(self.priced(led)[1], {"near": 410, "alone": 900})  # hardly above the level; too few to compare with
+
+    def test_a_hotel_that_was_the_reason_keeps_its_price_and_the_others_need_the_local_ones(self):
+        led = ledger(HOTELS, [trip("spa", purpose="rest", nights=2, normalized=7000), trip("airport", purpose="sleep", nights=1, normalized=39)])
+        self.assertEqual(self.priced(led), ({"spa": "same", "airport": "local"}, {"spa": 7000, "airport": None}))
 
     def test_two_free_nights_on_one_date_are_two_rooms(self):
-        led = ledger(HOTELS, [trip("two", purpose="sleep", nights=1, certificates=2, points=0, normalized=340)])
-        self.assertEqual(lk.prices(led, TODAY)["trips"][0]["do"], "same")
+        led = ledger([self.night("two", 700, [100, 110, 120, 130, 140], purpose="sleep", certificates=2, points=0)])
+        self.assertEqual(self.priced(led)[1], {"two": 240})
+
+    def test_a_day_far_above_its_neighbours_is_not_the_price(self):
+        days = {(dt.date(2027, 3, 1) + dt.timedelta(days=i)).isoformat(): 100 + i for i in range(28)}
+        fair = {**days, "2027-03-15": 520, "2027-03-16": 560, "2027-03-17": 500}
+        day, price, high = lk.typical_night(fair, "2027-03-16")
+        self.assertEqual((price < 130, high), (True, ["2027-03-15", "2027-03-16", "2027-03-17"]))
+        self.assertLess(dt.date.fromisoformat(day).isocalendar()[2], 7.5)
+        self.assertIsNone(lk.typical_night({"2027-03-16": 560}, "2027-03-16"))
+        seen = {"site": "Google Hotels", "from": "2027-03-16", "to": "2027-03-17", "amount": 560, "currency": "USD", "around": fair}
+        with self.assertRaisesRegex(fl.LedgerError, "far above the days around it"):
+            ledger([trip("inn", price_from=seen)])
+        one = trip("inn", nights=1, starts_on="2026-03-17", ends_on="2026-03-18", price_source="estimate", price_from={"site": "Google Hotels", "from": "2027-03-16"})
+        self.assertEqual([r["id"] for r in lk.one_date(ledger([one]))], ["inn"])
 
     def test_what_is_missing_first_is_named(self):
         led = ledger(HOTELS, [trip("a"), trip("b", purpose="rest", nights=1)])
@@ -103,7 +141,39 @@ class PaidTrips(unittest.TestCase):
         led = self.history(row("2026-10-07", 2500, "Stay · Sample Bay Resort · Oct 4 to 2026-10-07"))
         txns = [charge("2026-10-07", 900.0, "SAMPLE BAY RESORT"), charge("2026-10-06", 55.0, "SAMPLE BAY RESORT", "t2")]
         got = lk.stays(led, txns, TODAY)
-        self.assertEqual([(b["starts_on"], b["nights"], b["price"]) for b in got], [("2026-10-04", 3, 900.0)])
+        self.assertEqual([(b["starts_on"], b["nights"], b["price"]) for b in got], [("2026-10-04", 3, None)])  # the hotel's bill: dinners are in it
+        early = lk.stays(led, [charge("2026-09-20", 900.0, "SAMPLE BAY RESORT HOTEL"), *txns], TODAY)
+        self.assertEqual([(b["price"], b["price_from"]) for b in early], [(900.0, "prepaid")])
+
+    def test_what_was_paid_at_the_hotel_is_not_the_price_of_the_room(self):
+        stay = dict(purpose="rest", nights=2, starts_on="2026-03-01", ends_on="2026-03-03", price=800, charges=["2026-03-03 800.00", "2026-03-03 40.00"])
+        self.assertNotIn("rest", lk.profile(ledger([paid("bay", **stay)]))["hotels"])
+        self.assertNotIn("rest", lk.profile(ledger([paid("two", **{**stay, "charges": ["2026-03-01 380.00", "2026-03-01 420.00"]})]))["hotels"])  # two rooms, or two cards
+        led = ledger([paid("bay", **stay)])
+        self.assertEqual([b["id"] for b in lk.without_room_price(led)], ["bay"])  # its bill is looked for
+        apply(led, [{**paid("bay", **{**stay, "price": 500, "price_from": "bill"}), "confidence": "likely"}])
+        self.assertEqual((lk.profile(led)["hotels"]["rest"]["stays"], lk.without_room_price(led)), (1, []))
+        self.assertIn("rest", lk.profile(ledger([paid("early", **{**stay, "charges": ["2026-01-05 800.00"]})]))["hotels"])  # paid in advance
+
+    def test_one_night_alone_is_no_stopover(self):
+        self.assertIsNone(lk.purpose({"nights": 1}))
+        with self.assertRaisesRegex(fl.LedgerError, "one night alone proves nothing"):
+            ledger([paid("falls", purpose="sleep", purpose_why=None, price=300)])
+        self.assertEqual(lk.profile(ledger([paid("falls", price=300)]))["hotels"], {})  # not clear what it was for: not compared
+        old = ledger([paid("falls", purpose="sleep", price=300)])
+        del old["observations"][0]["value"]["purpose_why"]  # recorded before the reason was asked for
+        self.assertEqual(lk.profile(old)["hotels"], {})
+
+    def test_a_converted_price_names_the_rate_its_day_and_its_source(self):
+        with self.assertRaisesRegex(fl.LedgerError, "fx_on"):
+            ledger([paid("x", price=100, currency="EUR", fx_rate=1.1)])
+        seen = {"site": "Google Hotels", "seen_on": "2026-12-01", "amount": 100, "currency": "EUR", "fx_rate": 1.1, "fx_source": "ECB"}
+        for day, ok in (("2026-11-30", True), ("2026-08-01", False), ("2026-12-02", False)):
+            if ok:
+                ledger([trip("inn", price_from={**seen, "fx_on": day})])
+            else:
+                with self.assertRaisesRegex(fl.LedgerError, "rate of the day the price was seen"):
+                    ledger([trip("inn", price_from={**seen, "fx_on": day})])
 
     def test_a_free_night_given_away_is_noticed(self):
         led = self.history(row("2026-10-05", 0, "Gift · Free night Cat 1-4 · Award Gifted"), row("2026-10-04", 0, "Guest of Honor Gifting Credit"))
@@ -285,25 +355,33 @@ class CabinPattern(unittest.TestCase):
 
 class PriceSentences(unittest.TestCase):
     """The line under a trip's prices is whole sentences: from where, for which dates, and what decided the fallback price."""
-    SEEN = {"site": "Google Hotels", "seen_on": "2026-12-01", "from": "2027-02-03", "to": "2027-02-04", "amount": 160, "currency": "EUR", "fx_rate": 1.1}
+    SEEN = {"site": "Google Hotels", "seen_on": "2026-12-01", "from": "2027-02-03", "to": "2027-02-04", "amount": 160, "currency": "EUR", "fx_rate": 1.1, "fx_on": "2026-11-30", "fx_source": "ECB"}
 
     def text(self, led):
         page = report.build(copy.deepcopy(led), TODAY)["page"]
         return report_page.Page(page).price_text(page["trips"][0]), report_page.render(page)
 
-    def test_the_same_hotel_names_the_paid_stay_that_decided_it(self):
+    def test_the_same_hotel_says_from_where_when_and_why(self):
         lost = {**paid("lost"), "value": {"status": "not_a_trip", "charges": ["2026-02-02 90"]}}  # it has no kind
         led = ledger(HOTELS, [lost], [trip("inn", purpose="sleep", nights=1, normalized=176, fallback=176, starts_on="2026-02-04", ends_on="2026-02-05", price_source="estimate",
-                                   price_from=self.SEEN)])
-        self.assertEqual(self.text(led)[0], "The prices are estimates. The normalized price is from Google Hotels, looked up on Dec 1, 2026, for Feb 3 to 4, 2027. It was €160 a night, at $1.10 for €1. "
+                                   price_from={**self.SEEN, "local": {"place": "Lisbon", "stars": [4], "prices": [150, 155, 160, 170, 180]}})])
+        self.assertEqual(self.text(led)[0], "The prices are estimates. The normalized price is from Google Hotels, looked up on Dec 1, 2026, for Feb 3 to 4, 2027. It was €160 a night, at $1.10 for €1 (ECB, Nov 30, 2026). "
                          "Prices for past dates are not shown, so it is the same weekday a year later. "
-                         "The fallback price is the same, because you have paid this much for a night on the way: Hotel sleep, $180 a night in Feb 2026.")
+                         "The fallback price is the same: for a night on the way it is not above your level among 5 four-star hotels in Lisbon on those dates.")
 
     def test_a_cheaper_hotel_is_named_with_its_city_only_when_it_was_used(self):
         led = ledger(HOTELS, [trip("inn", purpose="sleep", nights=1, normalized=400, fallback=150, price_source="looked_up", starts_on="2027-02-03", ends_on="2027-02-04",
                                    price_from={**self.SEEN, "amount": 364, "instead": {"of": "Plain Hotel", "place": "Lisbon"}})])
         self.assertIn("for your dates.", self.text(led)[0])
-        self.assertIn("You have not paid $400 a night for a night on the way, so the fallback price is lower: Plain Hotel in Lisbon, $150 a night.", self.text(led)[0])
+        self.assertIn("The fallback price is lower: Plain Hotel in Lisbon, $150 a night.", self.text(led)[0])
+
+    def test_a_lower_price_and_a_busy_date_are_explained(self):
+        around = {**{f"2027-02-{d:02d}": 200 for d in range(1, 13)}, "2027-02-03": 600}
+        led = ledger(HOTELS, [trip("inn", purpose="sleep", nights=1, normalized=220, fallback=110, starts_on="2026-02-04", ends_on="2026-02-05", price_source="estimate",
+                                   price_from={**self.SEEN, "from": "2027-02-04", "to": "2027-02-05", "amount": 200, "around": around, "local": {"place": "Lisbon", "stars": [4], "prices": [80, 90, 100, 120, 130]}})])
+        text = self.text(led)[0]
+        self.assertIn("this is the typical price of 12 days around the same date a year later. On Feb 3, 2027 it was €600, far above the other days.", text)
+        self.assertIn("The fallback price is lower, $110 a night, because this was a night on the way: the middle price of 5 four-star hotels in Lisbon on those dates.", text)
 
     def test_a_flight_names_the_ticket_and_the_cabin(self):
         led = ledger([paid("f", kind="flight", cabin="economy", hours=2, overnight=False, price=90, starts_on="2026-01-02", route="AAA–BBB")],

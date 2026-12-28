@@ -719,11 +719,11 @@ ALLOWED = {
     "add_account": {"id", "person", "program", "nickname", "unit", "finance_link", "note"},
     "add_redemption": {"id", "person", "program", "booked_on", "points", "fees", "fallback", "normalized",
                        "status", "description", "note", "source", "purchased_points_cost", "cancellation_fee",
-                       "cancelled_on", "currency", "fx_rate", "fx_source", "kind", "starts_on", "ends_on",
+                       "cancelled_on", "currency", "fx_rate", "fx_source", "fx_on", "kind", "starts_on", "ends_on",
                        "nights", "certificates", "for_guest", "paid_with", "wallet_credit", "price_source",
                        "price_note", "price_from", "booked_approx", "purpose", "cabin", "hours", "overnight", "priced_cabin"},
     "add_cost": {"id", "date", "kind", "amount", "currency", "card", "program", "person", "description",
-                 "source", "redemption", "fx_rate", "fx_source", "note"},
+                 "source", "redemption", "fx_rate", "fx_source", "fx_on", "note"},
     "add_certificate": {"id", "account", "type", "issued_on", "expires_on", "value_cap", "source", "note"},
     "add_signup_offer": {"id", "card", "bonus", "spend", "deadline", "start_date", "source", "note"},
     "observe": {"subject", "field", "value", "source", "as_of", "confidence", "method", "note", "unit", "person",
@@ -739,10 +739,10 @@ AMENDABLE = {
               "segment", "held_from", "closed_on", "rewards"),
     "accounts": ("nickname", "finance_link", "person", "program"),
     "redemptions": ("status", "fees", "fallback", "normalized", "points", "booked_on", "cancellation_fee",
-                    "cancelled_on", "purchased_points_cost", "description", "currency", "fx_rate", "fx_source",
+                    "cancelled_on", "purchased_points_cost", "description", "currency", "fx_rate", "fx_source", "fx_on",
                     "kind", "starts_on", "ends_on", "nights", "certificates", "for_guest", "paid_with",
                     "wallet_credit", "price_source", "price_note", "price_from", "booked_approx", "purpose", "cabin", "hours", "overnight", "priced_cabin"),
-    "costs": ("amount", "date", "kind", "currency", "fx_rate", "fx_source", "description", "card", "program", "person"),
+    "costs": ("amount", "date", "kind", "currency", "fx_rate", "fx_source", "fx_on", "description", "card", "program", "person"),
     "certificates": ("expires_on", "type", "value_cap", "issued_on"),
     "signup_offers": ("deadline", "spend", "bonus", "start_date"),
 }
@@ -925,9 +925,9 @@ def _check_op(led, op, i, staged_ids):
                                   f"wait for their consent (connect_person).")
         cur = op.get("currency")
         if cur and cur != led["_meta"]["setup"]["report_currency"] and kind in ("add_cost", "add_redemption") \
-                and not op.get("fx_rate"):
+                and not (op.get("fx_rate") and op.get("fx_source")):
             raise LedgerError(f"Step {i + 1}: amounts in {cur} need fx_rate to {led['_meta']['setup']['report_currency']} "
-                              f"(from the finance app, or the ECB rate of that date) and fx_source.")
+                              f"(from the finance app, or the ECB rate of that date), fx_source, and fx_on when the rate is of another day.")
     elif kind == "observe":
         if not isinstance(op["source"], dict) or op["source"].get("kind") not in SOURCE_KINDS:
             raise LedgerError(f"Step {i + 1}: source.kind must be one of {', '.join(SOURCE_KINDS)}.")

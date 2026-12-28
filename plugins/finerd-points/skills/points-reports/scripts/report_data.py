@@ -955,6 +955,10 @@ def not_on_the_cards_page(led, catalog, names, txns, today, years):
     for g in lk.gifts(led):
         add("gift", [g["account"], g["date"]], f"{names.of(names.program(g['program']), g['person'])}: {g['nights']} free night{'s' * (g['nights'] != 1)} given to somebody else on "
             f"{g['date']}. The stay is not on record.")
+    for r in lk.one_date(led):
+        add("one_date", [r["id"]], f"{names.clean(r.get('description') or 'A trip')}: its price comes from one single later date, which may be unusual.", find="one_date")
+    for b in lk.without_room_price(led):
+        add("bill", [b["id"]], f"{names.clean(b['name'])}, {b['starts_on']}: only what the card paid at the hotel is known, not the price of the room. The stay is not used to compare prices.")
     for b in lk.unexplained(everybody):
         stay = f"{names.clean(b['name'])}, {b['starts_on']} to {b['ends_on']}"
         add("stay", [b["id"]], f"{stay}: the stay is proven, but no payment and no points for it are on record.", find="stay")
