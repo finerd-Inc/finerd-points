@@ -570,27 +570,35 @@ def money(led, catalog, names, accounts, txns, today, year):
 
 # ---------------------------------------------------------------- balances and deadlines
 
-def balances(led, names, today, rates):
-    rows, unpriced = {}, []
-    others, cash = 0, []
+def balances(led, names, today, rates, catalog=None):
+    """Every balance of the household, each person's in a row of its own: {rows, unread, unpriced, cash}. unread: a program whose balance
+    nobody has read is named, never left out silently; so is one that a partner's card earns in and their file does not have."""
+    rows, unpriced, cash, unread = {}, [], [], []
+    programs = (catalog or {}).get("programs", {})
     for a in bal.table(led, today)["accounts"]:
+        k, who = names.key(a["program"]), names.player.get(a["person"]) if a["person"] not in (None, names.owner) else None
+        name = names.of(names.program(a["program"]), a["person"])
+        if a["balance"] is None and "balance" in ((programs.get(a["program"]) or {}).get("reads") or ("balance",)):
+            unread.append({"program": k, "person": who})
         if not a["balance"]:
             continue
-        if a["person"] not in (None, names.owner):
-            others += 1
-            continue
-        k = names.key(a["program"])
         if k in names.cash:
-            cash.append(names.program(a["program"]))
+            cash.append(name)
             continue
         if rates(a["program"]) is None:
-            unpriced.append(f"{names.program(a['program'])} {a['balance']:,.0f}")
+            unpriced.append(f"{name} {a['balance']:,.0f}")
             continue
-        r = rows.setdefault(k, {"program": k, "amount": 0, "as_of": a["as_of"], "stale": False})
+        r = rows.setdefault((k, who), {"program": k, "person": who, "amount": 0, "as_of": a["as_of"], "stale": False})
         r["amount"] = round(r["amount"] + a["balance"], 2)
         r["as_of"] = min(r["as_of"], a["as_of"])
         r["stale"] = r["stale"] or a["state"] == "stale"
-    return {"rows": list(rows.values()), "others": others, "unpriced": unpriced, "cash": cash}
+    have = {(a["program"], a["person"]) for a in led["accounts"]}
+    for c in led["cards"]:
+        program = ((catalog or {}).get("cards", {}).get(c.get("catalog_ref") or "") or {}).get("rewards_program")
+        if program and c.get("person") in fl.by_file(led) and not c.get("closed_on") and (program, c["person"]) not in have:
+            have.add((program, c["person"]))
+            unread.append({"program": names.key(program), "person": names.player.get(c["person"])})
+    return {"rows": list(rows.values()), "unread": unread, "unpriced": unpriced, "cash": cash}
 
 
 def deadlines(led, names, today):
@@ -1010,11 +1018,11 @@ def build(led, catalog, today, accounts=None, txns=None):
                           if t["direction"] == "credit" and t["kind"] == "refund" else 0)
                          for t in txns if t["account_id"] == link and lo <= t["date"] <= hi and not t.get("pending")), 2)
     dates, schedule = deadlines(led, names, today)
-    held = balances(led, names, today, rates)
+    held = balances(led, names, today, rates, catalog)
     bought = pf.purchases(led, txns, today)
     not_recorded = pf.missing_trips(led, today)
     status = sg.compute(led, catalog, today, spend_in, names.of, renewals(led, today), names.cards)
-    used = {names.key(g["program"]) for group in status.values() for g in group} | {r["program"] for r in held["rows"]} | {k[2] for k in rows} | {t["program"] for t in trip_rows} | \
+    used = {names.key(g["program"]) for group in status.values() for g in group} | {r["program"] for r in held["rows"] + held["unread"]} | {k[2] for k in rows} | {t["program"] for t in trip_rows} | \
         {r["award"] for r in records if r.get("award")} | {d["key"] for d in dates}
     book = {}
     for i, p in enumerate(sorted(used)):

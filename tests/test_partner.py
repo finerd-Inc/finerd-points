@@ -17,6 +17,7 @@ import fpledger as fl  # noqa: E402
 import partner  # noqa: E402
 import progress as pg  # noqa: E402
 import report  # noqa: E402
+import report_page  # noqa: E402
 
 TODAY = dt.date(2026, 12, 9)
 SHOPS = [("2025-01-04", "CORNER GROCERY 8841", "-61.17"), ("2026-02-11", "SMITH DENTAL OFFICE", "-412.35"), ("2026-03-02", "HOTEL ZEBRA LISBON", "-733.90"),
@@ -68,6 +69,18 @@ class TwoPeople(Folder):
         if ops:
             apply(led, ops)
         return ops, summary
+
+    def test_every_balance_of_the_household_is_shown_and_an_unread_one_is_named(self):
+        doc = self.file(self.bea())
+        led = ledger(HYATT, [{"op": "add_inventory", "id": "ihg", "kind": "program", "label": "IHG", "person": "me"},
+                             {"op": "add_account", "id": "ihg", "person": "me", "program": "ihg-one-rewards", "nickname": "IHG", "unit": "points"}])
+        self.add(led, doc, name="Bea")
+        page = report.build(json.loads(json.dumps(led)), TODAY)["page"]
+        self.assertEqual({(r["program"], r["person"]): r["amount"] for r in page["balances"]["rows"]}, {("world-of-hyatt", None): 52310, ("world-of-hyatt", "Player 2"): 52310})  # one row for each person
+        self.assertEqual({(r["program"], r["person"]) for r in page["balances"]["unread"]}, {("ihg-one-rewards", None), ("amex-membership-rewards", "Player 2")})  # Bea's card earns there
+        shown = report_page.Page(page).wallet(0)
+        self.assertEqual(shown.count('title="Player 2">P2'), 2)
+        self.assertEqual(shown.count("not read</div>"), 2)
 
     def test_the_file_holds_no_transaction_shop_name_or_number(self):
         led = self.bea()
