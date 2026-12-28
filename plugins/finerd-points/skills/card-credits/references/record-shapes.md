@@ -36,7 +36,7 @@
 - `status`: booked | cancelled (points and fees returned) | cancelled_with_fee (add
   `cancellation_fee` and `cancelled_on`). Cost `kind`: annual_fee | points_purchase | tool |
   cancellation_fee | other. Amounts in another currency need `fx_rate` (report currency per unit:
-  the finance app's rate, else the ECB rate of that date) and `fx_source`.
+  the finance app's rate, else the ECB rate of that date), `fx_source`, and `fx_on` when it is of another day.
 - A trip shows on the report page with these optional fields of `add_redemption`: `kind` (hotel | flight | car |
   other), `starts_on`, `ends_on`, `nights`, `certificates` (free nights used), `wallet_credit` (money from a wallet
   such as Bilt Cash), `paid_with` (own words, when points alone do not say it), `for_guest`, `price_source`

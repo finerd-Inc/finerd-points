@@ -282,6 +282,9 @@ FIND = {"who_pays": "whether somebody else pays with a card too: the cardholder 
         "held": "since when a card is held: the card's account page, the oldest statement, the approval email",
         "segment": "personal or business: the card's name on its site or statement",
         "paid": "trips paid with money: `lookups.py` lists the charges; booking emails, then the bookings pages; record each as `paid_trip:<id>` `booking`, also the ones not found",
+        "one_date": "a price read on one later date: the days around it too (`lookups.py --typical`), then the typical one",
+        "bill": "the room price of a paid stay: the hotel's bill in the program's past stays or in the email, else the nightly rate and taxes of the booking email; dinner, parking and "
+                "spa are left out",
         "price": "prices without points: `lookups.py` says for each trip what the person's own paid trips show and what to look up"}
 
 

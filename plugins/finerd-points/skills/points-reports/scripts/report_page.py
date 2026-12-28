@@ -116,8 +116,8 @@ class Page:
             when = "" if not x.get("from") else " for your dates" if x["from"] == t["starts"] else f" for {dates(x['from'], x.get('to'))}"
             sign = {"USD": "$", "EUR": "€", "GBP": "£"}.get(x.get("currency"), f"{x.get('currency')} ")
             n = x.get("fx_rate") or 0
-            rate = f", at {self.symbol}{f'{n:.2f}' if round(n, 2) == n else f'{n:g}'} for {sign}1" if n else ""
-            return when, f" It was {sign}{x['amount']:,.0f} {'a night' if t['kind'] == 'hotel' else 'a person'}{rate}." if x.get("amount") is not None else ""
+            rate = f", at {self.symbol}{f'{n:.2f}' if round(n, 2) == n else f'{n:g}'} for {sign}1" + (f" ({x['fx_source']}, {dates(x['fx_on'], None)})" if x.get("fx_on") else "") if n else ""
+            return when, f" It was {sign}{x['amount']:,.0f} {'a night' if t['kind'] == 'hotel' else 'for the return'}{rate}." if x.get("amount") is not None else ""
         if t["price"] != "looked_up":
             out.append(PRICES["estimate"])
         if f:
@@ -126,9 +126,18 @@ class Page:
             out.append(f"The normalized price is {what + ', ' if what else ''}from {f['site']}{', looked up on ' + dates(f['seen_on'], None) + (',' if when else '') if f.get('seen_on') else ''}{when}.{shown}")
             if f.get("why"):
                 out.append(f["why"].rstrip(".") + ".")
-            elif f.get("from") and t["starts"] and f["from"] > t["starts"]:
-                years, rest = divmod((dt.date.fromisoformat(f["from"]) - dt.date.fromisoformat(t["starts"])).days, 364)
-                out.append("Prices for past dates are not shown, so " + (f"it is the same weekday {'a year' if years == 1 else f'{years} years'} later." if not rest else "later dates were checked."))
+            if f.get("from") and t["starts"] and f["from"] > t["starts"] and t["price"] == "estimate":
+                start, seen_day = dt.date.fromisoformat(t["starts"]), dt.date.fromisoformat(f["from"])
+                years = max(1, round((seen_day - start).days / 364))
+                same_day, later = start + dt.timedelta(days=364 * years), "a year" if years == 1 else f"{years} years"
+                if f.get("around"):
+                    out.append(f"Prices for past dates are not shown, so this is the typical price of {len(f['around'])} days around the same date {later} later.")
+                    peak = f["around"].get(same_day.isoformat())
+                    if peak and f.get("amount") and peak > 1.5 * f["amount"]:
+                        sign = {"USD": "$", "EUR": "€", "GBP": "£"}.get(f.get("currency"), f"{f.get('currency')} ")
+                        out.append(f"On {dates(same_day.isoformat(), None)} it was {sign}{peak:,.0f}, far above the other days. If your own date was as busy, the real price was higher.")
+                else:
+                    out.append("Prices for past dates are not shown, so " + (f"it is the same weekday {later} later." if seen_day == same_day else "a later date was checked."))
         elif t["priceNote"]:
             out.append(t["priceNote"])
         if t.get("assumed"):
@@ -137,17 +146,30 @@ class Page:
             cabin = why["cabin"].replace("_", " ")
             out.append({"said": f"The fallback price is for {cabin}, which you said you would have bought.", "paid": f"The fallback price is for {cabin}, which you pay for on {why['on']}."}.get(
                 why["basis"], f"The fallback price is for {cabin}."))
+        elif why.get("same") and why.get("purpose") == "rest":
+            out.append("The fallback price is the same, because the hotel was a part of the trip.")
+        elif why and why.get("place"):
+            stars = " and ".join({3: "three", 4: "four", 5: "five"}.get(x, str(x)) for x in why.get("stars") or []) + "-star " if why.get("stars") else ""
+            among, trip = f"{why['hotels']} {stars}hotels in {why['place']} on those dates", {"sleep": "a night on the way", "base": "a city or a road trip", "long_stay": "a long stay"}[why["purpose"]]
+            if why["hotels"] < 5:
+                out.append(f"The fallback price is the same: too few hotels of that class were found in {why['place']} to compare with.")
+            elif why["same"]:
+                out.append(f"The fallback price is the same: for {trip} it is not above your level among {among}.")
+            else:
+                level = "the middle price of" if why["rank"] == .5 else f"the price that is higher than at {why['rank']:.0%} of"
+                out.append(f"The fallback price is lower, {self.cur(why['lower'])} a night, because this was {trip}: {level} {among}."
+                           + ("" if why["rank"] == .5 else " That is where the hotels you pay for on such trips stand."))
+            if why["from"] == "usual" and why["purpose"] != "sleep" and why["hotels"] >= 5:
+                out.append("Your own stays do not show yet which level you pay for, so the middle is taken.")
         elif why.get("same"):
-            paid = ", and ".join(f"{x['name']}, {self.cur(x['night'])} a night" + (f" in {dt.date.fromisoformat(x['on']):%b %Y}" if x.get("on") else "") for x in why["stays"])
-            out.append("The fallback price is the same" + (f", because you have paid this much for {why['for']}: {paid}." if paid else "."))
+            out.append("The fallback price is the same.")
         elif why:
             other = (f or {}).get("instead")
-            start = f"You have not paid {self.cur(why['night'])} a night for {why['for']}, so the fallback price is lower" if why["for"] and not why["stays"] else "The fallback price is lower"
             if other:
                 when, shown = seen(other)
-                out.append(f"{start}: {other['of']}{' in ' + other['place'] if other.get('place') else ''}, {self.cur(why['lower'])} a night{when}.{shown}")
+                out.append(f"The fallback price is lower: {other['of']}{' in ' + other['place'] if other.get('place') else ''}, {self.cur(why['lower'])} a night{when}.{shown}")
             else:
-                out.append(f"{start}: {self.cur(why['lower'])} a night.")
+                out.append(f"The fallback price is lower: {self.cur(why['lower'])} a night.")
         return escape(" ".join(out))
 
     def cur(self, n):

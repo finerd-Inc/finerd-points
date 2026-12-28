@@ -27,7 +27,6 @@ import fpledger as fl
 I = re.I
 PURPOSES, CABINS = fl.CHOICES["purpose"], fl.CHOICES["cabin"]
 STATES = ("taken", "ahead", "cancelled", "not_a_trip", "no_payment", "not_found", "other_account")
-NEAREST = {"rest": ("base",), "base": ("rest", "sleep"), "sleep": ("base",), "long_stay": ()}
 TRACES = ("trip", "points_moved", "points_bought", "charge", "account")
 SMALL = 40  # a coffee in the lobby or wifi on board is no booking
 
@@ -104,7 +103,7 @@ def bookings(led):
 def check_booking(v):
     """The first thing wrong with a recorded booking, or None. Its shape is in `references/finding-answers.md`."""
     known = {"kind", "status", "name", "place", "route", "starts_on", "ends_on", "nights", "rooms", "price", "currency", "fx_rate", "stars",
-             "guest_score", "local_rank", "purpose", "cabin", "hours", "overnight", "travellers", "for_guest", "charges", "note"}
+             "guest_score", "local_rank", "purpose", "purpose_why", "price_from", "fx_on", "fx_source", "cabin", "hours", "overnight", "travellers", "for_guest", "charges", "note"}
     if not isinstance(v, dict) or set(v) - known:
         return "booking has the fields " + ", ".join(sorted(known))
     if v.get("status") not in STATES:
@@ -123,6 +122,12 @@ def check_booking(v):
         return "no_payment is a hotel stay with name, starts_on and ends_on, for which no payment was found"
     if v.get("purpose") not in (None, *PURPOSES) or v.get("cabin") not in (None, *CABINS):
         return f"purpose is one of {', '.join(PURPOSES)}; cabin one of {', '.join(CABINS)}"
+    if v["kind"] == "hotel" and v.get("purpose") == "sleep" and not v.get("purpose_why"):
+        return "a night on the way needs purpose_why: where they came from and where they went on to; one night alone proves nothing, so without that leave the purpose out"
+    if v.get("price_from") not in (None, *ROOM_PRICE):
+        return f"price_from says what shows the price of the room: {', '.join(ROOM_PRICE)}"
+    if v.get("fx_rate") is not None and not (fl.is_date(v.get("fx_on")) and v.get("fx_source")):
+        return "fx_rate needs fx_on, the day of the rate, and fx_source"
     if v.get("route") is not None and not ROUTE.fullmatch(str(v["route"])):
         return "route is the airport codes, like BCN–LIS or BCN–DOH–SYD"
     for k in ("price", "nights", "rooms", "stars", "guest_score", "local_rank", "hours", "travellers", "fx_rate"):
@@ -245,9 +250,9 @@ def _span(text, posted):
 
 
 def stays(led, txns, today):
-    """[booking] for the stays that earned points in a hotel program: money was paid for them. The price is the largest
-    charge of that hotel; smaller ones at the same time are meals and extras. A stay without a charge names no price:
-    it was paid with a card that is not here, or by somebody else."""
+    """[booking] for the stays that earned points in a hotel program: money was paid for them. A charge before the first
+    night is the room, paid in advance. What was paid at the hotel can hold dinners and parking as well, so it names no
+    price: the bill or the booking email does."""
     import points_flow as pf
     done = [(b.get("name"), b.get("starts_on")) for b in bookings(led)]
     award = [(r["program"], r.get("starts_on")) for r in led["redemptions"] if r["status"] == "booked"]
@@ -271,23 +276,42 @@ def stays(led, txns, today):
                     and any(w[:7] in _name(t).lower() for w in words) and (kind_of(t) == "hotel" or _day(t["date"]) >= start)]
             top = max(near, key=lambda t: t["amount"], default=None)
             price = top and round(sum(t["amount"] for t in near if t["date"] == top["date"] and t["amount"] >= top["amount"] / 2), 2)  # one bill on two cards
-            if price and price / (end - start).days < SMALL * 1.5:
-                price = None  # breakfast; the room was paid some other way
+            if price and top["date"] >= start.isoformat() or price and price / (end - start).days < SMALL * 1.5:
+                price = None  # paid at the hotel, extras included, or only breakfast
             same = next((b for b in out if b["name"] == name and b["starts_on"] == start.isoformat()), None)
             if same:
                 same["rooms"] += 1
                 continue
             out.append({"kind": "hotel", "status": "taken", "name": name, "starts_on": start.isoformat(), "ends_on": end.isoformat(), "nights": (end - start).days,
-                        "rooms": 1, "price": price, "currency": top["currency"] if price else None, "charges": [f"{t['date']} {t['amount']:.2f}" for t in near]})
+                        "rooms": 1, "price": price, "currency": top["currency"] if price else None, **({"price_from": "prepaid"} if price else {}), "charges": [f"{t['date']} {t['amount']:.2f}" for t in near]})
     return sorted(out, key=lambda b: b["starts_on"])
 
 
 # ---------------------------------------------------------------- the profile
 
+ROOM_PRICE = ("bill", "booking", "prepaid")
+
+
 def purpose(b):
-    """What a stay was for. One night and a very long stay speak for themselves; the rest is judged when it is recorded."""
-    n = b.get("nights") or 0
-    return b.get("purpose") or ("sleep" if n == 1 else "long_stay" if n >= 14 else None)
+    """What a stay was for, as judged when it was recorded; only a very long stay speaks for itself. One night can be a
+    stopover, a city or a place worth a trip."""
+    return b.get("purpose") or ("long_stay" if (b.get("nights") or 0) >= 14 else None)
+
+
+def known_purpose(b):
+    """The purpose of a paid stay, when it is clear enough to compare with: «on the way» only with its reason."""
+    return None if purpose(b) == "sleep" and not b.get("purpose_why") else purpose(b)
+
+
+def room_price(b, report):
+    """What the room of a paid stay cost, or None. A charge from the first day on is the hotel's whole bill, with dinners
+    and parking, unless the bill or the booking shows that it is the room."""
+    if not b.get("price_from"):
+        at_hotel = [float(c.split()[1]) for c in b.get("charges") or [] if b.get("starts_on") and c[:10] >= b["starts_on"]]
+        if at_hotel and b.get("price") is not None and any(abs(x - b["price"]) < .01 for x in (*at_hotel, sum(at_hotel), max(at_hotel))) or any(
+                abs(b["price"] - x - y) < .01 for i, x in enumerate(at_hotel) for y in at_hotel[i + 1:] if b.get("price") is not None):
+            return None
+    return _money(b, report)
 
 
 def flight_kind(b):
@@ -312,16 +336,19 @@ def profile(led):
     for b in bookings(led):
         if b["status"] not in ("taken", "ahead") or b.get("for_guest"):
             continue
-        if b["kind"] == "hotel" and purpose(b) and b.get("nights") and _money(b, report) is not None:
-            hotels.setdefault(purpose(b), []).append({**b, "night": _money(b, report) / b["nights"] / (b.get("rooms") or 1)})
+        if b["kind"] == "hotel" and known_purpose(b) and b.get("nights") and room_price(b, report) is not None:
+            hotels.setdefault(purpose(b), []).append({**b, "night": room_price(b, report) / b["nights"] / (b.get("rooms") or 1)})
         elif b["kind"] == "flight" and flight_kind(b) and b.get("cabin"):
             flights.setdefault(flight_kind(b), []).append(b)
 
     def mid(bs, k):
         have = [b[k] for b in bs if b.get(k) is not None]
         return statistics.median(have) if have else None
-    return {"hotels": {p: {"stays": len(bs), "night_typical": round(mid(bs, "night")), "night_most": round(max(b["night"] for b in bs)),
-                           "stars": mid(bs, "stars"), "guest_score": mid(bs, "guest_score"), "local_rank": mid(bs, "local_rank"),
+    ranks = {p: [b["local_rank"] for b in bs if b.get("local_rank") is not None] for p, bs in hotels.items()}
+    # Never an amount: the same kind of hotel costs ten times more in one city than in another. Only the class travels, and where among the hotels
+    # of that place and those dates the person's choice stood.
+    return {"hotels": {p: {"stays": len(bs), "stars": mid(bs, "stars"), "guest_score": mid(bs, "guest_score"),
+                           "local_rank": round(statistics.median(ranks[p]), 2) if len(ranks[p]) >= 3 else None,
                            "examples": [b.get("name") for b in sorted(bs, key=lambda b: -b["night"])[:3]]}
                        for p, bs in hotels.items()},
             "paid_flights": [b for bs in flights.values() for b in bs],
@@ -357,6 +384,19 @@ def large_lost(lost, least=1000):
         if b.get("name"):
             by.setdefault(b["name"], []).extend(b["charges"])
     return {n: sorted(cs) for n, cs in by.items() if sum(float(c.split()[1]) for c in cs) >= least}
+
+
+def one_date(led):
+    """Trips priced from one single later date: a fair, a match or a holiday may have made it. [redemption]"""
+    return [r for r in led["redemptions"] if r["status"] == "booked" and r.get("kind") in ("hotel", "flight") and r.get("price_source") == "estimate" and
+            (f := r.get("price_from") or {}).get("from") and r.get("starts_on") and f["from"] > r["starts_on"] and len(f.get("around") or {}) < 5]
+
+
+def without_room_price(led):
+    """Paid stays whose own room price is not known: [(booking, what the hotel charged)]. They say nothing about what the person pays."""
+    report = led["_meta"]["setup"]["report_currency"]
+    return [b for b in bookings(led) if b["status"] == "taken" and b["kind"] == "hotel" and b.get("name") and b.get("nights") and not b.get("for_guest") and
+            b.get("charges") and room_price(b, report) is None]
 
 
 def not_found(led):
@@ -434,13 +474,12 @@ def assumed(led):
     return out
 
 
-PRICE_FROM = {"site", "seen_on", "from", "to", "of", "amount", "currency", "fx_rate", "why", "instead"}
-FOR = {"sleep": "a night on the way", "base": "a hotel on a city or road trip", "rest": "a hotel that was a part of the trip", "long_stay": "a long stay"}
+PRICE_FROM = {"site", "seen_on", "from", "to", "of", "amount", "currency", "fx_rate", "fx_on", "fx_source", "why", "instead", "around", "local"}
 
 
 def check_price_from(v, inner=False):
     """Where a price was seen, as parts, so that the report can say it in whole sentences."""
-    if not isinstance(v, dict) or set(v) - (PRICE_FROM - {"instead"} | {"place"} if inner else PRICE_FROM):
+    if not isinstance(v, dict) or set(v) - (PRICE_FROM - {"instead", "around", "local"} | {"place"} if inner else PRICE_FROM):
         return f"price_from holds only {', '.join(sorted(PRICE_FROM))}, and instead also place"
     if not inner and not v.get("site") or inner and not v.get("of"):
         return "price_from needs site, and instead needs of (the hotel, or «the middle price of …»)"
@@ -451,8 +490,21 @@ def check_price_from(v, inner=False):
         return f"price_from is for {v['from']}, a past date on {v['seen_on']}: no site showed that price, so check the dates that were searched"
     if v.get("amount") is not None and (not isinstance(v["amount"], (int, float)) or not v.get("currency")):
         return "price_from amount is the number the site showed for one night or ticket, with its currency"
-    if v.get("fx_rate") is not None and not isinstance(v["fx_rate"], (int, float)):
-        return "price_from fx_rate is a number"
+    if v.get("fx_rate") is not None:
+        if not isinstance(v["fx_rate"], (int, float)) or not fl.is_date(v.get("fx_on")) or not v.get("fx_source"):
+            return "price_from fx_rate is a number and needs fx_on, the day of the rate, and fx_source"
+        gap = (_day(v["seen_on"]) - _day(v["fx_on"])).days if v.get("seen_on") else 0
+        if not 0 <= gap <= 7:
+            return f"price_from has a price of {v['seen_on']} with the rate of {v['fx_on']}: take the rate of the day the price was seen, or the last one before it"
+    around, local = v.get("around"), v.get("local")
+    number = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0  # noqa: E731
+    if around is not None and not (isinstance(around, dict) and all(fl.is_date(k) and number(x) for k, x in around.items())):
+        return "price_from around is {day: price}, what the site showed for the days around"
+    if around and v.get("from") in around and v.get("amount") is not None and v["amount"] > 1.5 * statistics.median(around.values()):
+        return (f"price_from takes {v['amount']:g} of {v['from']}, far above the days around it (middle {statistics.median(around.values()):g}): "
+                "take the typical day (`lookups.py --typical`)")
+    if local is not None and not (isinstance(local, dict) and local.get("place") and isinstance(local.get("prices"), list) and all(map(number, local["prices"]))):
+        return "price_from local is {place, stars, prices: every hotel of that class found there, one night each, same dates}"
     return check_price_from(v["instead"], True) if v.get("instead") is not None else None
 
 
@@ -468,8 +520,8 @@ def plain_note(note):
 
 
 def reason(led, r, prof=None):
-    """What decided a trip's price without points, for the report to say: {same, for, stays} for a hotel (the paid stays that
-    cost as much, the nearest first), {cabin, basis, on} for a flight."""
+    """What decided a trip's price without points, for the report to say: {same, purpose, lower} for a hotel, with the local hotels
+    and the person's level when both are known; {cabin, basis, on} for a flight."""
     prof = prof or profile(led)
     if r.get("fallback") is None or r.get("price_source") == "person" or r.get("wallet_credit"):
         return None
@@ -478,14 +530,48 @@ def reason(led, r, prof=None):
         return {"cabin": r.get("priced_cabin") or r["cabin"], "basis": basis, "on": WORDS[flight_kind(r)]} if (r.get("priced_cabin") or r["cabin"]) == min(cabin, r["cabin"], key=CABINS.index) else None
     if r.get("kind") != "hotel" or r.get("normalized") is None:
         return None
-    nights = max(r.get("nights") or 1, r.get("certificates") or 0)
-    night, report = r["normalized"] * (r.get("fx_rate") or 1) / nights, led["_meta"]["setup"]["report_currency"]
-    level, _ = _nearest(prof["hotels"], purpose(r), NEAREST)
-    paid = [(_money(b, report) / b["nights"] / (b.get("rooms") or 1), b) for b in bookings(led) if level and b["status"] in ("taken", "ahead") and b["kind"] == "hotel" and
-            purpose(b) == level and not b.get("for_guest") and b.get("nights") and _money(b, report) is not None]
-    as_much = sorted((x for x in paid if round(x[0]) >= round(night)), key=lambda x: x[0])
-    return {"same": abs(r["fallback"] - r["normalized"]) < 1, "for": FOR.get(level), "night": round(night, 2), "lower": round(r["fallback"] * (r.get("fx_rate") or 1) / nights, 2),
-            "stays": [{"name": b.get("name"), "night": round(n, 2), "on": b.get("starts_on")} for n, b in as_much[:2]]}
+    units, fx, want = max(r.get("nights") or 1, r.get("certificates") or 0), r.get("fx_rate") or 1, purpose(r)
+    local = (r.get("price_from") or {}).get("local")
+    return {"same": abs(r["fallback"] - r["normalized"]) < 1, "purpose": want, "lower": round(r["fallback"] * fx / units, 2), **({
+        **hotel_level(prof, want), "place": local["place"], "stars": local.get("stars"), "hotels": len(local["prices"])} if local and want and want != "rest" else {})}
+
+
+FEW = 5  # with fewer hotels to compare with, nothing is concluded
+
+
+def hotel_level(prof, want):
+    """The kind of hotel the person pays for: {stars, rank, from}. rank: where their choices stood among the local hotels, 0 the
+    cheapest, 1 the dearest. from: `paid`, or `usual` when their own stays do not show it."""
+    own = prof["hotels"].get(want) or {}
+    if want == "sleep":  # any convenient good hotel near the route
+        return {"stars": own.get("stars") or 4, "rank": .5, "from": "paid" if own.get("stars") else "usual"}
+    if own.get("local_rank") is None:
+        return {"stars": own.get("stars"), "rank": .5, "from": "usual"}
+    return {"stars": own.get("stars"), "rank": own["local_rank"], "from": "paid"}
+
+
+def level_price(local, level):
+    """The price at the person's level among the hotels of that place and those dates. local: {prices: [one night of each hotel of that class], …}."""
+    prices = sorted(local["prices"])
+    at = level["rank"] * (len(prices) - 1)
+    low = int(at)
+    return round(prices[low] + (prices[min(low + 1, len(prices) - 1)] - prices[low]) * (at - low), 2)
+
+
+def typical_night(around, wanted, nights=1):
+    """(day, price, days far above the rest) for a price that had to be read on later dates. around: {day: price of one night}, a month of the hotel's
+    calendar. Nights of the same kind (Sunday to Thursday, or Friday and Saturday; all of them from three nights on) within two weeks are compared; days
+    more than half above their middle are a fair or a holiday and are left out; the typical day is the middle of the rest, nearest to the wanted one."""
+    want, weekend = _day(wanted), lambda d: d.weekday() in (4, 5)
+    near = {_day(k): v for k, v in around.items() if abs((_day(k) - want).days) <= 14}
+    same = {d: v for d, v in near.items() if nights >= 3 or weekend(d) == weekend(want)}
+    if len(same) < 5:
+        return None
+    top = 1.5 * statistics.median(same.values())
+    calm = {d: v for d, v in same.items() if v <= top}
+    price = statistics.median_low(sorted(calm.values()))
+    day = min((d for d, v in calm.items() if v == price), key=lambda d: (abs((d - want).days), d))
+    return day.isoformat(), price, sorted(d.isoformat() for d in same if d not in calm)
 
 
 def lower_price(r):
@@ -493,13 +579,6 @@ def lower_price(r):
     seen = [r.get("fallback")] + [a.get(k) for a in reversed(r.get("amendments") or []) if a["field"] == "fallback" for k in ("new", "old")]
     # an older value may be from before the prices were converted or corrected: only the last one below the seat's own price counts
     return next((x for x in seen if x is not None and r.get("normalized") and x < .95 * r["normalized"]), None)
-
-
-def _nearest(table, key, order):
-    for k in (key, *order.get(key, ())):
-        if k in table:
-            return k, table[k]
-    return None, None
 
 
 REASON = {"said": "The person named the cabin", "points": "From the cabin they take on every flight like this one"}
@@ -520,16 +599,27 @@ def prices(led, today):
                 continue  # else flights found later show another cabin than the one it was priced in
         t = {"trip": r["id"], "description": r.get("description")}
         fair = r.get("normalized")
-        # two free nights for one date are two rooms
-        fair_night = fair * (r.get("fx_rate") or 1) / max(r["nights"], r.get("certificates") or 0) if fair is not None and r.get("nights") else None
         if r["kind"] == "hotel":
             want = purpose(r)
             if not want:
                 out.append({**t, "do": "purpose"})
                 continue
-            found, level = _nearest(prof["hotels"], want, NEAREST)
-            t.update(purpose=want, level_from=found, level=level)
-            fits = bool(level) and fair_night is not None and fair_night <= level["night_most"]
+            level = hotel_level(prof, want)
+            local = (r.get("price_from") or {}).get("local")
+            t.update(purpose=want, level=level)
+            if fair is None or not local and want != "rest":
+                out.append({**t, "do": "normalized" if fair is None else "local"})
+                continue
+            units, rate = max(r.get("nights") or 1, r.get("certificates") or 0), (r["price_from"].get("fx_rate") or 1) / (r.get("fx_rate") or 1) if local else 1
+            # where the hotel itself is why they go, or hardly another one is there, its own price stays
+            at_level = level_price(local, level) * rate * units if want != "rest" and len(local["prices"]) >= FEW else None
+            cheaper = at_level and sum(p * rate * units < fair for p in local["prices"]) / len(local["prices"])
+            if at_level is not None and fair * .9 > at_level and cheaper > level["rank"] + .1:  # a little above the level is still the level
+                ops.append({"op": "amend", "target": "redemptions", "id": r["id"], "field": "fallback", "value": round(at_level),
+                            "reason": "The price at the person's level among the hotels of that place and those dates"})
+                out.append({**t, "do": "level"})
+                continue
+            fits = True
         else:
             want = flight_kind(r)
             if not want or not r.get("cabin"):
@@ -768,9 +858,15 @@ def held_since(led, card, txns):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--ledger", required=True)
+    ap.add_argument("--ledger")
     ap.add_argument("--today")
+    ap.add_argument("--typical", help='the typical day of a month of prices: {"around": {"2027-03-10": 180, …}, "wanted": "2027-03-10", "nights": 1}')
     a = ap.parse_args()
+    if a.typical:
+        q = json.loads(a.typical)
+        got = typical_night(q["around"], q["wanted"], q.get("nights") or 1)
+        print(json.dumps({"day": got[0], "price": got[1], "far_above": got[2]} if got else {"refused": "at least 5 nights of the same kind within two weeks are needed"}))
+        return
     import cardstore  # only the skills that build the report carry these two
     import credits as crd
     today = dt.date.fromisoformat(a.today) if a.today else dt.date.today()
