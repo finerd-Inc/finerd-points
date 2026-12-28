@@ -56,10 +56,11 @@
   plain sentence on how: nights, spending, a match, a card), `redeemed_value_<year>` (cash back redeemed; for a card without a program account the subject is `card:<id>`), `milestone_<year>_<nights>` (what the program
   shows was received or chosen at that step, as `2026-05-02 | 2K Next Stay Award`, or `Choose by 2027-02-24 | the options`),
   `earned_<year>_<source>` (points by source when
-  only a yearly total is known; sources are listed in `points_flow.py`).
+  the page itself shows a yearly sum for it; sources are listed in `points_flow.py`; `note` holds the page's words for that sum and is required) and
+  `earned_<year>_total` (a yearly total whose sources the page does not name: the rest shows as «Source not read»).
 - What the person leaves out, and what they do not know, is recorded so that it is not asked again:
   `{"op":"observe","subject":"inventory:<item id>","field":"skip","value":["history"],"source":{"kind":"person"},"as_of":"2026-11-02",
-  "confidence":"confirmed","note":"the bank shows 12 months only"}` (parts: cards of a bank, balance, history, awards, status, credits, transactions,
+  "confidence":"confirmed","note":"the bank shows 12 months only"}` (a history or transactions are left out only on the person's word, or with a note on what the site does not show; the report prints the reason) (parts: cards of a bank, balance, history, awards, status, credits, transactions,
   and `rewards_program` on a card whose program the person does not have; `value` is the whole list, `[]` takes it back; a part
   that is read later counts as read). `skip` keeps the item in the report as left out. An item the person never used, or an account
   the bank's or program's own site shows does not exist, leaves the report altogether:

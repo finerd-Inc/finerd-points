@@ -768,7 +768,7 @@ def _tiers_without_a_day(status, led, names):
             for g in status["wins"] + status["held"] if g["account"] in mine and not (g["since"] or g["reached_by"])]
 
 
-def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, accounts, notes, more=(), today=None, txns=()):
+def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, accounts, notes, more=(), today=None, txns=(), earns=None):
     """What the report still lacks, most useful first. `find` is the way to the answer and comes first; `ask` is the
     question for the person, only where nobody and nothing else can know it. `id` stays the same, so a search that found
     nothing (`looked`) and an answer «I don't know» are kept."""
@@ -844,12 +844,14 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
     out += more
     if flow["unsorted"]:
         n = len(flow["unsorted"])
-        add("source", f"{n} row{'s' * (n != 1)} of points without a clear source.", "unsorted")
+        add("source", f"{n} row{'s' * (n != 1)} of points without a clear source.", "unsorted", find="sources")
     for w in flow["without"]:
         a = next(a for a in led["accounts"] if a["id"] == w["account"])
         if names.key(a["program"]) not in names.cash:
             add("source", f"{names.of(names.program(a['program']), a['person'])} {w['year']}: only totals are on record, not where the points came from.",
-                f"{a['id']}:{w['year']}")
+                f"{a['id']}:{w['year']}", find="sources" if a["id"] in {x["id"] for x in here["accounts"]} else None)
+    for c in pf.no_welcome(here, flow, earns or {}, today or dt.date.today()):
+        add("welcome", f"{names.card(c)}: opened {_date_words(c['opened_on'])}, and no welcome bonus is on record. It may be missing, or counted as spending.", c["id"], find="welcome")
     for y in years:
         for c in here["cards"]:
             unsure = sorted({r["name"] for r in records if r["card"] == c["id"] and r["year"] == y and r["unsure"]})
@@ -974,8 +976,8 @@ def build(led, catalog, today, accounts=None, txns=None):
     views, rates = valuations(names)
     trip_rows = trips(led, names, today)
     segments = {c["id"]: sp.card_segment(c, catalog) for c in led["cards"]}
-    flow = pf.flow(led, today, {names.owner}, tuple(p for p in names.accounts if names.key(p) in names.cash), segments, txns,
-                   {c["id"]: (catalog["cards"].get(c.get("catalog_ref") or "") or {}).get("rewards_program") for c in led["cards"]})
+    earns = {c["id"]: (catalog["cards"].get(c.get("catalog_ref") or "") or {}).get("rewards_program") for c in led["cards"]}
+    flow = pf.flow(led, today, {names.owner}, tuple(p for p in names.accounts if names.key(p) in names.cash), segments, txns, earns)
     first = str(led["_meta"]["setup"].get("history_from") or "")[:4]  # a statement may reach a few days into the year before
     covered = {int(t["date"][:4]) for t in txns if t["kind"] == "purchase" and t["date"][:4] >= first}
     result_years = sorted(y for y in covered | {t["year"] for t in trip_rows} if y <= today.year) or [today.year]
@@ -1040,7 +1042,7 @@ def build(led, catalog, today, accounts=None, txns=None):
         "flow": [[y, s, p, n] for (y, s, p), n in sorted(rows.items())], "status": status, "deadlines": dates, "schedule": schedule,
         "incomplete": [p for p in names.player.values() if p in {names.player[x["id"]] for x in lk.not_connected(led)}],
         "missing": missing(led, names, trip_rows, flow, bought, not_recorded, records, result_years, accounts, notes,
-                           not_on_the_cards_page(led, catalog, names, txns, today, result_years) + _tiers_without_a_day(status, led, names), today, txns)}
+                           not_on_the_cards_page(led, catalog, names, txns, today, result_years) + _tiers_without_a_day(status, led, names), today, txns, earns)}
 
 
 def results(d, year, rate=None, business=True):

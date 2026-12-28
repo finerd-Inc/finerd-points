@@ -18,6 +18,7 @@ import lookups as lk  # noqa: E402
 import points_flow as pf  # noqa: E402
 import progress as pg  # noqa: E402
 import report  # noqa: E402
+import report_page  # noqa: E402
 import status_goals as sg  # noqa: E402
 
 TODAY = dt.date(2026, 12, 9)
@@ -161,8 +162,8 @@ class LeftOut(Folder):
         p = self.next(led)
         self.assertEqual(p["next"]["step"], "report")
         r = report.build(led, TODAY)
-        self.assertIn("Left out:** World of Hyatt: history, awards.", report.to_markdown(r))
-        self.assertIn("Left out: World of Hyatt: history, awards.", " ".join(report.not_read(r)))
+        self.assertIn("Left out:** World of Hyatt: history, awards (not wanted).", report.to_markdown(r))
+        self.assertIn("Left out: World of Hyatt: history, awards (not wanted).", " ".join(report.not_read(r)))
         apply(led, [{**says("inventory:hyatt", "skip", []), "as_of": "2026-12-10"}])
         self.assertEqual(self.next(led)["next"]["step"], "read")
 
@@ -475,3 +476,70 @@ class Statuses(Folder):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PointSources(Folder):
+    """A total is not a source: points whose source nobody read are never shown as spending."""
+    MR = [{"op": "add_inventory", "id": "mr", "kind": "program", "label": "Membership Rewards", "person": "me"},
+          {"op": "add_account", "id": "mr", "person": "me", "program": "amex-membership-rewards", "nickname": "Membership Rewards", "unit": "points"}]
+
+    def total(self, field, value, note=None):
+        return {**says("account:mr", field, value), "source": {"kind": "program_page", "name": "Amex"}, **({"note": note} if note else {})}
+
+    def flow(self, led):
+        return {(y, s): n for y, s, _, n in pf.flow(led, TODAY)["rows"]}
+
+    def test_a_total_is_refused_as_spending(self):
+        led = ledger(self.MR)
+        for note in (None, "Total points earned in 2026", "Points earned", "Membership Rewards points 2026: 50,000", "Points earned so far"):
+            with self.assertRaisesRegex(fl.LedgerError, "earned_2026_total", msg=str(note)):
+                apply(led, [self.total("earned_2026_personal_spend", 50000, note)])
+        with self.assertRaisesRegex(fl.LedgerError, "Sign-up bonus"):
+            apply(led, [self.total("earned_2026_personal_spend", 50000, "Welcome bonus")])
+        apply(led, [self.total("earned_2026_personal_spend", 30000, "Points from card purchases"), self.total("earned_2026_signup_bonus", 15000, "Welcome offer")])
+        self.assertEqual(self.flow(led), {(2026, "personal_spend"): 30000, (2026, "signup_bonus"): 15000})
+
+    def test_what_no_source_explains_is_named(self):
+        led = ledger(self.MR, [self.total("earned_2026_total", 50000)])
+        self.assertEqual(self.flow(led), {(2026, "unknown"): 50000})
+        apply(led, [self.total("earned_2026_personal_spend", 30000, "Purchases")])
+        self.assertEqual(self.flow(led), {(2026, "personal_spend"): 30000, (2026, "unknown"): 20000})
+        self.assertEqual(pf.flow(led, TODAY)["without"], [{"account": "mr", "year": 2026}])
+        missing = report.build(json.loads(json.dumps(led)), TODAY)["page"]["missing"]
+        self.assertEqual([m["find"] for m in missing if m["id"] == "source:mr:2026"], ["sources"])  # looked up before the person is asked
+        page = report_page.render(report.build(json.loads(json.dumps(led)), TODAY)["page"])
+        self.assertIn("Source not read", page)
+
+    def test_an_older_ledger_with_one_source_for_everything_is_not_believed(self):
+        led = ledger(self.MR, [self.total("earned_2026_personal_spend", 50000, "Purchases")])
+        for o in led["observations"]:
+            o.pop("note", None)
+        self.assertEqual(self.flow(led), {(2026, "unknown"): 50000})
+
+    def test_a_total_that_stands_as_a_row_is_no_spending(self):
+        for text in ("Total points earned on card 2026", "Points earned in 2026 with your card", "Card points year to date"):
+            self.assertEqual(pf.classify(text, bank=True), "unknown", text)
+        for text, source in (("Points earned on purchases", "personal_spend"), ("2X Points on All Transactions", "personal_spend"), ("Monthly welcome bonus", "signup_bonus")):
+            self.assertEqual(pf.classify(text, bank=True), source, text)
+        self.assertIsNone(pf.classify("Opening balance", bank=True))
+
+    def test_a_new_card_without_a_welcome_bonus_is_looked_into(self):
+        led = ledger(self.MR, card("amex-local", opened_on="2026-02-01"), [self.total("earned_2026_personal_spend", 30000, "Purchases")])
+        found = lambda: [m["id"] for m in report.build(json.loads(json.dumps(led)), TODAY)["page"]["missing"] if m.get("find") == "welcome"]  # noqa: E731
+        self.assertEqual(found(), ["welcome:amex-local"])
+        apply(led, [self.total("earned_2026_signup_bonus", 12000, "Welcome bonus, monthly")])
+        self.assertEqual(found(), [])
+
+    def test_a_history_is_not_left_out_without_a_reason(self):
+        led = ledger(self.MR)
+        skip = {**says("inventory:mr", "skip", ["history"]), "source": {"kind": "calculation"}}
+        with self.assertRaisesRegex(fl.LedgerError, "person's word"):
+            apply(led, [skip])
+        apply(led, [{**skip, "note": "the site shows no history"}])
+        self.assertIn("history (the site shows no history)", pg.left_out_line(pg.progress(led, CATALOG, TODAY)))
+
+    def test_values_in_dollars_say_so_in_a_report_of_another_currency(self):
+        led = ledger(self.MR, [self.total("earned_2026_total", 50000), {**BALANCE_FROM_PAGE, "subject": "account:mr"}])
+        for money, sign in (("USD", ">$"), ("CAD", ">US$")):
+            led["_meta"]["setup"]["report_currency"] = money
+            self.assertIn(f"<span>Total value</span><strong{sign}", report_page.render(report.build(json.loads(json.dumps(led)), TODAY)["page"]))

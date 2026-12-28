@@ -102,6 +102,10 @@ class Page:
     def cur(self, n):
         return cash(n, self.symbol)
 
+    def usd(self, n):
+        """What points are worth: the published values are in US dollars, whatever the report's currency."""
+        return cash(n, "$" if self.symbol == "$" else "US$")
+
     def program(self, key):
         return OTHER if key == "other" else self.d["programs"].get(key) or {**OTHER, "name": key, "initials": "?", "label": key}
 
@@ -266,7 +270,7 @@ class Page:
             name, old = escape(look["name"]), day(r["as_of"], r["as_of"][:4] != read[:4])
             cpp = "—" if look.get("money") else f"{look['rates'][view]:.2f}"
             return (f'<li title="{name} · read on {day(r["as_of"], True)}">{self.tile(r["program"])}<div class="pwName">{name}{f"<small>on {old}</small>" if r["as_of"] < read else ""}</div>'
-                    f'<div class="pwQty">{num(r["amount"])}</div><div class="pwCpp">{cpp}</div><div class="pwVal">{cash(r["value"])}</div></li>')
+                    f'<div class="pwQty">{num(r["amount"])}</div><div class="pwCpp">{cpp}</div><div class="pwVal">{self.usd(r["value"])}</div></li>')
         notes = []
         if b["others"]:
             notes.append(f"{plural(b['others'], 'balance')} of other players {'is' if b['others'] == 1 else 'are'} not in this total.")
@@ -276,12 +280,12 @@ class Page:
             notes.append(f"Cashback points are not counted here: {', '.join(b['cash'])}.")
         left_out = f'<p class="note">{escape(" ".join(notes))}</p>' if notes else ""
         other = (f'<details class="pwOther"><summary>{self.tile("other")}<div class="pwName"><span class="more">Other</span></div><div class="pwQty">—</div><div class="pwCpp">—</div>'
-                 f'<div class="pwVal">{cash(rest)}</div></summary><ul>{"".join(map(item, small))}</ul>{left_out}</details>') if small else ""
+                 f'<div class="pwVal">{self.usd(rest)}</div></summary><ul>{"".join(map(item, small))}</ul>{left_out}</details>') if small else ""
         source = escape(self.d["valuations"][view]["name"])
         why = self.ask(f"wallet/{view}", "How balances are valued", f"<p>The title has the day the balances were read. A program read earlier has its own date.</p><h4>CPP</h4>"
                        f"<p>Cents per point: what one point is worth, by {source}. You can choose another source at the top of the page.</p><h4>Value</h4><p>Points times CPP. "
                        "It is an estimate of what the points are worth when you use them for travel. You cannot cash them out at this price.</p>")
-        return (f'<div class="pwHead"><h2>Balances on {at_day:%B} {at_day.day}, <span class="nb">{at_day.year}{why}</span></h2></div><div class="pwView"><div class="pwTotal"><span>Total value</span><strong>{cash(total)}</strong>'
+        return (f'<div class="pwHead"><h2>Balances on {at_day:%B} {at_day.day}, <span class="nb">{at_day.year}{why}</span></h2></div><div class="pwView"><div class="pwTotal"><span>Total value</span><strong>{self.usd(total)}</strong>'
                 f'<svg class="balanceRing" viewBox="0 0 376 376" aria-hidden="true">{ring}</svg>{marks}</div><div class="balanceLegend">'
                 f'<div class="pwCols"><span>Program</span><span>Available</span><span>CPP</span><span>Value</span></div><ul>{"".join(map(item, big))}</ul>{other}</div></div>'
                 + ("" if small else left_out))
@@ -304,7 +308,7 @@ class Page:
         size = by("p")
         rows = [r for r in rows if size[r["p"]] >= total * .01]
         total = sum(r["value"] for r in rows)
-        minor = [k for k, v in by("s").items() if v < total * .03]  # small ones become «Other»
+        minor = [k for k, v in by("s").items() if v < total * .03 and k != "unknown"]  # small ones become «Other»
         merged = {}
         for r in rows:
             s = "other" if r["s"] in minor and (len(minor) > 1 or r["value"] < total * .01) else r["s"]
@@ -313,7 +317,7 @@ class Page:
             old["value"] += r["value"]
         rows = list(merged.values())
         size = by("s")
-        rows = [r for r in rows if size[r["s"]] >= total * .01]  # a minor source gets no row either, also not as «Other»
+        rows = [r for r in rows if size[r["s"]] >= total * .01 or r["s"] == "unknown"]  # a minor source gets no row either, also not as «Other»
         total = sum(r["value"] for r in rows)
         S, P = by("s"), by("p")  # every line between two rows is drawn, however small: on both sides the lines add up to the label
         left, right = sorted(S, key=lambda k: -S[k]), sorted(P, key=lambda k: -P[k])
@@ -356,18 +360,18 @@ class Page:
                 k, a, b = max(.6, r["value"] * scale / 2), ends[("s", r["s"], r["p"])], ends[("p", r["s"], r["p"])]
                 look = self.program(r["p"])
                 paths += (f'<path data-s="{escape(r["s"])}" data-p="{escape(r["p"])}" fill="{look["color"]}" d="M0 {a - k:.1f} C46 {a - k:.1f} 54 {b - k:.1f} 100 {b - k:.1f} '
-                          f'V{b + k:.1f} C54 {b + k:.1f} 46 {a + k:.1f} 0 {a + k:.1f} Z"><title>{escape(source(r["s"]))} to {escape(look["name"])}: {num(r["points"])}, {cash(r["value"])}</title></path>')
+                          f'V{b + k:.1f} C54 {b + k:.1f} 46 {a + k:.1f} 0 {a + k:.1f} Z"><title>{escape(source(r["s"]))} to {escape(look["name"])}: {num(r["points"])}, {self.usd(r["value"])}</title></path>')
             points = {p: sum(r["points"] for r in rows if r["p"] == p) for p in P}
 
             def label(p):
-                return cash(P[p]) if self.program(p).get("money") else f"{short(points[p])} pts · {cash(P[p])}"
+                return self.usd(P[p]) if self.program(p).get("money") else f"{short(points[p])} pts · {self.usd(P[p])}"
             return (f'<div class="flowChart {cls}" style="height:{math.ceil(high)}px"><div class="flowSide from">'
-                    + "".join(f'<button type="button" data-k="s" data-v="{escape(s)}" style="top:{L[s][0]:.1f}px"><span>{escape(source(s))}<strong>{cash(S[s])}</strong></span></button>' for s in left)
+                    + "".join(f'<button type="button" data-k="s" data-v="{escape(s)}" style="top:{L[s][0]:.1f}px"><span>{escape(source(s))}<strong>{self.usd(S[s])}</strong></span></button>' for s in left)
                     + f'</div><svg viewBox="0 0 100 {high:.1f}" preserveAspectRatio="none" role="img" aria-label="Points by source and program">{paths}</svg><div class="flowSide">'
                     + "".join(f'<button type="button" data-k="p" data-v="{escape(p)}" style="top:{Q[p][0]:.1f}px">{self.tile(p)}<span>{escape(self.program(p)["name"])}<strong>{label(p)}</strong></span></button>' for p in right)
                     + "</div></div>")
         when = f"in {period}" if period else f"since {self.years[0]}"
-        return (f'<h2>Where your {cash(total)} worth of points came from {when}</h2><div id="ifFlow">'
+        return (f'<h2>Where your {self.usd(total)} worth of points came from {when}</h2><div id="ifFlow">'
                 + chart(50, "flowWide") + chart(86, "flowNarrow") + "</div>")
 
     # ---- cards
@@ -497,7 +501,7 @@ class Page:
                 facts.append(escape(r["note"].format(amount=self.cur(o[0] if isinstance(o, tuple) else o)) if not isinstance(o, str) else r["note"]))
                 facts.append("Not part of the face value.")
             elif r.get("award"):
-                value = f'Its estimated value is <span data-worth="{escape(r["award"])}|{r["worth"]}">{cash(self.worth(r["award"], r["worth"], 0))}</span>.' if r.get("worth") else ""
+                value = f'Its estimated value is <span data-worth="{escape(r["award"])}|{r["worth"]}">{self.usd(self.worth(r["award"], r["worth"], 0))}</span>.' if r.get("worth") else ""
                 covered = f'<span data-award="{r["trip"]}|{r["nights"]}">{self.cur(r["used"])}</span>'
                 facts.append(f"The award covered a cost of {covered}. {value}" if r["taken"] else f"Not used yet. You can use it until {day(r['until'], True)}. {value}")
             elif r.get("estimate"):
@@ -547,7 +551,7 @@ class Page:
             if t["off"]:
                 inside = '<p class="note">Cancelled, so it does not count.</p>'
             else:
-                points = f'<span data-worth="{escape(t["program"])}|{t["points"]}">{cash(self.worth(t["program"], t["points"], 0))}</span>' if t["points"] and look["rates"] else "—"
+                points = f'<span data-worth="{escape(t["program"])}|{t["points"]}">{self.usd(self.worth(t["program"], t["points"], 0))}</span>' if t["points"] and look["rates"] else "—"
                 cpp = '<span data-out="cpp">' + (f"{100 * net / t['points']:.2f}" if net is not None and t["points"] and not t["certificates"] else "—") + "</span>"
                 worth = f'<span data-out="value">{self.cur(None if net is None else net - (t["cost"] or 0))}</span>'
                 inside = ('<div class="rhFields">' + field(t, "fallback", "Cash fallback price") + field(t, "normalized", "Normalized cash price") + field(t, "fees", "Fees &amp; copay")

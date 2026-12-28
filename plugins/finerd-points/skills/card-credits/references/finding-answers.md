@@ -168,6 +168,20 @@ Search the point histories of every person in the ledger for those nights, then 
 transfers to the program just before. Found: record the trip with `add_redemption`; the entry disappears by itself. Not found: `looked`,
 and the report asks.
 
+## `sources`: points without a source
+A total says how many points came, not from where. That a card earns them does not make them spending: a welcome bonus can come in small parts every month for
+a year, and offers, referrals and refunds stand in the same total. For the account and year named:
+1. The program's own history, row by row, with each row's words: behind «activity», «details», a filter by type or by month, or a file to download.
+2. No rows on the site: the monthly statements. They split purchases, bonus and other points.
+3. Its emails: «you earned your bonus», «welcome offer».
+Rows go in as an ordinary read. Only sums by source on the page: `earned_<year>_<source>` with the page's words as `note`. Only a total:
+`earned_<year>_total`. The report shows the rest as «Source not read». Never work the split out from the spending.
+
+## `welcome`: a card without a welcome bonus on record
+Read the history from the day the card was opened, all rows, also the small ones: the same amount every month with other words than the purchases
+is a bonus in parts. Then the offer in the email of that time and the card's welcome tracker. Found: correct the source of those points. There was none, or a page
+shows it was not earned: `looked`.
+
 ## `reached`: since when a status is held
 For every tier on record, in this order; stop when the day is found:
 1. The program's own page («member since», «status earned on») and its history: the stay, flight or bonus that crossed the line, or a row

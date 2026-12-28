@@ -8,9 +8,11 @@ Usage:
 
 Every row of a program's history that adds points gets one source, from its own wording. Points moved in from
 another account are not new points: only what arrived on top of the transfer is (a transfer bonus). A row whose
-wording says nothing is listed as «Not sorted yet», never guessed. Where a program shows only yearly totals,
-record them as observations on the account, field earned_<year>_<source> (for example
-earned_2026_business_spend); they replace the rows of that account and year.
+wording says nothing is listed as «Not sorted yet», never guessed. Where a program shows only yearly totals by
+source, record them as observations on the account, field earned_<year>_<source> (for example
+earned_2026_business_spend), with the page's own words for that number as `note`; they replace the rows of that
+account and year. A total whose sources are not shown is earned_<year>_total: what no source explains stands in
+the report as «Source not read», never as spending.
 """
 import argparse
 import datetime as dt
@@ -29,7 +31,7 @@ SOURCES = {  # id: (name on the page, colour)
     "purchased": ("Purchased points", "#ff9764"), "business_spend": ("Business spend", "#61cc80"),
     "business_signup_bonus": ("Business sign-up bonus", "#ffca54"), "brand_spend": ("Brand spend", "#e68ed8"),
     "annual_grant": ("Annual grant", "#fa8076"), "milestones": ("Milestones", "#639dfa"),
-    "unsorted": ("Not sorted yet", "#8d9ba4"),
+    "unsorted": ("Not sorted yet", "#8d9ba4"), "unknown": ("Source not read", "#8d9ba4"),
 }
 I = re.I  # noqa: E741
 NOT_EARNED = re.compile(r"\b(redemption|redeem(ed)?|reward (night|travel)|award (travel|ticket|flight|booking|night)|"
@@ -72,6 +74,39 @@ ENDING = re.compile(r"\bcard ending (?:in )?(\w{3,6})\b", I)
 AWARD_TYPES = ("award", "booking", "redemption")
 
 
+# Words that say how many points there are and for when, not where they came from: «Total points earned in 2026».
+AMOUNT_WORDS = re.compile(r"\b(total|sum|overall|all|points?|miles|avios|earned|earnings?|rewards?|membership|ultimate|balance|current|available|new|to|date|so|far|year|ytd|yearly|annual|"
+                          r"month|monthly|statement|summary|period|activity|history|account|opening|closing|the|your|you|of|for|in|on|as|at|from|since|until|through|during|this|last|and|with|"
+                          r"jan\w*|feb\w*|mar\w*|apr\w*|may|june?|july?|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*|amex|american|express|chase|bilt|program)\b", I)
+LUMP = re.compile(r"\b(total|overall|sum of|all) (points|miles|avios|earned|rewards)|\b(year|month)[- ]to[- ]date\b|\bytd\b|\b(points|miles|avios) (earned )?(so far|to date)\b|"
+                  r"\bearned (in|during|since|for) (20\d\d|this year|last year)\b", I)
+
+
+def only_an_amount(text):
+    """Does this wording name a number of points and a time, and no source?"""
+    text = str(text or "")
+    return not re.search(r"[^\W\d_]{3,}", AMOUNT_WORDS.sub(" ", text))
+
+
+def check_total(field, value, note):
+    """What is wrong with a yearly total by source, or None. A total is not a source: whoever records one has to have
+    seen the program name it."""
+    m = re.fullmatch(r"earned_(20\d\d)_([a-z_]+)", field)
+    if not m or m[2] not in {*SOURCES, "total"} - {"unknown", "unsorted"}:
+        return f"{field} is not earned_<year>_<source>; the sources are {', '.join(s for s in SOURCES if s not in ('unknown', 'unsorted'))}, and total where the page names no source"
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return f"{field} is a number of points"
+    if m[2] == "total":
+        return None
+    what = f"read the sources on the program's own page (rows, or a filter by type), or record the number as earned_{m[1]}_total"
+    if only_an_amount(note) or LUMP.search(note) and not CARD.search(note):
+        return f"{field} needs as note the page's own words that name this source; «{note or 'no note'}» names only an amount. If you did not see the source, {what}"
+    said = classify(note)
+    if said not in (None, "moved", "unsorted", m[2]) and {said, m[2]} != {"personal_spend", "business_spend"} and {said, m[2]} != {"signup_bonus", "business_signup_bonus"}:
+        return f"{field} says {SOURCES[m[2]][0]}, but the page's words «{note}» say {SOURCES[said][0]}"
+    return None
+
+
 def called(program):
     """How another account's history may name this program."""
     own = re.escape(program.split("-")[0]) if program.split("-")[0] not in ("world", "flying", "tap", "miles", "asia") else None
@@ -87,6 +122,8 @@ def classify(text, bonus_source=None, segment=None, bank=False):
     """One source for a row that added points, None when it added no new points. bank: the row is of a bank's currency,
     where a shop's name is what was paid for, never where the points came from."""
     whole = " ".join(x for x in (bonus_source, text) if x)
+    if LUMP.search(whole) and not (bank and RATE.search(whole)) and not NOT_EARNED.search(LUMP.sub(" ", whole)):
+        return "unknown"  # a total stands in the history as if it were a row
     if WALLET.search(whole):  # money a card earns beside its points: «Earn Bilt Cash», «Earn $50 Bilt Cash», «Annual Bilt Cash»
         return (None if NOT_EARNED.search(whole) else "signup_bonus" if WELCOME.search(whole) else "annual_grant" if re.search(r"\bannual\b", whole, I) else
                 "milestones" if re.search(r"\bearn \$?\d", whole, I) else "business_spend" if segment == "business" else "personal_spend")
@@ -339,14 +376,22 @@ def name_cards(led, rows, txns, earns):
 
 
 def yearly_totals(led):
-    """{(account, year): {source: points}} from observations earned_<year>_<source>."""
-    out = {}
+    """{(account, year): {source: points}} from observations earned_<year>_<source>. What a yearly total has more than its
+    named sources is «unknown», and so is a year recorded as one single source without the page's words for it."""
+    out, words = {}, {}
     for o in fl.active_observations(led):
         m = re.fullmatch(r"earned_(20\d\d)_([a-z_]+)", o["field"])
-        if m and o["subject"].startswith("account:") and m[2] in SOURCES:
-            aid = o["subject"][8:]
-            now = fl.current(led, o["subject"], o["field"])
-            out.setdefault((aid, int(m[1])), {})[m[2]] = now["value"]
+        if m and o["subject"].startswith("account:") and (m[2] in SOURCES or m[2] == "total"):
+            key, now = (o["subject"][8:], int(m[1])), fl.current(led, o["subject"], o["field"])
+            out.setdefault(key, {})[m[2]] = now["value"]
+            words.setdefault(key, {})[m[2]] = next((x.get("note") for x in fl.active_observations(led) if x["id"] == now["observation"]), None)
+    for key, parts in out.items():
+        total = parts.pop("total", None)
+        named = [s for s, n in parts.items() if n]
+        if len(named) == 1 and named[0] != "unknown" and not words[key][named[0]]:
+            parts["unknown"] = parts.pop(named[0])
+        if total is not None and total > sum(parts.values()):
+            parts["unknown"] = parts.get("unknown", 0) + total - sum(parts.values())
     return out
 
 
@@ -411,8 +456,37 @@ def flow(led, today, people=None, skip=(), segments=None, txns=(), earns=None):
             y = str(x.get("date") or "")[:4]
             if y.isdigit() and wanted(aid) and (int(y), aid) not in have:
                 without.add((int(y), aid))
+    without |= {(y, a) for (y, s, a), n in sums.items() if s == "unknown" and n > 0}
     return {"rows": [[y, s, a, round(p, 2)] for (y, s, a), p in sorted(sums.items())], "unsorted": unsorted,
             "without": [{"account": a, "year": y} for y, a in sorted(without)]}
+
+
+def no_welcome(led, flow, earns, today):
+    """Cards opened in the time the points are known for, more than 100 days ago, whose program shows no welcome bonus that
+    year or the next: it was missed, came in small parts that nobody named, or there was none."""
+    acc = {a["id"]: a for a in led["accounts"]}
+    known, got = {}, set()
+    for y, source, aid, n in flow["rows"]:
+        if aid in acc:
+            known.setdefault((acc[aid]["program"], acc[aid]["person"]), set()).add(y)
+            if source in ("signup_bonus", "business_signup_bonus") and n > 0:
+                got.add((acc[aid]["program"], acc[aid]["person"], y))
+    out = []
+    for c in led["cards"]:
+        day = _iso(c.get("opened_on"))
+        program = earns.get(c["id"]) or card_program(c, acc.values())
+        if not day or not program or c.get("rewards") == "cashback" or (today - day).days <= 100 or day.isoformat() < str(led["_meta"]["setup"].get("history_from") or ""):
+            continue
+        if day.year in known.get((program, c["person"]), ()) and not any((program, c["person"], y) in got for y in (day.year, day.year + 1)):
+            out.append(c)
+    return out
+
+
+def card_program(card, accounts):
+    """The bank currency of a card that the catalog does not know, when its name says the bank and the person has one such account."""
+    fit = [a["program"] for a in accounts if a["person"] == card.get("person") and BANK_NAME.get(a["program"]) and
+           re.search(rf"\b(?:{BANK_NAME[a['program']]})\b", " ".join(str(card.get(k) or "") for k in ("nickname", "issuer", "id")).replace("-", " "), I)]
+    return fit[0] if len(fit) == 1 else None
 
 
 # ---------------------------------------------------------------- bought points
