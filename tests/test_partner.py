@@ -70,17 +70,26 @@ class TwoPeople(Folder):
             apply(led, ops)
         return ops, summary
 
-    def test_every_balance_of_the_household_is_shown_and_an_unread_one_is_named(self):
+    def test_both_players_points_are_one_row_and_an_unread_balance_is_named(self):
         doc = self.file(self.bea())
         led = ledger(HYATT, [{"op": "add_inventory", "id": "ihg", "kind": "program", "label": "IHG", "person": "me"},
                              {"op": "add_account", "id": "ihg", "person": "me", "program": "ihg-one-rewards", "nickname": "IHG", "unit": "points"}])
         self.add(led, doc, name="Bea")
         page = report.build(json.loads(json.dumps(led)), TODAY)["page"]
-        self.assertEqual({(r["program"], r["person"]): r["amount"] for r in page["balances"]["rows"]}, {("world-of-hyatt", None): 52310, ("world-of-hyatt", "Player 2"): 52310})  # one row for each person
+        self.assertEqual({(r["program"], r["person"]): r["amount"] for r in page["balances"]["rows"]}, {("world-of-hyatt", None): 104620})
+        self.assertEqual([(p["person"], p["amount"]) for p in page["balances"]["rows"][0]["parts"]], [(None, 52310), ("Player 2", 52310)])
         self.assertEqual({(r["program"], r["person"]) for r in page["balances"]["unread"]}, {("ihg-one-rewards", None), ("amex-membership-rewards", "Player 2")})  # Bea's card earns there
-        shown = report_page.Page(page).wallet(0)
-        self.assertEqual(shown.count('title="Player 2">P2'), 2)
-        self.assertEqual(shown.count("not read</div>"), 2)
+        whole = report_page.Page(page)
+        shown = whole.wallet(0)
+        self.assertEqual((shown.count('title="Player 2">P2'), shown.count("not read</div>"), shown.count("whose points")), (1, 2, 1))
+        split = next(i["html"] for i in whole.infos if "whose points" in i["title"])
+        self.assertEqual((split.count("52,310"), "Player 1<small>" in split, "Player 2<small>" in split), (2, True, True))
+        only = ledger(HYATT)
+        apply(only, [{"op": "void", "target": o["id"], "reason": "test"} for o in only["observations"] if o["subject"] == "account:hyatt" and o["field"] == "balance"])
+        self.add(only, doc, name="Bea")
+        held = report.build(only, TODAY)["page"]["balances"]
+        self.assertEqual([(r["amount"], r["person"]) for r in held["rows"]], [(52310, "Player 2")])  # hers alone keeps the mark
+        self.assertIn({"program": "world-of-hyatt", "person": "Player 1"}, held["unread"])
 
     def test_the_file_holds_no_transaction_shop_name_or_number(self):
         led = self.bea()

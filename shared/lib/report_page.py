@@ -344,7 +344,13 @@ class Page:
             look = self.program(r["program"])
             name, old = escape(look["name"]), day(r["as_of"], r["as_of"][:4] != read[:4])
             cpp = "—" if look.get("money") else f"{look['rates'][view]:.2f}"
-            return (f'<li title="{name}{" · " + r["person"] if r.get("person") else ""} · read on {day(r["as_of"], True)}">{self.tile(r["program"])}<div class="pwName">{whose(look["name"], r.get("person"))}{f"<small>on {old}</small>" if r["as_of"] < read else ""}</div>'
+            split = ""
+            if len(r.get("parts") or []) > 1:
+                lines = "".join(f'<tr><td>{p["person"] or "Player 1"}<small>read on {day(p["as_of"], True)}</small></td><td>{num(p["amount"])}</td><td>{self.usd(self.worth(r["program"], p["amount"], view))}</td></tr>'
+                                for p in r["parts"])
+                split = self.ask(f"held/{r['program']}/{view}", f"{look['name']}: whose points", f'<table class="split"><thead><tr><th>Player</th><th>Points</th><th>Value</th></tr></thead><tbody>{lines}</tbody></table>'
+                                 "<p>The row adds both players. Expiry dates, statuses and free nights stay with each player.</p>")
+            return (f'<li title="{name}{" · " + r["person"] if r.get("person") else ""} · read on {day(r["as_of"], True)}">{self.tile(r["program"])}<div class="pwName">{whose(look["name"], r.get("person"))}{split}{f"<small>on {old}</small>" if r["as_of"] < read else ""}</div>'
                     f'<div class="pwQty">{num(r["amount"])}</div><div class="pwCpp">{cpp}</div><div class="pwVal">{self.usd(r["value"])}</div></li>')
         notes = []
         if b["unpriced"]:

@@ -571,7 +571,8 @@ def money(led, catalog, names, accounts, txns, today, year):
 # ---------------------------------------------------------------- balances and deadlines
 
 def balances(led, names, today, rates, catalog=None):
-    """Every balance of the household, each person's in a row of its own: {rows, unread, unpriced, cash}. unread: a program whose balance
+    """What the household holds, one row for each program: {rows, unread, unpriced, cash}. A row's `parts` say how much is whose and when
+    it was read; `person` is set when the whole row belongs to one partner. unread: a program whose balance
     nobody has read is named, never left out silently; so is one that a partner's card earns in and their file does not have."""
     rows, unpriced, cash, unread = {}, [], [], []
     programs = (catalog or {}).get("programs", {})
@@ -588,9 +589,11 @@ def balances(led, names, today, rates, catalog=None):
         if rates(a["program"]) is None:
             unpriced.append(f"{name} {a['balance']:,.0f}")
             continue
-        r = rows.setdefault((k, who), {"program": k, "person": who, "amount": 0, "as_of": a["as_of"], "stale": False})
-        r["amount"] = round(r["amount"] + a["balance"], 2)
-        r["as_of"] = min(r["as_of"], a["as_of"])
+        r = rows.setdefault(k, {"program": k, "amount": 0, "as_of": a["as_of"], "stale": False, "parts": {}})
+        part = r["parts"].setdefault(who, {"person": who, "amount": 0, "as_of": a["as_of"]})
+        for x in (r, part):
+            x["amount"] = round(x["amount"] + a["balance"], 2)
+            x["as_of"] = min(x["as_of"], a["as_of"])
         r["stale"] = r["stale"] or a["state"] == "stale"
     have = {(a["program"], a["person"]) for a in led["accounts"]}
     for c in led["cards"]:
@@ -598,6 +601,12 @@ def balances(led, names, today, rates, catalog=None):
         if program and c.get("person") in fl.by_file(led) and not c.get("closed_on") and (program, c["person"]) not in have:
             have.add((program, c["person"]))
             unread.append({"program": names.key(program), "person": names.player.get(c["person"])})
+    for r in rows.values():
+        r["parts"] = sorted(r["parts"].values(), key=lambda p: p["person"] or "")
+        r["person"] = r["parts"][0]["person"] if len(r["parts"]) == 1 else None
+    for u in unread:
+        if not u["person"] and u["program"] in rows:  # the row above it is the partner's
+            u["person"] = "Player 1"
     return {"rows": list(rows.values()), "unread": unread, "unpriced": unpriced, "cash": cash}
 
 
