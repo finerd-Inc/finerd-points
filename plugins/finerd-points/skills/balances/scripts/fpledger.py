@@ -721,7 +721,7 @@ ALLOWED = {
                        "status", "description", "note", "source", "purchased_points_cost", "cancellation_fee",
                        "cancelled_on", "currency", "fx_rate", "fx_source", "kind", "starts_on", "ends_on",
                        "nights", "certificates", "for_guest", "paid_with", "wallet_credit", "price_source",
-                       "price_note", "booked_approx", "purpose", "cabin", "hours", "overnight", "priced_cabin"},
+                       "price_note", "price_from", "booked_approx", "purpose", "cabin", "hours", "overnight", "priced_cabin"},
     "add_cost": {"id", "date", "kind", "amount", "currency", "card", "program", "person", "description",
                  "source", "redemption", "fx_rate", "fx_source", "note"},
     "add_certificate": {"id", "account", "type", "issued_on", "expires_on", "value_cap", "source", "note"},
@@ -741,7 +741,7 @@ AMENDABLE = {
     "redemptions": ("status", "fees", "fallback", "normalized", "points", "booked_on", "cancellation_fee",
                     "cancelled_on", "purchased_points_cost", "description", "currency", "fx_rate", "fx_source",
                     "kind", "starts_on", "ends_on", "nights", "certificates", "for_guest", "paid_with",
-                    "wallet_credit", "price_source", "price_note", "booked_approx", "purpose", "cabin", "hours", "overnight", "priced_cabin"),
+                    "wallet_credit", "price_source", "price_note", "price_from", "booked_approx", "purpose", "cabin", "hours", "overnight", "priced_cabin"),
     "costs": ("amount", "date", "kind", "currency", "fx_rate", "fx_source", "description", "card", "program", "person"),
     "certificates": ("expires_on", "type", "value_cap", "issued_on"),
     "signup_offers": ("deadline", "spend", "bonus", "start_date"),
@@ -806,6 +806,11 @@ def _check_value(op, i, k):
         raise LedgerError(f"Step {i + 1}: {k} must be a whole number of 0 or more.")
     if k in FLAG_FIELDS and v is not None and not isinstance(v, bool):
         raise LedgerError(f"Step {i + 1}: {k} must be true or false.")
+    if k == "price_from" and v is not None:
+        import lookups
+        wrong = lookups.check_price_from(v)
+        if wrong:
+            raise LedgerError(f"Step {i + 1}: {wrong}.")
     if k == "last4" and v not in (None, "") and not re.match(r"^\d{4}$", str(v)):
         raise LedgerError(f"Step {i + 1}: last4 must be exactly four digits.")
 

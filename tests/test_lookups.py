@@ -10,6 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_progress import HYATT_ACC, HYATT_INV, HYATT_SRC, activity_read, apply, ledger, plan  # noqa: E402
 import fpledger as fl  # noqa: E402
 import lookups as lk  # noqa: E402
+import report  # noqa: E402
+import report_page  # noqa: E402
 
 TODAY = dt.date(2026, 12, 9)
 
@@ -279,6 +281,59 @@ class CabinPattern(unittest.TestCase):
         self.assertEqual({got[k] for k in ("night7", "night14", "friend")}, {("premium_economy", "said")})
         self.assertEqual(got["day14"], ("business", "points"))
         self.assertNotIn("night7", lk.assumed(led))
+
+
+class PriceSentences(unittest.TestCase):
+    """The line under a trip's prices is whole sentences: from where, for which dates, and what decided the fallback price."""
+    SEEN = {"site": "Google Hotels", "seen_on": "2026-12-01", "from": "2027-02-03", "to": "2027-02-04", "amount": 160, "currency": "EUR", "fx_rate": 1.1}
+
+    def text(self, led):
+        page = report.build(copy.deepcopy(led), TODAY)["page"]
+        return report_page.Page(page).price_text(page["trips"][0]), report_page.render(page)
+
+    def test_the_same_hotel_names_the_paid_stay_that_decided_it(self):
+        lost = {**paid("lost"), "value": {"status": "not_a_trip", "charges": ["2026-02-02 90"]}}  # it has no kind
+        led = ledger(HOTELS, [lost], [trip("inn", purpose="sleep", nights=1, normalized=176, fallback=176, starts_on="2026-02-04", ends_on="2026-02-05", price_source="estimate",
+                                   price_from=self.SEEN)])
+        self.assertEqual(self.text(led)[0], "The prices are estimates. The normalized price is from Google Hotels, looked up on Dec 1, 2026, for Feb 3 to 4, 2027. It was €160 a night, at $1.10 for €1. "
+                         "Prices for past dates are not shown, so it is the same weekday a year later. "
+                         "The fallback price is the same, because you have paid this much for a night on the way: Hotel sleep, $180 a night in Feb 2026.")
+
+    def test_a_cheaper_hotel_is_named_with_its_city_only_when_it_was_used(self):
+        led = ledger(HOTELS, [trip("inn", purpose="sleep", nights=1, normalized=400, fallback=150, price_source="looked_up", starts_on="2027-02-03", ends_on="2027-02-04",
+                                   price_from={**self.SEEN, "amount": 364, "instead": {"of": "Plain Hotel", "place": "Lisbon"}})])
+        self.assertIn("for your dates.", self.text(led)[0])
+        self.assertIn("You have not paid $400 a night for a night on the way, so the fallback price is lower: Plain Hotel in Lisbon, $150 a night.", self.text(led)[0])
+
+    def test_a_flight_names_the_ticket_and_the_cabin(self):
+        led = ledger([paid("f", kind="flight", cabin="economy", hours=2, overnight=False, price=90, starts_on="2026-01-02", route="AAA–BBB")],
+                     [trip("aaa-bbb", kind="flight", cabin="economy", hours=2, overnight=False, normalized=80, fallback=80, priced_cabin="economy", price_source="estimate",
+                           price_from={"site": "Google Flights", "of": "Sample Air", "from": "2027-05-01", "to": "2027-05-08"})])
+        self.assertIn("The normalized price is half of the cheapest economy return ticket with Sample Air, from Google Flights for May 1 to 8, 2027.", self.text(led)[0])
+        self.assertIn("The fallback price is for economy, which you pay for on short flights.", self.text(led)[0])
+
+    def test_an_older_note_reads_as_sentences(self):
+        for old, new in (("The price of the same hotel: you have paid up to 180 a night for a night on the way (2 paid stays). Google Hotels, same weekday next year; cheaper: Plain Hotel",
+                          "The price is from Google Hotels, for the same weekday a year later."),
+                         ("Google Hotels, same dates; cheaper: Plain Hotel nearby", "The price is from Google Hotels, for your dates."), ("Total in the booking email", "Total in the booking email."), (None, "")):
+            self.assertEqual(lk.plain_note(old), new)
+        led = ledger([trip("inn", purpose="sleep", nights=1, normalized=176, fallback=176, price_source="estimate", price_note="Seen on a website")])
+        self.assertIn("Seen on a website. The fallback price is the same.", self.text(led)[0])
+
+    def test_an_unknown_booking_date_is_said_once(self):
+        led = ledger([trip("inn", nights=1, starts_on="2026-02-04", ends_on="2026-02-05", booked_approx=True)])
+        page = self.text(led)[1]
+        self.assertIn("Booking date not on record, counted in May 2026", page)
+        self.assertNotIn("Booked May 2026", page)
+
+    def test_the_nights_are_named_once(self):
+        page = self.text(ledger([trip("inn", description="Inn · 2 nights", nights=2)]))[1]
+        self.assertNotIn("2 nights · 2 nights", page)
+
+    def test_the_parts_of_a_price_are_checked(self):
+        for bad in ({"seen_on": "2026-12-01"}, {"site": "x", "from": "3 May"}, {"site": "x", "amount": 5}, {"site": "x", "seen_on": "2026-12-01", "from": "2026-08-01"}, {"site": "x", "cheaper": "y"}, {"site": "x", "instead": {"place": "Rome"}}):
+            with self.assertRaises(fl.LedgerError, msg=str(bad)):
+                ledger([trip("inn", price_from=bad)])
 
 
 class SomebodyElse(unittest.TestCase):

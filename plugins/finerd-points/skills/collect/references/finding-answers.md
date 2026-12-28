@@ -84,7 +84,11 @@ First the fair price (`normalized`), then `fallback`. Both for the same number o
     flight or an answer can change the cabin; then the trip comes back here to be priced again.
 - What a paid trip cost is no limit to what they would pay, and one cheap night does not make a taste. With few paid trips the report calls the price an estimate.
 - Google Hotels and Google Flights show both without a sign-in. Read the currency on the page; it can differ from the one you asked for.
-- Record `price_source` (`looked_up` for the real dates, else `estimate`) and a short `price_note`: where, which dates, which hotel or airline.
+- Record `price_source` (`looked_up` for the real dates, else `estimate`) and `price_from`, the facts behind the price; the report writes the sentences itself,
+  also what decided the fallback price. `{"site":"Google Hotels","seen_on":"2026-11-02","from":"2027-03-10","to":"2027-03-12","amount":180,"currency":"EUR","fx_rate":1.1}`:
+  `amount` is what the site showed for one night or one person. `of`: the airline, or the hotel when it is not the one they stayed in, with `why` as one full
+  sentence. `instead`: only when `fallback` is lower, what it is the price of (`of`: a hotel, or «the middle price of a four-star hotel»), its `place` (the city),
+  and its dates and amount. A hotel you only looked at is not recorded. One rate for all prices of a day: the ECB rate of that day.
   Never take a price from an earlier report.
 - Only a price the person names themself is `person`. Do not ask for it; they can change every price on the report page.
 

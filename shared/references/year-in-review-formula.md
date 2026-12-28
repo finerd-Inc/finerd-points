@@ -82,7 +82,7 @@ Where each input comes from. Nothing is filled in silently: what is unknown is l
 | Trips: hotel, dates, nights, fees | Read from the program's bookings page or a confirmation email; asked only when neither shows it |
 | Trips paid with money, also those without points | Card charges matched with booking emails, bookings pages and the paid stays in hotel histories (`paid_trip`); they show what the person books, by purpose |
 | `fallback`, what the person would have paid without points | From the trips they paid with money (`lookups.py`): the same hotel or seat where it is at their level, else the local price at that level. Never asked; the person can change it on the page |
-| `normalized`, a fair cash price for the same class | Looked up for the same dates (`looked_up`), else 52 weeks later (`estimate`), with a short `price_note`; for a flight half of a return ticket |
+| `normalized`, a fair cash price for the same class | Looked up for the same dates (`looked_up`), else 52 weeks later (`estimate`), with `price_from`; for a flight half of a return ticket |
 | Credits used | The issuer's benefits page, else statement credits; then the wallet they go to (Uber, Bilt, United); recorded as `used_amount` |
 | Lounge visits and guests | Priority Pass visit history, the bank's lounge page, emails; valued at `lounge_visit_value` (15), an estimate |
 | Phone cover | The phone bills in the card's transactions; valued at `phone_cover_value` (108 a year), an estimate |
