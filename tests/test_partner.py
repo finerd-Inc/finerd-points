@@ -83,7 +83,12 @@ class TwoPeople(Folder):
         shown = whole.wallet(0)
         self.assertEqual((shown.count('title="Player 2">P2'), shown.count("not read</div>"), shown.count("whose points")), (1, 2, 1))
         split = next(i["html"] for i in whole.infos if "whose points" in i["title"])
-        self.assertEqual((split.count("52,310"), "Player 1<small>" in split, "Player 2<small>" in split), (2, True, True))
+        self.assertEqual((split.count("52,310"), "<td>Player 1</td>" in split, "<td>Player 2</td>" in split), (2, True, True))
+        for view in whole.periods():  # one line for a row: what explains it stands behind the question mark
+            for text in (shown, whole.cards(view, 0)):
+                self.assertNotRegex(text, r'(?s)<th scope="row">(?:(?!</th>).)*<small|class="pwName">(?:(?!</div>).)*<small')
+        read = next(i["html"] for i in whole.infos if i["title"].startswith("How balances"))
+        self.assertEqual(read.count("World of Hyatt"), 2)  # each player's date
         only = ledger(HYATT)
         apply(only, [{"op": "void", "target": o["id"], "reason": "test"} for o in only["observations"] if o["subject"] == "account:hyatt" and o["field"] == "balance"])
         self.add(only, doc, name="Bea")

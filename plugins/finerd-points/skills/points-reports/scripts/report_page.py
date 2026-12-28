@@ -342,15 +342,15 @@ class Page:
 
         def item(r):
             look = self.program(r["program"])
-            name, old = escape(look["name"]), day(r["as_of"], r["as_of"][:4] != read[:4])
+            name = escape(look["name"])
             cpp = "—" if look.get("money") else f"{look['rates'][view]:.2f}"
             split = ""
             if len(r.get("parts") or []) > 1:
-                lines = "".join(f'<tr><td>{p["person"] or "Player 1"}<small>read on {day(p["as_of"], True)}</small></td><td>{num(p["amount"])}</td><td>{self.usd(self.worth(r["program"], p["amount"], view))}</td></tr>'
+                lines = "".join(f'<tr><td>{p["person"] or "Player 1"}</td><td>{day(p["as_of"], True)}</td><td>{num(p["amount"])}</td><td>{self.usd(self.worth(r["program"], p["amount"], view))}</td></tr>'
                                 for p in r["parts"])
-                split = self.ask(f"held/{r['program']}/{view}", f"{look['name']}: whose points", f'<table class="split"><thead><tr><th>Player</th><th>Points</th><th>Value</th></tr></thead><tbody>{lines}</tbody></table>'
+                split = self.ask(f"held/{r['program']}/{view}", f"{look['name']}: whose points", f'<table class="split"><thead><tr><th>Player</th><th>Read on</th><th>Points</th><th>Value</th></tr></thead><tbody>{lines}</tbody></table>'
                                  "<p>The row adds both players. Expiry dates, statuses and free nights stay with each player.</p>")
-            return (f'<li title="{name}{" · " + r["person"] if r.get("person") else ""} · read on {day(r["as_of"], True)}">{self.tile(r["program"])}<div class="pwName">{whose(look["name"], r.get("person"))}{split}{f"<small>on {old}</small>" if r["as_of"] < read else ""}</div>'
+            return (f'<li title="{name}{" · " + r["person"] if r.get("person") else ""} · read on {day(r["as_of"], True)}">{self.tile(r["program"])}<div class="pwName">{whose(look["name"], r.get("person"))}{split}</div>'
                     f'<div class="pwQty">{num(r["amount"])}</div><div class="pwCpp">{cpp}</div><div class="pwVal">{self.usd(r["value"])}</div></li>')
         notes = []
         if b["unpriced"]:
@@ -361,7 +361,12 @@ class Page:
         other = (f'<details class="pwOther"><summary>{self.tile("other")}<div class="pwName"><span class="more">Other</span></div><div class="pwQty">—</div><div class="pwCpp">—</div>'
                  f'<div class="pwVal">{self.usd(rest)}</div></summary><ul>{"".join(map(item, small))}</ul>{left_out}</details>') if small else ""
         source = escape(self.d["valuations"][view]["name"])
-        why = self.ask(f"wallet/{view}", "How balances are valued", f"<p>The title has the day the balances were read. A program read earlier has its own date.</p><h4>CPP</h4>"
+        dates = {}
+        for r in rows:
+            for p in r.get("parts") or [r]:
+                dates.setdefault(p["as_of"], []).append(whose(self.program(r["program"])["name"], p.get("person")))
+        when = "".join(f"<p>{day(d, True)}: {', '.join(dates[d])}.</p>" for d in sorted(dates, reverse=True))
+        why = self.ask(f"wallet/{view}", "How balances are read and valued", f"<h4>When each balance was read</h4>{when}<h4>CPP</h4>"
                        f"<p>Cents per point: what one point is worth, by {source}. You can choose another source at the top of the page.</p><h4>Value</h4><p>Points times CPP. "
                        "It is an estimate of what the points are worth when you use them for travel. You cannot cash them out at this price.</p>")
         return (f'<div class="pwHead"><h2>Balances on {at_day:%B} {at_day.day}, <span class="nb">{at_day.year}{why}</span></h2></div><div class="pwView"><div class="pwTotal"><span>Total value</span><strong>{self.usd(total)}</strong>'
@@ -540,16 +545,16 @@ class Page:
             body += "</tr>"
         legend = "".join(f'<span class="{s}">{STATES[s][0]}</span>' for s in ("redeemed", "open", "partial", "expired", "check") if s in states)
         legend += f"<span>? {STATES['unknown'][0]}</span>" if "unknown" in states else ""
-        why = self.ask("book", "How to read the coupon book", "<p>Each cell is one kind of credit on one card. The upper number is what you used, the lower one is the full face value.</p>"
+        why = self.ask("book", "How to read the coupon book", "<p>Net fee: the annual fee minus the credits and benefits you used.</p><p>Annual fee: the date under it is the next renewal.</p>"
+                       "<p>Each other cell is one kind of credit on one card. The upper number is what you used, the lower one is the full face value.</p>"
                        + "".join(f'<p><span class="swatch {s}"></span>{STATES[s][1]}</p>' for s in ("redeemed", "open", "partial", "expired", "check"))
                        + f"<p>{STATES['unknown'][1]}</p><p>An empty cell: the card has no credit of this kind. Some cells show what a card also gives: phone cover, lounge entry, or a credit that comes once in some years. These are not added to the face value.</p><p>Press a cell to see each credit and until when it can be used.</p>")
         now = self.is_now(period)
         renew = {k: v for k, v in d["renewals"].items() if now}
-        next_years = "–".join(sorted({renew[c["id"]][:4] for c in on if c["id"] in renew}))
 
-        def row(name, sub, tot, f):
+        def row(name, tot, f):
             cells = "".join((f'<td class="{cls(c)}">' if c["person"] else "<td>") + f(c) + "</td>" for c in on)
-            return f'<tr><th scope="row">{name}<small>{sub}</small></th><td class="mxTotal">{tot}</td>{cells}</tr>'
+            return f'<tr><th scope="row">{name}</th><td class="mxTotal">{tot}</td>{cells}</tr>'
         heads = ""
         for c in on:
             color = self.card_color(c["id"])
@@ -560,11 +565,11 @@ class Page:
             side = f' class="{cls(c)}"' if c["person"] else ""
             heads += f'<th scope="col"{side}>{button(face_of + whose("", c["person"]), c["id"], "", c["name"] + " · all credits", "cardCoverage")}</th>'
         table = (f'<table style="--cards:{len(on)}"><thead><tr><th scope="col">Per card</th><th class="mxTotal" scope="col">Total</th>{heads}</tr></thead><tbody class="financial">'
-                 + row("Net fee", "After credits &amp; benefits" if records else "No credits on record", f'{used_cell(won, minus=total)}<small>{f"<span data-covered={total}>{won / total * 100:.1f}</span>% covered" if total and won else ""}</small>',
+                 + row("Net fee", f'{used_cell(won, minus=total)}<small>{f"<span data-covered={total}>{won / total * 100:.1f}</span>% covered" if total and won else ""}</small>',
                        lambda c: used_cell(used(c["rows"]), c["id"], minus=c["fee"]))
-                 + row("Annual fee", f"Next renewal · {next_years}" if next_years else "Paid", f"<b>{self.cur(total)}</b>",
+                 + row("Annual fee", f"<b>{self.cur(total)}</b>",
                        lambda c: f'<b>{self.cur(c["fee"])}</b><small>{"Closed" if c["closed"] and now else day(renew[c["id"]]) if c["id"] in renew else ""}</small>')
-                 + row("Credits &amp; benefits used", "Face value", pair(won, self.cur(face(records))), lambda c: pair(used(c["rows"]), self.cur(face(c["rows"])), c["id"])) * bool(records)  # a year with fees only says nothing about credits
+                 + row("Credits &amp; benefits used", pair(won, self.cur(face(records))), lambda c: pair(used(c["rows"]), self.cur(face(c["rows"])), c["id"])) * bool(records)  # a year with fees only says nothing about credits
                  + f'</tbody><tbody id="creditRows">{body}</tbody></table>') if on else '<p class="note">No annual fees or card credits on record.</p>'
         note = f'<p class="note" id="cardNote">No fees or credits{f" in {period}" if period else ""}: {", ".join(map(whose, idle))}.</p>' if idle else ""
         return (f'<h2>Coupon book: card fees and <span class="nb">credits{why}</span></h2><div class="mxLegend">{legend}</div>'

@@ -605,15 +605,17 @@ class Explained(unittest.TestCase):
         self.assertIn("Balances on November 15, 2026", text)
         self.assertIn("40,000 " + format(page.program("world-of-hyatt")["rates"][0], ".2f"), text)
 
-    def test_an_older_balance_has_its_own_date(self):
+    def test_the_date_of_an_older_balance_stands_in_the_explanation(self):
         def two(led):
             put(led, [{"op": "add_inventory", "id": "ihg", "kind": "program", "label": "IHG", "person": "me"},
                       {"op": "add_account", "id": "ihg", "person": "me", "program": "ihg-one-rewards", "nickname": "IHG", "unit": "points"},
                       {"op": "observe", "subject": "account:ihg", "field": "balance", "value": 90000, "unit": "points", "source": {"kind": "person"},
                        "as_of": "2026-10-02", "confidence": "confirmed"}])
-        text = visible(report_page.Page(page_data(change=two)).wallet(0))
-        self.assertIn("IHG One Rewards on Oct 2", text)
-        self.assertNotIn("on Nov 15 ", text)
+        page = report_page.Page(page_data(change=two))
+        self.assertIn("IHG One Rewards 90,000", visible(page.wallet(0)))  # one line for a program
+        read = next(visible(i["html"]) for i in page.infos if i["title"].startswith("How balances"))
+        self.assertIn("Oct 2, 2026: IHG One Rewards.", read)
+        self.assertIn("Nov 15, 2026: World of Hyatt.", read)
 
     def test_a_secured_status_tells_what_it_gives_and_what_is_not_known(self):
         def top(led):
