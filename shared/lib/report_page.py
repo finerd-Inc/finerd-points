@@ -309,6 +309,8 @@ class Page:
     def wallet(self, view):
         b = self.d["balances"]
         rows = sorted(({**r, "value": self.worth(r["program"], r["amount"], view)} for r in b["rows"]), key=lambda r: -r["value"])
+        unread = "".join(f'<li class="unread">{self.tile(r["program"])}<div class="pwName">{whose(self.program(r["program"])["name"], r["person"])}</div><div class="pwQty">not read</div>'
+                         '<div class="pwCpp">—</div><div class="pwVal">—</div></li>' for r in b.get("unread") or [])
         if not rows:
             return ""
         total = sum(r["value"] for r in rows)
@@ -322,7 +324,7 @@ class Page:
             share, look = p["value"] / total if total else 0, self.program(p["program"])
             gap = 2.5 if len(parts) > 1 else 0
             ring += (f'<circle cx="188" cy="188" r="137" fill="none" stroke="{look["color"]}" stroke-dasharray="{max(0, share * around - gap):.2f} {around:.2f}" '
-                     f'stroke-dashoffset="{-at * around:.2f}" transform="rotate(-90 188 188)"><title>{escape(look["name"])} · {share * 100:.1f}%</title></circle>')
+                     f'stroke-dashoffset="{-at * around:.2f}" transform="rotate(-90 188 188)"><title>{escape(" · ".join(filter(None, (look["name"], p.get("person")))))} · {share * 100:.1f}%</title></circle>')
             angle, out = (at + share / 2) * 2 * math.pi - math.pi / 2, share < .04
             places.append([angle, out, p["program"]])
             at += share
@@ -342,11 +344,9 @@ class Page:
             look = self.program(r["program"])
             name, old = escape(look["name"]), day(r["as_of"], r["as_of"][:4] != read[:4])
             cpp = "—" if look.get("money") else f"{look['rates'][view]:.2f}"
-            return (f'<li title="{name} · read on {day(r["as_of"], True)}">{self.tile(r["program"])}<div class="pwName">{name}{f"<small>on {old}</small>" if r["as_of"] < read else ""}</div>'
+            return (f'<li title="{name}{" · " + r["person"] if r.get("person") else ""} · read on {day(r["as_of"], True)}">{self.tile(r["program"])}<div class="pwName">{whose(look["name"], r.get("person"))}{f"<small>on {old}</small>" if r["as_of"] < read else ""}</div>'
                     f'<div class="pwQty">{num(r["amount"])}</div><div class="pwCpp">{cpp}</div><div class="pwVal">{self.usd(r["value"])}</div></li>')
         notes = []
-        if b["others"]:
-            notes.append(f"{plural(b['others'], 'balance')} of other players {'is' if b['others'] == 1 else 'are'} not in this total.")
         if b["unpriced"]:
             notes.append(f"No published value for {', '.join(b['unpriced'])}.")
         if b.get("cash"):
@@ -360,7 +360,7 @@ class Page:
                        "It is an estimate of what the points are worth when you use them for travel. You cannot cash them out at this price.</p>")
         return (f'<div class="pwHead"><h2>Balances on {at_day:%B} {at_day.day}, <span class="nb">{at_day.year}{why}</span></h2></div><div class="pwView"><div class="pwTotal"><span>Total value</span><strong>{self.usd(total)}</strong>'
                 f'<svg class="balanceRing" viewBox="0 0 376 376" aria-hidden="true">{ring}</svg>{marks}</div><div class="balanceLegend">'
-                f'<div class="pwCols"><span>Program</span><span>Available</span><span>CPP</span><span>Value</span></div><ul>{"".join(map(item, big))}</ul>{other}</div></div>'
+                f'<div class="pwCols"><span>Program</span><span>Available</span><span>CPP</span><span>Value</span></div><ul>{"".join(map(item, big))}</ul>{other}{f"<ul>{unread}</ul>" if unread else ""}</div></div>'
                 + ("" if small else left_out))
 
     # ---- where the points came from
