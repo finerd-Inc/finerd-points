@@ -486,7 +486,8 @@ def merge(led, doc, person="p2", name=None, today=None, txns=()):
         new("add_cost", f"{person}-{r['ref']}", {"currency": report, **fields})
     absent += [f"{c.get('description') or 'Points bought'} ({c['date']})" for c in pool if c.get("person") == person and not c["id"].startswith(f"{person}-r") and c["date"] >= doc["from"]]
     summary["no_longer_in_the_file"], summary["known_here_not_in_the_file"] = gone, absent
-    note = {"from": doc["from"], "not_read": [fl.clean_text(x, 80) for x in doc["not_read"]], "price_unknown": summary["price_unknown"], **({"absent": absent} if absent else {})}
+    note = {"from": doc["from"], "not_read": [fl.clean_text(x, 80) for x in doc["not_read"]], "price_unknown": summary["price_unknown"], **({"absent": absent} if absent else {}),
+            **({"histories": {ids[r["account"]]: {k: r[k] for k in ("state", "from", "to") if k in r} for r in doc["histories"]}} if doc.get("histories") else {})}
     say(f"file:{person}", "taken", note)
     return ops, {k: v for k, v in summary.items() if v}
 

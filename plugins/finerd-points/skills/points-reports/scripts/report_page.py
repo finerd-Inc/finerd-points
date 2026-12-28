@@ -455,7 +455,16 @@ class Page:
                     + "".join(f'<button type="button" data-k="p" data-v="{escape(p)}" style="top:{Q[p][0]:.1f}px">{self.tile(p)}<span>{escape(self.program(p)["name"])}<strong>{label(p)}</strong></span></button>' for p in right)
                     + "</div></div>")
         when = f"in {period}" if period else f"since {self.years[0]}"
-        return (f'<h2>Where your {self.usd(total)} worth of points came from {when}</h2><div id="ifFlow">'
+        gone = {}
+        for y, p, who in self.d.get("flowMissing") or []:
+            if not period or y == period:
+                gone.setdefault((p, who), []).append(str(y))
+        every = [str(y) for y in self.years]
+        unseen = ", ".join(whose(self.program(p)["name"], who) + ("" if period or ys == every else f" ({', '.join(ys)})") for (p, who), ys in gone.items())
+        why = self.ask(f"flow/{period}", "What this chart counts", f"<p>{'Points that both players earned, added together for each program.' if self.d.get('players', 1) > 1 else 'Points you earned.'} "
+                       "Points moved from one program to another are not new points; only a transfer bonus is.</p><p>A program or a source below 1% of the total has no row.</p>"
+                       + (f"<h4>Not in this chart</h4><p>{unseen}. The points history was not read, so it is not known what came in.</p>" if unseen else ""))
+        return (f'<h2>Where your {self.usd(total)} worth of points came from <span class="nb">{when}{why}</span></h2><div id="ifFlow">'
                 + chart(50, "flowWide") + chart(86, "flowNarrow") + "</div>")
 
     # ---- cards
