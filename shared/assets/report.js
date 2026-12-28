@@ -17,7 +17,7 @@ function put(id, key) {
 function worths(box) {
   all('[data-worth]', box).forEach(function (el) {
     var x = el.dataset.worth.split('|');
-    if (D.rates[x[0]]) el.textContent = '$' + Math.round(x[1] * D.rates[x[0]][state.view] / 100).toLocaleString('en-US');
+    if (D.rates[x[0]]) el.textContent = (D.symbol === '$' ? '$' : 'US$') + Math.round(x[1] * D.rates[x[0]][state.view] / 100).toLocaleString('en-US');
   });
 }
 function recalc() {

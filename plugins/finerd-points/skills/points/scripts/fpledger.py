@@ -955,6 +955,14 @@ def _check_op(led, op, i, staged_ids):
             raise LedgerError(f"Step {i + 1}: not_used is true (the person has no such account or card, or never used it) or false.")
         if op["subject"].startswith("inventory:") and op["field"] == "cards" and not isinstance(op["value"], list):
             raise LedgerError(f"Step {i + 1}: cards is the list of inventory ids of the cards the bank's page shows ([] for none).")
+        if op["subject"].startswith("account:") and re.match(r"earned_\d", op["field"]):
+            import points_flow
+            wrong = points_flow.check_total(op["field"], op["value"], op.get("note"))
+            if wrong:
+                raise LedgerError(f"Step {i + 1}: {wrong}.")
+        if op["subject"].startswith("inventory:") and op["field"] == "skip" and set(op["value"]) & {"history", "transactions"} and op["source"]["kind"] != "person" and not op.get("note"):
+            raise LedgerError(f"Step {i + 1}: leaving out {' and '.join(sorted(set(op['value']) & {'history', 'transactions'}))} needs the person's word, or a note that says what the site "
+                              "does not show. A long history is no reason: it says where the points came from.")
         if op["field"] in ("balance", "credited", "used_amount") and not _num(op["value"]):
             raise LedgerError(f"Step {i + 1}: {op['field']} must be a number of 0 or more.")
         if op.get("caveat") not in (None, "may_lag"):

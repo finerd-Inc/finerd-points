@@ -249,7 +249,8 @@ def _credits(led, card, links, obs, today=None):
 PART_WORDS = {"cards": "list of cards", "balance": "balance", "history": "history", "awards": "awards", "status": "status",
               "credits": "credits", "transactions": "transactions"}
 HOW = {"cards": "every card behind the sign-in joins the inventory (`add_inventory`, `add_card`), then observe `inventory:<bank id>` `cards` with their ids; the cards themselves are read in the same visit",
-       "history": "for every award booking also the travel dates, nights and fees, from the program's bookings page",
+       "history": "each row with its own words, never one total: they say where the points came from (purchases, a welcome bonus that may come in small monthly parts, offers); "
+                  "a page that shows only a total usually has the rows behind «activity», «details» or a filter by type; for every award booking also the travel dates, nights and fees, from the program's bookings page",
        "status": "observe `status_tier` as the site shows it (`Member` when there is none) and the nights, points or money "
                  "counted toward the next tier; also the points' expiry date when shown",
        "transactions": "every transaction, saved with `references/card-archive.md`, together with the annual fee and the "
@@ -266,6 +267,8 @@ FIND = {"who_pays": "whether somebody else pays with a card too: the cardholder 
         "hidden_card": "a card no sign-in has shown: the program names it in its history; it is behind another sign-in at its bank",
         "lounge": "lounge visits: Priority Pass visit history, then the visit emails, then who travelled along",
         "trip": "points spent without a trip: the booking email of that day, then the program's bookings page",
+        "sources": "points whose source is not on record: the rows of the program's own history, or its filter by type; never spending because there is a card",
+        "welcome": "a card without a welcome bonus on record: the rows of the program's history from the day it was opened, also small ones that come every month; then the offer's email",
         "older": "months a site no longer shows: the program's and the hotels' emails, the bank's transfers to the program, older statements",
         "booked": "the booking date of a free night: the booking email, else the stay itself",
         "stay": "a stay without a payment: point histories of every person in the ledger, the hotel's and the program's emails, the banks' transfers",
@@ -598,8 +601,14 @@ def not_read_line(prog):
 
 def left_out_line(prog):
     """What was not read, by the person's choice or because the site does not have it, or None."""
-    out = [f"{i['label']}: {', '.join(PART_WORDS[k] for k, v in i['parts'].items() if v['state'] == 'skipped')}"
-           for i in prog["items"] if any(v["state"] == "skipped" for v in i["parts"].values())]
+    out = []
+    for i in prog["items"]:
+        why = {}
+        for k, v in i["parts"].items():
+            if v["state"] == "skipped":
+                why.setdefault(str(v["why"]).rstrip("."), []).append(PART_WORDS[k])
+        if why:
+            out.append(f"{i['label']}: " + ", ".join(f"{', '.join(parts)} ({reason})" for reason, parts in why.items()))
     return "; ".join(out) or None
 
 
