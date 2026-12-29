@@ -108,9 +108,9 @@ class Results(unittest.TestCase):
 
     def test_each_line(self):
         r = rd.results(page_data(), 2026)
-        self.assertEqual(r["trips"], 500 + 180)              # cancelled out; no rate for the euro trip
+        self.assertEqual(r["trips"], 500)                    # cancelled out; no rate for the euro trip; the card's free night is a benefit
         self.assertEqual(r["unknown"], 1)
-        self.assertEqual(r["credits"], 45)                   # three lounge admissions at 15; the free night is in its trip
+        self.assertEqual(r["credits"], 45 + 180)             # three lounge admissions at 15 and the free night that came with the annual fee
         self.assertEqual(r["card_used"], 45 + 180)           # the card table shows both
         self.assertEqual(r["fees"], 420)
         self.assertAlmostEqual(r["opportunity"], (900 + 2000) * .02)  # refund netted, cash-back card left out
@@ -127,7 +127,7 @@ class Results(unittest.TestCase):
             put(led, [{"op": "observe", "subject": "benefit:gold/resy-credit/2026-H1", "field": "used_amount", "value": 50, "unit": "USD",
                        "source": {"kind": "person"}, "as_of": "2026-11-15", "confidence": "confirmed"},
                       {"op": "set_setting", "key": "credit_values", "value": {"gold/resy-credit": .5}}])
-        self.assertEqual(rd.results(page_data(change=half), 2026)["credits"], 45 + 25)
+        self.assertEqual(rd.results(page_data(change=half), 2026)["credits"], 45 + 180 + 25)
 
     def test_what_is_unknown_is_named(self):
         text = " ".join(m["text"] for m in page_data()["missing"])
@@ -137,7 +137,7 @@ class Results(unittest.TestCase):
     def test_the_text_report_says_the_same(self):
         led = household()
         md = report.to_markdown(report.build(led, TODAY))
-        self.assertIn("| Cash avoided on trips (fallback − fees) | $680 |", md)
+        self.assertIn("| Cash avoided on trips (fallback − fees) | $500 |", md)
         self.assertIn("no card transactions on record", md)
 
 
@@ -229,6 +229,20 @@ class Page(unittest.TestCase):
         night = {r["card"]: r for r in self.with_a_partner()["records"] if r.get("award") and r["year"] == 2026}
         self.assertEqual((night["sams"]["taken"], night["sams"]["used"], night["sams"]["nights"]), (True, 200, 3))  # one of three nights of a stay paid mostly with points
         self.assertEqual((night["hy"]["taken"], night["hy"]["used"], night["hy"]["nights"]), (True, 180, 1))  # a stay paid with the night alone comes first
+
+    def test_a_cards_free_night_offsets_its_fee_and_is_no_cash_avoided(self):
+        d = self.with_a_partner()
+        trips, page = {t["name"].split(" · ")[0]: t for t in d["trips"]}, report_page.Page(d)
+        self.assertEqual(round(trips["Bay Resort"]["byCard"], 4), .3333)
+        self.assertEqual(sorted(t["byCard"] for t in d["trips"] if t["byCard"] not in (0, trips["Bay Resort"]["byCard"])), [1])
+        shown, r = page.trips(2026), page.result(2026)
+        self.assertEqual(shown.count(" · card benefit</td>"), 2)
+        self.assertEqual(shown.count(" byCard"), 1)
+        self.assertIn('<span data-out="cash">$400</span>', shown)  # 600 less the night that Sam's card gave
+        self.assertIn('<span data-out="card">$200</span>', shown)
+        self.assertEqual((r["trips"], r["credits"]), (rd.results(d, 2026)["trips"], rd.results(d, 2026)["credits"]))
+        self.assertEqual(round(r["trips"] + r["credits"]), 500 + 180 + 600 + 45)  # moved, neither lost nor counted twice
+        self.assertIn(f'id="avoided">${r["trips"]:,.0f}<', shown)
 
     def test_a_closed_card_offers_nothing_and_keeps_what_was_used(self):
         """A card closed on an unknown day still showed $424 of credits to use and asked for nothing about its missing fee."""
@@ -542,7 +556,7 @@ class Missed(unittest.TestCase):
         accounts, txns = transactions(led, SPEND + [("shop", "2026-10-01", 80.0, "debit", "purchase", "RESY BISTRO")])
         hits = rd.missed_candidates(led, CATALOG, accounts, txns, TODAY, 2026)
         self.assertIn(("gold", "resy-credit"), [(h["card"], h["benefit"]) for h in hits])
-        self.assertEqual(rd.results(rd.build(led, CATALOG, TODAY, accounts, txns), 2026)["credits"], 45)
+        self.assertEqual(rd.results(rd.build(led, CATALOG, TODAY, accounts, txns), 2026)["credits"], 45 + 180)
 
 
 class Prices(unittest.TestCase):
@@ -648,7 +662,7 @@ class Command(unittest.TestCase):
             p = subprocess.run([sys.executable, str(ROOT / "shared" / "lib" / "report.py"), "--ledger", str(led), "--today", "2026-11-16",
                                 "--no-pictures", "--html", str(Path(d) / "r.html")], capture_output=True, text=True)
             self.assertEqual(p.returncode, 0, p.stderr)
-            self.assertIn("$680", visible((Path(d) / "r.html").read_text(encoding="utf-8")))
+            self.assertIn("$725", visible((Path(d) / "r.html").read_text(encoding="utf-8")))
 
 
 class WhatElseTheCardsGive(unittest.TestCase):

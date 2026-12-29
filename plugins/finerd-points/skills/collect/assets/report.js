@@ -21,12 +21,12 @@ function worths(box) {
   });
 }
 function recalc() {
-  var more = {}, k;
-  for (k in D.trips) more[D.trips[k].year] = (more[D.trips[k].year] || 0) + extra(k);
+  var more = {}, benefit = {}, k, y;
+  for (k in D.trips) { y = D.trips[k].year; more[y] = (more[y] || 0) + extra(k); benefit[y] = (benefit[y] || 0) + byCard(k, avoided(k)) - byCard(k, D.trips[k].cash); }
   all('#year [data-cell]').forEach(function (el) {
     var y = el.dataset.year, r = D.results[y], cost = (r.personal + (state.business ? r.business : 0)) * state.rate, spent = r.bought + r.fees + r.other + cost;
     var income = r.income + (more[y] || 0);
-    el.textContent = money({personal: r.personal, business: state.business ? r.business : 0, cost: cost, expenses: spent, trips: r.trips + (more[y] || 0), income: income, profit: income - spent}[el.dataset.cell]);
+    el.textContent = money({personal: r.personal, business: state.business ? r.business : 0, cost: cost, expenses: spent, trips: r.trips + (more[y] || 0) - (benefit[y] || 0), credits: r.credits + (benefit[y] || 0), income: income, profit: income - spent}[el.dataset.cell]);
   });
 }
 
@@ -42,6 +42,9 @@ function changed(key, i) { return price(key, i) !== D.trips[key].was[i]; }
 function touched(key) { return changed(key, 0) || changed(key, 1) || changed(key, 2); }
 function avoided(key) { var p = price(key, 0); return !changed(key, 0) && !changed(key, 2) ? D.trips[key].cash : p === null ? null : p - (price(key, 2) || 0); }
 function extra(key) { return (avoided(key) || 0) - (D.trips[key].cash || 0); }
+/* the part of a trip that a card gave for its annual fee: a benefit of the card, not cash avoided */
+function byCard(key, cash) { return Math.max(0, cash || 0) * D.trips[key].byCard; }
+function own(key) { return (avoided(key) || 0) - byCard(key, avoided(key)); }
 function keep(key, i, value) {
   var was = D.trips[key].was[i];
   mine[key] = mine[key] || {};
@@ -56,16 +59,16 @@ function prices() {
   var total = 0, any = Object.keys(D.trips).filter(touched), noPrice = 0;
   all('#redeemTable [data-trip]').forEach(function (row) {
     var key = row.dataset.trip, t = D.trips[key], normal = price(key, 1), net = normal === null ? null : normal - (price(key, 2) || 0), on = touched(key), cash = avoided(key);
-    var out = {cash: cash === null ? '—' : money(cash), cpp: net !== null && t.points ? (100 * net / t.points).toFixed(2) : '—', value: net === null ? '—' : money(net - t.cost)};
+    var out = {cash: cash === null ? '—' : money(t.byCard === 1 ? cash : own(key)), card: money(byCard(key, cash)), cpp: net !== null && t.points ? (100 * net / t.points).toFixed(2) : '—', value: net === null ? '—' : money(net - t.cost)};
     all('[data-out]', row).forEach(function (el) { el.textContent = out[el.dataset.out]; });
     all('[data-price]', row).forEach(function (el) { var c = changed(key, FIELDS.indexOf(el.dataset.price)); up(el, 'label').className = c ? 'mine' : ''; up(el, 'label').querySelector('small').hidden = !c; });
     row.querySelector('.mine:not(label)').hidden = !on;
     row.querySelector('[data-back]').hidden = !on;
-    if (!row.classList.contains('earlier')) total += cash || 0;
+    if (!row.classList.contains('earlier')) total += own(key);
   });
   all('#redeemTable [data-sum]').forEach(function (el) {
     var sum = 0, row = up(el, 'tbody').nextElementSibling;
-    for (; row && !row.classList.contains('rhGroup'); row = row.nextElementSibling) sum += avoided(row.dataset.trip) || 0;
+    for (; row && !row.classList.contains('rhGroup'); row = row.nextElementSibling) sum += own(row.dataset.trip);
     el.textContent = money(sum);
   });
   if ($('#avoided')) $('#avoided').textContent = money(total);

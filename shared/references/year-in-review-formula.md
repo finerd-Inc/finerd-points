@@ -52,8 +52,11 @@ the credit's face amount unless the person sets a lower «would really pay» val
 Net profit = cash avoided on trips + redeemed credits and benefits + cashback − bought points − annual fees −
 other costs − opportunity cost (the cash-back rate × net purchases, cash-back cards left out).
 
-- A credit or free night that paid for a trip is already in that trip's cash avoided. The card table shows it as
-  used; the result does not count it again.
+- A credit that paid for a trip is already in that trip's cash avoided. The card table shows it as used; the result
+  does not count it again.
+- An award that a card gives every year for its annual fee (a free night) counts in redeemed credits and benefits, not
+  in cash avoided: it offsets the fee. Of a stay paid partly with it, only its share moves. The trip is marked «card
+  benefit». Awards from a status, a milestone or a gift stay in cash avoided.
 - A card's yearly free night is matched to the eligible night with the lowest cost, so a card never gets more than it
   surely gave.
 - A trip counts in the year it was booked. Trips still ahead count too and are listed apart.
