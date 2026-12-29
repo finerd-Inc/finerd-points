@@ -417,7 +417,19 @@ def merge(led, doc, person="p2", name=None, today=None, txns=()):
     years = {}
     for r in doc.get("earned", []):
         years.setdefault((ids[r["account"]], r["year"]), {})[r["source"]] = r["points"]
+    state = {ids[r["account"]]: r["state"] for r in doc.get("histories", [])}
     for (aid, year), parts in years.items():
+        now = {s: fl.current(led, f"account:{aid}", f"earned_{year}_{s}", obs) for s in pf.SOURCES}
+        ours = {s: o["value"] for s, o in now.items() if o and o["source"] != source}
+        if ours and state.get(aid) != "read":
+            # Without the history the file knows only what the cards' statements say. What was read on the program's own page stays; the file adds the
+            # sources missing here, and points it cannot name count only as far as they exceed what is known here.
+            new_ones = {s: n for s, n in parts.items() if s not in ours and s != "unknown"}
+            for s, n in sorted(new_ones.items()):
+                say(f"account:{aid}", f"earned_{year}_{s}", n, note=pf.SOURCES[s][0])
+            if sum(parts.values()) > sum(ours.values()) + sum(new_ones.values()):
+                say(f"account:{aid}", f"earned_{year}_total", sum(parts.values()), note="Everything earned in the year")
+            continue
         there = {m[1] for o in obs if o["subject"] == f"account:{aid}" for m in [re.fullmatch(rf"earned_{year}_([a-z_]+)", o["field"])] if m}
         for s in sorted((set(parts) | there) - {"unknown", "total"}):  # a source that a newer file no longer has is 0 now
             if s in parts or s in pf.SOURCES:
