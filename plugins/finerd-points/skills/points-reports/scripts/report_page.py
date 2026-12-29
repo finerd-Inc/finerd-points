@@ -15,6 +15,7 @@ from html import escape
 from pathlib import Path
 
 import status_goals as sg
+from report_data import own_cash
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 METALS = ("bronze", "silver", "gold", "platinum", "titanium", "diamond")
@@ -219,7 +220,7 @@ class Page:
         d, m = self.d, self.d["money"][str(year)]
         trips = [t for t in d["trips"] if t["year"] == year and not t["off"]]
         spend = {seg: sum(s["amount"] for s in m["spend"] if s["segment"] == seg) for seg in ("personal", "business")}
-        r = {"trips": sum(t["cash"] or 0 for t in trips), "unknown": sum(t["cash"] is None for t in trips),
+        r = {"trips": sum(own_cash(t) for t in trips), "unknown": sum(t["cash"] is None for t in trips),
              "credits": sum(x.get("counted", x["used"]) for x in d["records"] if x["year"] == year and not x["inTrips"]),
              "cashback": sum(x["amount"] for x in m["cashback"]), "bought": sum(x["amount"] for x in m["bought"]),
              "fees": sum(m["fees"].values()), "other": sum(x["amount"] for x in m["other"]), **spend}
@@ -272,8 +273,8 @@ class Page:
             ("Income", "What points and cards brought you: cash avoided, credits and cashback together."),
             ("Cash avoided", "The money your trips would have cost you without points. For each trip it is the price you would really have paid in cash (the "
                              "“cash fallback price”) minus the taxes, fees and copay you did pay. Example: a hotel you would have paid $500 for, with $40 in fees, avoids $460. "
-                             "A trip counts in the year you booked it. Cancelled trips do not count. The fallback price is personal, so you can change it: press a trip under “Trips paid with points”."),
-            ("Redeemed credits &amp; benefits", "Card credits you used, such as dining or airline credits, and an estimate for lounge visits and phone cover. A free night that paid for a trip is already in cash avoided, so it is not added here again."),
+                             "A free night that a card gives for its annual fee counts in the next line. A trip counts in the year you booked it. Cancelled trips do not count. The fallback price is personal, so you can change it: press a trip under “Trips paid with points”."),
+            ("Redeemed credits &amp; benefits", "Card credits you used, such as dining or airline credits, and an estimate for lounge visits and phone cover. The yearly free night of a card counts here at the price of the night it paid for, and not in cash avoided, because it comes with the annual fee."),
             ("Cashback", "Rewards you took as money."),
             ("Expenses", "What it cost to get all this: the next lines together."),
             ("Point purchases", "What you paid for points and miles you bought."),
@@ -289,7 +290,7 @@ class Page:
             + "".join(f'<span>{y}{" YTD" if d["as_of"].startswith(str(y)) else ""}</span>' for y in years) + "</div>"
             + line("Income", lambda y: R[y]["income"], "sum", key="income")
             + line("Cash avoided", lambda y: R[y]["trips"], href="#redemptions", key="trips")
-            + line("Redeemed credits &amp; benefits", lambda y: R[y]["credits"], href="#overlap")
+            + line("Redeemed credits &amp; benefits", lambda y: R[y]["credits"], href="#overlap", key="credits")
             + group("Cashback", "cashback", "cashback", "name")
             + line("Expenses", lambda y: R[y]["expenses"], "sum", key="expenses")
             + group("Point purchases", "bought", "bought", "label")
@@ -613,6 +614,8 @@ class Page:
                 facts.append(escape(r["seen"]))
             if r["inTrips"] and r["used"]:
                 facts.append("Counted in “Cash avoided”, not in “Redeemed credits &amp; benefits”.")
+            if r.get("award") and r["used"]:
+                facts.append("Counted in “Redeemed credits &amp; benefits”, not in “Cash avoided”.")
             title = f'<span class="ofCard">{escape(self.card[r["card"]]["name"])} · </span>{escape(r["name"])}<span class="ofYear"> · {r["year"]}</span>'
             out.append({"year": r["year"], "card": r["card"], "group": r["category"],
                         "html": f'<div class="benefitNote"><h4>{title}</h4><p class="fact">{facts[0]}</p>{"".join(f"<p>{x}</p>" for x in facts[1:])}</div>'})
@@ -654,12 +657,14 @@ class Page:
                           + f'</div><p class="note">The fallback price is what you would really have paid in cash. Cash avoided is that price minus fees. The normalized price is the fair price of the same room or seat, for the value of your points. '
                           f'<span class="tryIt">Your own number is better than an estimate, so you can change any of these.</span></p><p class="note">{self.price_text(t)}</p>'
                           + (f'<p class="note">{SUA}</p>' if "SUA" in t["paid"] else "")
+                          + (f'<p class="note">Card benefit: {whose(" and ".join(t["cardNames"]))} gives {"this award" if t["byCard"] == 1 else "a part of this stay"} for its annual fee. So <span data-out="card">{self.cur((t["cash"] or 0) - own_cash(t))}</span> '
+                             'counts in “Redeemed credits &amp; benefits”, against that fee, and not in “Cash avoided”.</p>' if t["byCard"] else "")
                           + f'<div class="rhResults">{metric("Points value", points)}{metric("Cents per point", cpp)}{metric("Value redeemed", worth)}</div>'
                           '<button type="button" class="back" data-back hidden>Undo my changes to this trip</button>')
             drawn = " drawn" if ("programs", t["program"]) in self.pictures else ""  # a square logo leaves more room than a name
-            avoided = "" if t["off"] else f'<span data-out="cash">{self.cur(t["cash"])}</span><small class="mine" hidden>your price</small>'
-            return (f'<tbody class="rhItem{" earlier" if dim else ""}"{" data-excluded" if t["off"] else " data-trip=" + t["key"]}><tr class="bookLine{drawn}"><td><button type="button" class="bookToggle" aria-expanded="false">'
-                    f'{self.tile(t["program"], text=look["label"])}<span class="rhName">{whose(title, t["person"])}<span class="tripLabel">{escape(label)}</span></span></button></td><td class="rhPaid">{escape(t["paid"])}</td>'
+            avoided = "" if t["off"] else f'<span data-out="cash">{self.cur(t["cash"] if t["byCard"] in (0, 1) else own_cash(t))}</span><small class="mine" hidden>your price</small>'
+            return (f'<tbody class="rhItem{" earlier" if dim else ""}{" byCard" if t["byCard"] == 1 else ""}"{" data-excluded" if t["off"] else " data-trip=" + t["key"]}><tr class="bookLine{drawn}"><td><button type="button" class="bookToggle" aria-expanded="false">'
+                    f'{self.tile(t["program"], text=look["label"])}<span class="rhName">{whose(title, t["person"])}<span class="tripLabel">{escape(label)}</span></span></button></td><td class="rhPaid">{escape(t["paid"])}{" · card benefit" if t["byCard"] else ""}</td>'
                     f'<td class="rhVal">{avoided}</td></tr><tr class="bookDetail" hidden><td colspan="3"><div class="rhBody"><small>{escape(head)}</small>{inside}</div></td></tr></tbody>')
 
         def block(name, rows, total=True, dim=False):
@@ -667,13 +672,13 @@ class Page:
                 return ""
             label = f"{name} <small>{len(rows)}</small>"
             if total:
-                return (f'<tbody class="rhGroup"><tr><th colspan="2" scope="rowgroup">{label}</th><td data-sum>{self.cur(sum(t["cash"] or 0 for t in rows))}</td></tr></tbody>'
+                return (f'<tbody class="rhGroup"><tr><th colspan="2" scope="rowgroup">{label}</th><td data-sum>{self.cur(sum(own_cash(t) for t in rows))}</td></tr></tbody>'
                         + "".join(row(t, dim) for t in rows))
             inner = "".join(row(t, dim) for t in rows).replace('<tbody class="rhItem', '<tbody hidden class="rhItem')
             return f'<tbody class="rhGroup"><tr><th colspan="2" scope="rowgroup"><button type="button" aria-expanded="false">{label}</button></th><td></td></tr></tbody>{inner}'
         when = f"in {period}" if period else f"since {self.with_results[0]}"
         by_date = lambda t: t["sort"]  # noqa: E731
-        return (f'<h2>Trips paid with points avoided <span id="avoided">{self.cur(sum(t["cash"] or 0 for t in counted))}</span> in cash {when}</h2><p class="note" id="changed" hidden><span></span> <button type="button" class="back" data-save>Save to my records</button></p><table id="redeemTable">'
+        return (f'<h2>Trips paid with points avoided <span id="avoided">{self.cur(sum(own_cash(t) for t in counted))}</span> in cash {when}</h2><p class="note" id="changed" hidden><span></span> <button type="button" class="back" data-save>Save to my records</button></p><table id="redeemTable">'
                 "<thead><tr><th>Trip</th><th>Paid with</th><th>Cash avoided</th></tr></thead>"
                 + block("Still ahead", sorted((t for t in counted if t["ahead"]), key=by_date))
                 + block("Trips to date", sorted((t for t in counted if not t["ahead"]), key=by_date, reverse=True))
@@ -833,7 +838,7 @@ def render(data, notes=(), pictures=None):
     script_data = {"pieces": pieces, "book": book, "start": start, "years": page.years, "resultYears": page.with_results, "symbol": page.symbol, "rate": data["rate"],
                    "rates": {k: p["rates"] for k, p in data["programs"].items() if p["rates"]}, "credits": page.credit_notes(), "infos": page.infos,
                    "results": {str(y): page.result(y) for y in page.with_results}, "cards": {k: c["name"] for k, c in page.card.items()}, "why": {k: f'<p><span class="swatch {k or "partial"}"></span>{t}</p>' for k, (_, t) in STATES.items()},
-                   "trips": {t["key"]: {"year": t["year"], "name": t["name"], "month": t["month"], "cash": t["cash"], "cost": t["cost"] or 0, "mine": t["price"] == "person",
+                   "trips": {t["key"]: {"year": t["year"], "name": t["name"], "month": t["month"], "cash": t["cash"], "byCard": t["byCard"], "cost": t["cost"] or 0, "mine": t["price"] == "person",
                                         "points": 0 if t["certificates"] else t["points"], "was": [t["fallback"], t["normalized"], t["fees"]]} for t in data["trips"] if not t["off"]},
                    "awards": [{"year": r["year"], "card": r["card"], "group": r["category"], "trip": r["trip"], "nights": r["nights"], "used": r["used"]} for r in data["records"] if r.get("trip")]}
     css = (ASSETS / "fw-tokens.css").read_text(encoding="utf-8") + (ASSETS / "report.css").read_text(encoding="utf-8")

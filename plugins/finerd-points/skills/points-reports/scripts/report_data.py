@@ -459,10 +459,24 @@ def _awards(led, catalog, names, today, year, trip_rows):
                         "used": round(max(0, best["cash"]) / count(best), 2) if best else 0, "taken": bool(best),
                         "trip": best["key"] if best else None, "nights": count(best) if best else 0,
                         "face": 0, "open": 0, "lost": 0, "unsure": 0, "until": None if best else ends.isoformat(),
-                        "period": "Every year", "inTrips": True,
+                        "period": "Every year", "inTrips": False,
                         "note": f"Matched to {best['name']}" + (", the lowest cost per eligible night." if len(fit) > 1 else ".")
                                 if best else ""})
     return out
+
+
+def own_cash(t):
+    """What a trip adds to «Cash avoided»: without the nights that a card gave for its annual fee, which count as a benefit of that card."""
+    return (t["cash"] or 0) - max(0, t["cash"] or 0) * t["byCard"]
+
+
+def _by_card(trip_rows, records, names, led):
+    """`byCard`: the share of a trip that cards' yearly awards paid for (one of two nights = .5), and `cardNames`, which cards."""
+    cards = {c["id"]: c for c in led["cards"]}
+    for t in trip_rows:
+        gave = [r for r in records if r.get("award") and r["taken"] and r["trip"] == t["key"]]
+        t["byCard"] = min(1, sum(1 / r["nights"] for r in gave))
+        t["cardNames"] = [names.card(cards[r["card"]]) for r in gave]
 
 
 def renewals(led, today):
@@ -1048,6 +1062,7 @@ def build(led, catalog, today, accounts=None, txns=None):
             year[c["card"]] = round(year.get(c["card"], 0) + amount, 2)
     years = sorted(set(result_years) | {r[0] for r in flow["rows"]} | {int(y) for y in fees} | {today.year})
     records = card_records(led, catalog, names, accounts, txns, today, result_years, trip_rows)
+    _by_card(trip_rows, records, names, led)
     prog_of = {a["id"]: names.key(a["program"]) for a in led["accounts"]}
     rows = {}
     for y, source, aid, points in flow["rows"]:
@@ -1113,7 +1128,7 @@ def results(d, year, rate=None, business=True):
     m = d["money"][str(year)]
     ts = [t for t in d["trips"] if t["year"] == year and not t["off"]]
     recs = [r for r in d["records"] if r["year"] == year]
-    line = {"trips": round(sum(t["cash"] or 0 for t in ts), 2), "unknown": sum(t["cash"] is None for t in ts),
+    line = {"trips": round(sum(own_cash(t) for t in ts), 2), "unknown": sum(t["cash"] is None for t in ts),
             "credits": round(sum(r.get("counted", r["used"]) for r in recs if not r["inTrips"]), 2), "cashback": round(sum(x["amount"] for x in m["cashback"]), 2)}
     line["income"] = round(line["trips"] + line["credits"] + line["cashback"], 2)
     line["purchases"] = round(sum(x["amount"] for x in m["bought"]), 2)

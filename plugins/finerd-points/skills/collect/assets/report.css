@@ -152,7 +152,7 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;margin:0}
 .tripState{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:#ffffff14;color:var(--ink2);font-size:var(--t3)}
 [data-ahead] .tripState{display:none}
 .bookLine .rhVal{color:var(--ink)}
-:is(.earlier,[data-excluded]) :is(.tile,.rhName,.rhVal){opacity:.62}
+:is(.earlier,[data-excluded]) :is(.tile,.rhName,.rhVal),.byCard .rhVal{opacity:.62}
 .rhBody{margin:0 0 14px;padding:18px 20px;border-radius:var(--r1);background:var(--card)}
 .rhBody>small{color:var(--ink2);font-size:var(--t3)}
 .rhFields,.rhResults{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 24px;margin-top:14px}
