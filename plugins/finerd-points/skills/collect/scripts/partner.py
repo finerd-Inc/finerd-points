@@ -3,13 +3,14 @@
 (Python 3.9+, standard library only; `references/partner-file.md`).
 
 Usage:
-  partner.py export --folder <folder> [--out <file>.html]
-      the file for the other person: a page that shows everything in it and is itself the file
+  partner.py export --folder <folder> [--spending yes|no] [--out <file>.html]
+      the file for the other person: a page that shows everything in it and is itself the file. Without --spending it first
+      gives the one question to ask the person: may the file carry the rough total they spent with points cards
   partner.py merge --folder <folder> --file <file> [--person p2] [--name <first name>] --out <batch>.json
       a batch that adds the file to this ledger, for `ledger.py preview` and `apply`; it writes nothing itself
 
-The file is built from the lists in SECTIONS and from nothing else. A card transaction, a shop, a total of card
-spending, a name, a card or member number has no place there, and `check` refuses a file that holds anything more.
+The file is built from the lists in SECTIONS and from nothing else. A card transaction, a shop, the
+spending of one card, a name, a card or member number has no place there, and `check` refuses a file that holds anything more.
 """
 import argparse
 import datetime as dt
@@ -36,6 +37,8 @@ SECTIONS = {
     "programs": ("Programs", {"ref": ID, "program": ID, "name": TEXT, "unit": TEXT}, ("ref", "program", "name", "unit")),
     "balances": ("Balances, status and dates of these programs", {"account": ID, "what": ID, "value": ANY, "unit": TEXT, "as_of": DATE}, ("account", "what", "value", "as_of")),
     "histories": ("How far the points history of each program was read", {"account": ID, "state": ID, "from": DATE, "to": DATE}, ("account", "state")),
+    "earned": ("Points earned in a year, by source", {"account": ID, "year": INT, "source": ID, "points": INT}, ("account", "year", "source", "points")),
+    "spending": ("Rough total spent with points cards in a year", {"year": INT, "segment": ID, "amount": NUM, "currency": TEXT, "partial": BOOL}, ("year", "segment", "amount", "currency")),
     "points_out": ("Points that left an account", {"account": ID, "date": DATE, "points": INT, "kind": ID}, ("account", "date", "points", "kind")),
     "awards": ("Free nights and other awards not used yet", {"account": ID, "ref": ID, "type": TEXT, "issued_on": DATE, "expires_on": DATE, "value_cap": ANY},
                ("account", "ref", "type")),
@@ -46,14 +49,19 @@ SECTIONS = {
     "benefits": ("Card benefits used", {"card": ID, "benefit": ID, "name": TEXT, "period": TEXT, "what": ID, "value": ANY, "of": NUM, "until": DATE},
                  ("card", "benefit", "period", "what", "value")),
 }
-LATER = {"histories", "points_out"}  # files made before 28 December 2026 do not have them
-HEAD = {"format": TEXT, "made_on": DATE, "from": DATE, "currency": TEXT, "ledger": ID, "not_read": None}
-LEFT_OUT = ("card transactions and shops", "how much was spent on any card", "cash back", "trips paid with money", "how many points each purchase or stay earned",
+LATER = {"histories", "points_out", "earned", "spending", "spending_shared"}  # files made before 30 December 2026 do not have all of them
+HEAD = {"format": TEXT, "made_on": DATE, "from": DATE, "currency": TEXT, "ledger": ID, "spending_shared": BOOL, "not_read": None}
+LEFT_OUT = ("card transactions and shops", "how much was spent on any single card", "cash back", "trips paid with money", "how many points each purchase or stay earned",
             "names, card numbers, member numbers and booking numbers")
 WORDS = {"normalized": "price of the same trip", "fallback": "what you would have paid", "of": "allowance", "wallet_credit": "paid from a wallet", "for_guest": "for somebody else",
-         "for_partner": "for your partner's account", "booked_approx": "booking date not exact", "hours": "hours in the air"}  # headings the field names do not explain
+         "for_partner": "for your partner's account", "partial": "not the whole year", "booked_approx": "booking date not exact", "hours": "hours in the air"}  # headings the field names do not explain
 LIMIT, ROWS = 200, 5000
 REASON = "From their own file of {day}"
+QUESTION = {
+    "question": "May the file also say roughly how much you spent with points cards in each year? It is one number a year for personal cards and one for business cards, rounded to hundreds, "
+                "with no shops and no purchases. Your partner's report uses it for one line: what a plain cashback card would have paid you both on the same spending.",
+    "options": ["Yes, add the rough total", "No, leave it out"],
+    "if_no": "The file has no total, and the report says that your part of this line is missing."}
 
 
 def _ref(led, ident):
@@ -89,9 +97,9 @@ def check(doc):
     if not isinstance(doc, dict) or doc.get("format") != FORMAT:
         refuse(f"its format is not {FORMAT}")
     if set(doc) | LATER != set(HEAD) | set(SECTIONS):
-        refuse("its parts are " + ", ".join(sorted(map(str, set(doc) ^ (set(HEAD) | set(SECTIONS))))[:5]) + " more or less than they should be")
+        refuse("its parts are " + ", ".join(sorted(map(str, set(doc) ^ (set(HEAD) | set(SECTIONS))))[:5]) + " more or less than they should be; a file from a newer version needs the plugin updated here first")
     for k, kind in HEAD.items():
-        if kind and not fits(kind, doc[k]):
+        if kind and (k in doc or k not in LATER) and not fits(kind, doc[k]):
             refuse(f"{k} is not readable")
     if not isinstance(doc["not_read"], list) or not all(fits(TEXT, x) for x in doc["not_read"]):
         refuse("not_read is a list of short texts")
@@ -106,8 +114,13 @@ def check(doc):
                 if not fits(may[k], v):
                     refuse(f"{k} in {name} is not readable")
     accounts, cards = {r["ref"] for r in doc["programs"]}, {r["ref"] for r in doc["cards"]}
-    if any(r["account"] not in accounts for r in doc["balances"] + doc["awards"] + doc.get("histories", []) + doc.get("points_out", [])) or any(r["card"] not in cards for r in doc["annual_fees"] + doc["benefits"]):
+    if any(r["account"] not in accounts for r in doc["balances"] + doc["awards"] + doc.get("histories", []) + doc.get("points_out", []) + doc.get("earned", [])) or any(r["card"] not in cards for r in doc["annual_fees"] + doc["benefits"]):
         refuse("a row names a program or card that is not in the file")
+    import points_flow as pf
+    if any(r["source"] not in pf.SOURCES or not 2000 <= r["year"] <= 2100 for r in doc.get("earned", [])):
+        refuse("a yearly total has a source or a year that does not exist")
+    if doc.get("spending") and not doc.get("spending_shared") or any(r["segment"] not in ("personal", "business") or not 2000 <= r["year"] <= 2100 for r in doc.get("spending", [])):
+        refuse("it holds a total of spending that was not agreed to or is not readable")
     return doc
 
 
@@ -140,8 +153,25 @@ def _program_facts(led, a, rule):
     return out
 
 
-def export(led, catalog, accounts, txns, today, unread=()):
-    """The file as data. led, accounts and txns are what the report is built from (`report.inputs`)."""
+def spent(led, catalog, accounts, txns, today):
+    """The person's own rough totals: one number for a year and a kind of card, rounded to hundreds. The same spending as in their own report."""
+    import report_data as rd
+    names, sums = rd.Names(led, catalog), {}
+    mine = {c["id"] for c in led["cards"] if c.get("person") in (None, names.owner)}
+    start = str(led["_meta"]["setup"].get("history_from") or f"{today.year - 1}-01-01")
+    for year in range(int(start[:4]), today.year + 1):
+        for x in rd.money(led, catalog, names, accounts, txns, today, year)["spend"]:
+            if x["card"] in mine:
+                r = sums.setdefault((year, x["segment"]), {"amount": 0, "partial": False})
+                r["amount"], r["partial"] = r["amount"] + x["amount"], r["partial"] or x["partial"]
+    money = led["_meta"]["setup"]["report_currency"]
+    return [{"year": y, "segment": s, "amount": round(r["amount"] / 100) * 100, "currency": money, **({"partial": True} if r["partial"] else {})}
+            for (y, s), r in sorted(sums.items()) if r["amount"] >= 50]
+
+
+def export(led, catalog, accounts, txns, today, unread=(), spending=None):
+    """The file as data. led, accounts and txns are what the report is built from (`report.inputs`). spending: the person's answer to
+    QUESTION; only True puts the totals in."""
     import credits as crd
     import lookups as lk
     import points_flow as pf
@@ -169,8 +199,17 @@ def export(led, catalog, accounts, txns, today, unread=()):
         return {k: v for k, v in r.items() if k not in MONEY or k == "currency" or r.get("currency") != report}
     report = led["_meta"]["setup"]["report_currency"]
     doc = {"format": FORMAT, "made_on": today.isoformat(), "from": start, "currency": report, "ledger": _ref(led, "ledger"),
-           "not_read": [plain(x, "a program") for x in unread], **{s: [] for s in SECTIONS}}
+           "spending_shared": spending is True, "not_read": [plain(x, "a program") for x in unread], **{s: [] for s in SECTIONS}}
     rules = (catalog.get("status") or {}).get("programs", {})
+    if spending is True:
+        doc["spending"] = [row("spending", x) for x in spent(led, catalog, accounts, txns, today)]
+    segments = {c["id"]: rd.sp.card_segment(c, catalog) for c in led["cards"]}
+    earns = {c["id"]: (catalog["cards"].get(c.get("catalog_ref") or "") or {}).get("rewards_program") for c in led["cards"]}
+    earned = {}
+    for y, source, aid, n in pf.flow(led, today, {me}, (), segments, txns, earns)["rows"]:
+        if y >= int(start[:4]):
+            key = (aid, y, "unknown" if source == "unsorted" else source)
+            earned[key] = earned.get(key, 0) + n
     gone, links = pf.histories(led), pg._links(led)[0]
     mine = [a for a in led["accounts"] if a["person"] == me and names.key(a["program"]) not in names.cash]
     for a in mine:
@@ -179,6 +218,7 @@ def export(led, catalog, accounts, txns, today, unread=()):
         doc["balances"] += [row("balances", {"account": ref, "unit": a["unit"] if x["what"] == "balance" else None, **x}) for x in _program_facts(led, a, rules.get(a["program"]))]
         h = pg._history(links.get(a["id"], []), start)
         doc["histories"].append(row("histories", {"account": ref, "state": h["state"], "from": h.get("from"), "to": h.get("to")}))
+        doc["earned"] += [row("earned", {"account": ref, "year": y, "source": s, "points": round(n)}) for (aid, y, s), n in sorted(earned.items()) if aid == a["id"] and round(n) > 0]
         for x in pf.account_rows(gone.get(a["id"], [])):
             if x["points"] < 0 and fl.is_date(x["date"]) and start <= x["date"] <= today.isoformat():  # no text: at a bank it can name a shop
                 kind = ("transfer" if x["type"] == "transfer_out" or pf.MOVED.search(x["text"]) else "booking" if x["type"] in pf.AWARD_TYPES or pf.PORTAL.search(x["text"]) else "other")
@@ -255,16 +295,19 @@ def _cards(doc, led, catalog, accounts, txns, today, start, names, me, plain, ro
 
 def page(doc):
     """Every row and every field of the file in plain tables, then the same as the text the other computer reads."""
+    import points_flow as pf
     e, name = lambda v: html.escape(str(v)), {r["ref"]: r["name"] for r in doc["programs"] + doc["cards"]}
 
     def cell(k, v):
+        if k in ("year", "source"):
+            return e(pf.SOURCES[v][0] if k == "source" else v)
         return e(name.get(v, v)) if k in ("account", "card") else "yes" if v is True else "no" if v is False else f"{v:,}" if isinstance(v, (int, float)) else e(v.replace("_", " ") if k == "what" else v)
     out = []
     for s, (title, may, _) in SECTIONS.items():
         keys = [k for k in may if k != "ref" and any(k in r for r in doc[s])]
         body = "".join("<tr>" + "".join(f"<td>{cell(k, r[k]) if k in r else ''}</td>" for k in keys) + "</tr>" for r in doc[s])
         head = "".join(f"<th>{e(WORDS.get(k) or k.replace('_', ' '))}</th>" for k in keys)
-        table = f'<div class="wide"><table><tr>{head}</tr>{body}</table></div>' if doc[s] else "<p>Nothing.</p>"
+        table = f'<div class="wide"><table><tr>{head}</tr>{body}</table></div>' if doc[s] else "<p>Left out, as you chose.</p>" if s == "spending" and not doc["spending_shared"] else "<p>Nothing.</p>"
         out.append(f"<h2>{e(title)} · {len(doc[s])}</h2>{table}")
     raw = json.dumps(doc, ensure_ascii=False, indent=1)
     unread = f"<p><b>Not read yet, so not in the file:</b> {e('; '.join(doc['not_read']))}</p>" if doc["not_read"] else ""
@@ -371,6 +414,15 @@ def merge(led, doc, person="p2", name=None, today=None, txns=()):
         if r["what"].startswith(("earned_", "redeemed_value")):
             continue
         say(f"account:{ids[r['account']]}", r["what"], r["value"], min(r["as_of"], day), **({"unit": r["unit"]} if r.get("unit") else {}))
+    years = {}
+    for r in doc.get("earned", []):
+        years.setdefault((ids[r["account"]], r["year"]), {})[r["source"]] = r["points"]
+    for (aid, year), parts in years.items():
+        there = {m[1] for o in obs if o["subject"] == f"account:{aid}" for m in [re.fullmatch(rf"earned_{year}_([a-z_]+)", o["field"])] if m}
+        for s in sorted((set(parts) | there) - {"unknown", "total"}):  # a source that a newer file no longer has is 0 now
+            if s in parts or s in pf.SOURCES:
+                say(f"account:{aid}", f"earned_{year}_{s}", parts.get(s, 0), note=pf.SOURCES[s][0])
+        say(f"account:{aid}", f"earned_{year}_total", sum(parts.values()), note="Everything earned in the year")
     theirs = {a["id"] for a in led["accounts"] if a["person"] == person}
     closed = {c["id"] for c in led["certificates"] if (fl.current(led, f"certificate:{c['id']}", "state", obs) or {}).get("value") in ("used", "expired")}
     pool = [c for c in led["certificates"] if c["account"] in theirs and c["id"] not in closed]
@@ -487,7 +539,8 @@ def merge(led, doc, person="p2", name=None, today=None, txns=()):
     absent += [f"{c.get('description') or 'Points bought'} ({c['date']})" for c in pool if c.get("person") == person and not c["id"].startswith(f"{person}-r") and c["date"] >= doc["from"]]
     summary["no_longer_in_the_file"], summary["known_here_not_in_the_file"] = gone, absent
     note = {"from": doc["from"], "not_read": [fl.clean_text(x, 80) for x in doc["not_read"]], "price_unknown": summary["price_unknown"], **({"absent": absent} if absent else {}),
-            **({"histories": {ids[r["account"]]: {k: r[k] for k in ("state", "from", "to") if k in r} for r in doc["histories"]}} if doc.get("histories") else {})}
+            **({"histories": {ids[r["account"]]: {k: r[k] for k in ("state", "from", "to") if k in r} for r in doc["histories"]}} if doc.get("histories") else {}),
+            **({"spending_shared": doc["spending_shared"], "spending": [{k: v for k, v in r.items() if k != "currency"} for r in doc.get("spending", [])]} if "spending_shared" in doc else {})}
     say(f"file:{person}", "taken", note)
     return ops, {k: v for k, v in summary.items() if v}
 
@@ -505,6 +558,7 @@ def main(argv=None):
         s.add_argument("--folder", required=True)
         s.add_argument("--today")
     x.add_argument("--out")
+    x.add_argument("--spending", choices=("yes", "no"), help="the person's own answer to the question about their rough total")
     m.add_argument("--file", required=True)
     m.add_argument("--person", default="p2")
     m.add_argument("--name")
@@ -524,7 +578,11 @@ def main(argv=None):
         unread = [f"{i['label']}: {', '.join(labels.get(p, p) for p in i['parts'])}" for i in built["left"]]
         aside = [f"{i['label']}: {', '.join(pg.PART_WORDS[k] for k, v in i['parts'].items() if v['state'] == 'skipped')} (skipped)"
                  for i in built["items"] if any(v["state"] == "skipped" for v in i["parts"].values())]
-        doc = export(view, report.ff.load_catalog(), accounts, txns, today, unread + aside)
+        catalog = report.ff.load_catalog()
+        if not a.spending and spent(view, catalog, accounts, txns, today):
+            print(json.dumps({"ask": QUESTION, "then": "Ask the person this one question in their language, then export again with --spending yes or --spending no. No file was made."}, ensure_ascii=False, indent=1))
+            return
+        doc = export(view, catalog, accounts, txns, today, unread + aside, a.spending == "yes")
         out = Path(a.out).expanduser() if a.out else folder / "reports" / f"points-file-for-partner-{today}.html"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(page(doc), encoding="utf-8")

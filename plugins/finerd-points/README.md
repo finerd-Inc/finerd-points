@@ -88,7 +88,7 @@ A finance app can be connected but is not needed.
   conversation and processes the pages it reads), by your browser and the sites you open, and by the
   apps you connected.
 - **A partner's file:** if you ask, it makes one page about your points for the person you share a report with: programs, awards, trips on points,
-  bought points, annual fees and benefits used. No card transactions, shops, spending totals, names or numbers of cards and accounts. The page is the file, so you see all of it,
+  bought points, annual fees, benefits used, points earned in a year by source, and, only if you say yes to its question, a rough yearly total of your card spending. No card transactions, shops, names or numbers of cards and accounts. The page is the file, so you see all of it,
   and only you send it.
 - **Writes:** what it reads goes into your ledger without a question each time; into other apps only when you ask, after one preview of the whole batch, only where
   duplicates can be checked; never delete, archive, hide or share anything. An external write counts

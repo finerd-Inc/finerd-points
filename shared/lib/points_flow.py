@@ -96,7 +96,7 @@ def check_total(field, value, note):
         return f"{field} is not earned_<year>_<source>; the sources are {', '.join(s for s in SOURCES if s not in ('unknown', 'unsorted'))}, and total where the page names no source"
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return f"{field} is a number of points"
-    if m[2] == "total":
+    if m[2] == "total" or note == SOURCES[m[2]][0]:  # the source by its own name, as a partner's file gives it
         return None
     what = f"read the sources on the program's own page (rows, or a filter by type), or record the number as earned_{m[1]}_total"
     if only_an_amount(note) or LUMP.search(note) and not CARD.search(note):

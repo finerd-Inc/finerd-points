@@ -249,22 +249,24 @@ class Page:
                            for y in years for x in d["money"][str(y)][rows])
             return f'<details class="fin"><summary>{line(name, lambda y: R[y][key], "parent")}</summary>{body}</details>'
 
-        spent = {(y, s["card"]): s for y in years for s in d["money"][str(y)]["spend"]}
+        spent = {(y, (s["card"], s["segment"]) if s.get("person") else s["card"]): s for y in years for s in d["money"][str(y)]["spend"]}
 
         def segment(seg, name):
             cards = [c for c in d["cards"] if c["segment"] == seg and any((y, c["id"]) in spent for y in years)]
+            cards += [{"id": k, "name": f"All cards, {who}"} for k, who in sorted({(s["card"], s["person"]) for s in spent.values() if s.get("person") and s["segment"] == seg})]
             if not cards:
                 return ""
             out = line(name, lambda y: R[y][seg], "child subtotal", key=seg)
             for c in cards:
                 cells = "".join(f'<span>{self.cur(s["amount"]) + ("*" if s["partial"] else "") if s else "—"}</span>'
-                                for y in years for s in [spent.get((y, c["id"]))])
+                                for y in years for s in [spent.get((y, c["id"])) or spent.get((y, (c["id"], seg)))])
                 out += f'<div class="line child"><span>{whose(c["name"])}</span>{cells}</div>'
             return out
 
         left = sorted({n for y in years for n in d["money"][str(y)]["excluded"]})
-        business = any(c["segment"] == "business" for c in d["cards"])
+        business = any(c["segment"] == "business" for c in d["cards"]) or any(s["segment"] == "business" for s in spent.values())
         partial = any(s["partial"] for s in spent.values())
+        alone = sorted({p for y in years for p in d["money"][str(y)].get("notShared") or []})
         unknown = sum(R[y]["unknown"] for y in years)
         why = self.ask("results", "What the lines mean", "".join(f"<h4>{n}</h4><p>{t}</p>" for n, t in (
             ("Income", "What points and cards brought you: cash avoided, credits and cashback together."),
@@ -299,6 +301,7 @@ class Page:
             + segment("personal", "Personal spend") + segment("business", "Business spend")
             + '<p class="costNote">What a flat cashback card would have paid on the same spending. Net purchases after refunds.'
             + (f' Cashback cards are excluded: {escape(", ".join(left))}.' if left else "")
+            + (f' {" and ".join(alone)}: spending is not included, because their file has no total.' if alone else "")
             + (" * Not the whole year is on record." if partial else "") + " Changes apply to this view only.</p></details>"
             + line("Net profit", lambda y: R[y]["profit"], "net", key="profit")
             + (f'<p class="costNote" id="unpriced">{plural(unknown, "trip")} without a cash price {"is" if unknown == 1 else "are"} not in the income yet.</p>' if unknown else "")

@@ -561,9 +561,16 @@ def money(led, catalog, names, accounts, txns, today, year):
     spent = [{"card": x["card"], "segment": x["segment"], "amount": round(x["spend"] - x["excluded"], 2),
               "partial": x["coverage"] != "full"} for x in s["by_card"]
              if cards[x["card"]].get("rewards") != "cashback" and (x["spend"] or x["coverage"] != "none")]
+    alone = []  # partners whose own file has no total, so that their part of the opportunity cost is missing
+    for person in sorted(fl.by_file(led)):
+        said = (fl.current(led, f"file:{person}", "taken") or {}).get("value") or {}
+        spent += [{"card": person, "person": names.player[person], "segment": x["segment"], "amount": x["amount"], "partial": bool(x.get("partial"))}
+                  for x in said.get("spending") or [] if x["year"] == year]
+        if not said.get("spending"):
+            alone.append(names.player[person])
     back = {c["nickname"] for c in led["cards"] if c.get("rewards") == "cashback"}
     notes = [n for n in s["notes"] if "no transactions supplied" not in n and n.split(": ")[0] not in back]
-    return {"notes": [names.clean(n) for n in notes], "bought": bought, "other": other, "spend": spent,
+    return {"notes": [names.clean(n) for n in notes], "bought": bought, "other": other, "spend": spent, "notShared": alone,
             "excluded": [names.card(c) for c in led["cards"] if c.get("rewards") == "cashback"],
             "cashback": cash_back(led, names, txns, year, today)}
 
@@ -923,8 +930,9 @@ def missing(led, names, trip_rows, flow, bought, not_recorded, records, years, a
     for person in sorted(fl.by_file(led)):
         who, o = names.player[person], fl.current(led, f"file:{person}", "taken")
         said = (o or {}).get("value") or {}
-        add("file", f"{who}'s part comes from their own file{' of ' + _date_words(o['as_of']) if o else ''}. It holds no card transactions, so the cash back {who} missed by "
-            f"using points cards is not subtracted, and {who}'s own cash back is not added." + (f" Not read there: {'; '.join(names.clean(x) for x in said['not_read'])}." if said.get("not_read") else "")
+        add("file", f"{who}'s part comes from their own file{' of ' + _date_words(o['as_of']) if o else ''}. It holds no card transactions, so {who}'s own cash back is not added."
+            + ("" if said.get("spending") else f" {who} chose not to share a total of their spending, so their opportunity cost is not included." if said.get("spending_shared") is False
+               else f" It has no total of {who}'s spending, so their opportunity cost is not included.") + (f" Not read there: {'; '.join(names.clean(x) for x in said['not_read'])}." if said.get("not_read") else "")
             + (f" Price not known: {'; '.join(said['price_unknown'])}." if said.get("price_unknown") else "")
             + (f" Your own data shows more than the file has: {'; '.join(names.clean(x) for x in said['absent'])}. The file is probably incomplete; ask {who} for a newer one." if said.get("absent") else ""), person)
     for r, x in lk.twice(led):
