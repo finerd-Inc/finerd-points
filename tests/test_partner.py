@@ -59,11 +59,11 @@ class TwoPeople(Folder):
         self.archive(led, "gold", "2025-01-01", dt.date.today().isoformat(), SHOPS)
         return led
 
-    def file(self, led, today=TODAY, unread=()):
+    def file(self, led, today=TODAY, unread=(), spending=None):
         view = json.loads(json.dumps(led))
         view, accounts, txns = report.inputs(view, cs.local_inputs(view, self.root / "ledger.json", []))
         self.txns = txns
-        return partner.export(view, CATALOG, accounts, txns, today, unread)
+        return partner.export(view, CATALOG, accounts, txns, today, unread, spending)
 
     def add(self, led, doc, txns=(), **more):
         ops, summary = partner.merge(led, doc, today=TODAY, txns=txns, **more)
@@ -150,8 +150,67 @@ class TwoPeople(Folder):
             for r in doc[s]:
                 for k, v in r.items():
                     if k not in ("ref", "account", "card") and not isinstance(v, bool):
-                        self.assertIn(f"<td>{v:,}</td>" if isinstance(v, (int, float)) else f"<td>{html.escape(v.replace('_', ' ') if k == 'what' else v)}</td>", tables)
+                        self.assertIn(f"<td>{v:,}</td>" if isinstance(v, (int, float)) and k != "year" else f"<td>{v}</td>" if k == "year" else f"<td>{html.escape(v.replace('_', ' ') if k == 'what' else v)}</td>", tables)
         self.assertNotIn("<script", text)
+
+    def test_the_rough_total_of_spending_is_in_the_file_only_after_a_yes(self):
+        hers = self.bea()
+        total = 412.35 + 733.9 + 18.44  # the purchases of 2026 in SHOPS, without the fee and the credit
+        yes, no = self.file(hers, spending=True), self.file(hers, spending=False)
+        said = {x["year"]: x for x in yes["spending"]}
+        self.assertEqual((said[2026]["amount"], said[2026]["segment"], said[2026]["currency"]), (round(total / 100) * 100, "personal", "USD"))
+        self.assertEqual((no["spending"], no["spending_shared"], self.file(hers)["spending"]), ([], False, []))
+        self.assertIn("Left out, as you chose.", partner.page(no))
+        sneaked = {**no, "spending": yes["spending"]}
+        self.assertRaises(fl.LedgerError, partner.check, sneaked)
+
+        def built(doc):
+            led = self.adam()
+            self.add(led, doc)
+            self.assertEqual(self.add(led, doc)[0], [])  # the same file again
+            page = report.build(led, TODAY)["page"]
+            return page, report_page.Page(page), next(m["text"] for m in page["missing"] if m["kind"] == "file")
+        page, shown, text = built(yes)
+        self.assertEqual(shown.result(2026)["personal"], said[2026]["amount"])
+        self.assertIn('All cards <abbr class="who" title="Player 2">P2', shown.results(2026))
+        self.assertNotIn("opportunity cost", text)
+        page, shown, text = built(no)
+        self.assertEqual(shown.result(2026)["personal"], 0)
+        self.assertIn("chose not to share", text)
+        self.assertIn("Player 2: spending is not included", shown.results(2026))
+        old = {k: v for k, v in no.items() if k not in partner.LATER}
+        self.assertIn("It has no total of Player 2's spending", built(old)[2])
+
+    def test_the_question_comes_before_the_file(self):
+        led, out = self.bea(), self.root / "sent.html"
+        (self.root / "ledger.json").write_text(json.dumps(led), encoding="utf-8")
+
+        def run(*more):
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                partner.main(["export", "--folder", str(self.root), "--out", str(out), "--today", TODAY.isoformat(), *more])
+            return json.loads(said.getvalue())
+        self.assertEqual((len(run()["ask"]["options"]), out.exists()), (2, False))
+        self.assertTrue(run("--spending", "yes")["in_the_file"]["spending"])
+        self.assertFalse(run("--spending", "no")["in_the_file"]["spending"])
+
+    def test_points_earned_by_source_travel_and_a_newer_file_replaces_them(self):
+        hers = self.bea([{**says("account:hyatt", "earned_2026_personal_spend", 41000), "note": "Card spending"}, {**says("account:hyatt", "earned_2026_transfer_bonus", 3000), "note": "Transfer bonus"},
+                         says("account:hyatt", "earned_2026_total", 45000)])
+        doc = self.file(hers)
+        self.assertEqual({x["source"]: x["points"] for x in doc["earned"] if x["year"] == 2026}, {"personal_spend": 41000, "transfer_bonus": 3000, "unknown": 1000})
+        led = ledger(HYATT, [FOUND])
+        before = {tuple(x[:3]): x[3] for x in report.build(json.loads(json.dumps(led)), TODAY)["page"]["flow"]}
+
+        def more():
+            now = {tuple(x[:3]): x[3] for x in report.build(json.loads(json.dumps(led)), TODAY)["page"]["flow"]}
+            return {k[1]: n - before.get(k, 0) for k, n in now.items() if k[0] == 2026 and n != before.get(k, 0)}
+        self.add(led, doc)
+        self.assertEqual(more(), {"personal_spend": 41000, "transfer_bonus": 3000, "unknown": 1000})
+        newer = {**doc, "made_on": "2026-12-10", "earned": [{**x, "points": 50000} for x in doc["earned"] if x["source"] == "personal_spend"]}
+        self.add(led, newer)
+        self.assertEqual(more(), {"personal_spend": 50000})
+        for bad in ({"source": "shopping"}, {"year": 12}, {"account": "nobody"}):
+            self.assertRaises(fl.LedgerError, partner.check, {**doc, "earned": [{**doc["earned"][0], **bad}]})
 
     def test_a_file_with_anything_more_is_refused(self):
         good = self.file(self.bea())
@@ -286,7 +345,8 @@ class TwoPeople(Folder):
         doc = self.file(led)
         self.assertEqual([(h["state"], h["from"], h["to"]) for h in doc["histories"]], [("read", "2025-01-01", "2026-12-09")])
         self.assertEqual([(x["date"], x["points"], x["kind"]) for x in doc["points_out"]], [("2026-04-02", 30000, "booking"), ("2026-06-03", 8000, "booking"), ("2026-06-04", 5000, "transfer")])
-        self.assertFalse([w for w in ("ZEBRA", "SECRET", "Sample Air", r"\b900\b") if re.search(w, partner.page(doc))])
+        self.assertFalse([w for w in ("ZEBRA", "SECRET", "Sample Air") if w in partner.page(doc)])
+        self.assertEqual([(x["year"], x["source"], x["points"]) for x in doc["earned"]], [(2026, "stays", 900)])  # a yearly number and its source, no row
         _, summary = self.add(ledger(HYATT, [FOUND]), doc)
         self.assertEqual(summary["known_here_not_in_the_file"], ["8,000 world-of-hyatt points spent on 2026-06-03"])
 
