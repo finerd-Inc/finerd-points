@@ -16,6 +16,7 @@ from test_way_to_report import HYATT, Folder, card, says  # noqa: E402
 import cardstore as cs  # noqa: E402
 import fpledger as fl  # noqa: E402
 import partner  # noqa: E402
+import points_flow as pf  # noqa: E402
 import progress as pg  # noqa: E402
 import report  # noqa: E402
 import report_page  # noqa: E402
@@ -211,6 +212,25 @@ class TwoPeople(Folder):
         self.assertEqual(more(), {"personal_spend": 50000})
         for bad in ({"source": "shopping"}, {"year": 12}, {"account": "nobody"}):
             self.assertRaises(fl.LedgerError, partner.check, {**doc, "earned": [{**doc["earned"][0], **bad}]})
+
+    def test_a_file_without_the_history_does_not_undo_what_the_program_page_said(self):
+        """Known here from the program's page: a welcome bonus and flights. The file, from card statements alone, has the spending and the bonus without a name."""
+        doc = self.file(self.bea())
+        ref = doc["programs"][0]["ref"]
+
+        def merged(state, *earned):
+            led = ledger(HYATT, [FOUND])
+            self.add(led, {**doc, "made_on": "2026-12-01", "earned": []})
+            hers = next(a["id"] for a in led["accounts"] if a["person"] == "p2")
+            apply(led, [{**says(f"account:{hers}", f"earned_2026_{s}", n), "note": note, "source": {"kind": "program_page", "name": "Activity"}, "as_of": "2026-12-02"}
+                        for s, n, note in (("signup_bonus", 60000, "New card bonus"), ("stays", 3000, "Flights flown"), ("personal_spend", 9000, "Card spending"))])
+            self.add(led, {**doc, "histories": [{"account": ref, "state": state}], "earned": [{"account": ref, "year": 2026, "source": s, "points": n} for s, n in earned]})
+            return {s: n for s, n in pf.yearly_totals(led)[(hers, 2026)].items() if n}
+        known = {"signup_bonus": 60000, "stays": 3000, "personal_spend": 9000}
+        self.assertEqual(merged("not_read", ("personal_spend", 9000), ("unknown", 60000)), known)  # the unnamed points are the bonus, not new ones
+        self.assertEqual(merged("not_read", ("personal_spend", 9000), ("annual_grant", 500)), {**known, "annual_grant": 500})
+        self.assertEqual(merged("not_read", ("unknown", 80000)), {**known, "unknown": 8000})
+        self.assertEqual(merged("read", ("personal_spend", 9100), ("signup_bonus", 60000)), {"personal_spend": 9100, "signup_bonus": 60000})
 
     def test_a_file_with_anything_more_is_refused(self):
         good = self.file(self.bea())
